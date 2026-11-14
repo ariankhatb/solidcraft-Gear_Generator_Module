@@ -181,3 +181,21 @@ fn bad_gear_values_are_refused_before_anything_changes() {
     run(&mut s, "gear.create", json!({"publish": "g"}));
     assert!(s.execute("gear.create", &json!({"publish": "g"})).is_err(), "two gears can't publish under one name");
 }
+
+/// The types `gear::tests::every_type_builds` reaches last, as Gear features (slow: run with
+/// --ignored).
+#[test]
+#[ignore]
+fn the_skew_axis_and_cycloidal_types_build() {
+    use solidcraft_gear::Kind::*;
+    for k in [SpiralBevel, Hypoid, CrossedHelical, Worm, Cycloidal, CycloidalDrive] {
+        let mut s = Session::default();
+        let p = crate::gear_params_of(&solidcraft_gear::Spec::defaults_for(k));
+        let r = s.execute("gear.create", &p).unwrap_or_else(|e| panic!("{k:?}: {e}"));
+        for b in r["bodies"].as_array().unwrap() {
+            let v = volume_of(&s, b.as_str().unwrap());
+            assert!(v > 0.0, "{k:?} {b}");
+            eprintln!("{k:?} {b}: {v:.1} mm³ {}", r["warnings"]);
+        }
+    }
+}

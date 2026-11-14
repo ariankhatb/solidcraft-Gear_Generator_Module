@@ -77,8 +77,13 @@ fn build_body(doc: &Document, f: &Feature, st: &mut ModelState, k: usize, body: 
                 let mut last = None;
                 for nudge in [0.0, 0.0137, -0.0213, 0.0391] {
                     let before = st.clone();
-                    let tried = step_tools(fr, step, nudge)
-                        .and_then(|tools| apply_traced(doc, st, f, tools.into_iter().map(Traced::unnamed).collect(), op, std::slice::from_ref(n)));
+                    let mut trim = || {
+                        step_tools(fr, step, nudge)
+                            .and_then(|tools| apply_traced(doc, st, f, tools.into_iter().map(Traced::unnamed).collect(), op, std::slice::from_ref(n)))
+                    };
+                    // The trim's own check runs now, not at the feature's end, so a result the
+                    // check refuses is tried again here (unless checks are off altogether).
+                    let tried = if EVAL_VALIDATION.get() == kernel::Validation::Off { trim() } else { kernel::validating(kernel::Validation::EachStep, trim).0 };
                     match tried {
                         Ok(()) => {
                             last = None;
@@ -118,7 +123,8 @@ fn step_tools(fr: &GearFrame, step: &GearStep, nudge: f64) -> Result<Vec<Body>> 
         GearStep::Loft { sections, .. } => {
             let mut secs = Vec::new();
             for (o, h) in sections {
-                let rs = regions(&GearRegion { outer: vec![o.clone()], holes: Vec::new() })?;
+                // Profiles that share an edge (an outline that touches itself) are one section.
+                let rs = solidcraft_sketch::merge_regions(&regions(&GearRegion { outer: vec![o.clone()], holes: Vec::new() })?);
                 let [r] = &rs[..] else { return Err(DocError::Invalid("each loft section must be one profile".into())) };
                 secs.push((plane(fr.world([0.0, 0.0, *h]), x, y), r.clone()));
             }

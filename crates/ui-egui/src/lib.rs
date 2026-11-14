@@ -2636,6 +2636,11 @@ impl SolveApp {
             self.set_status(why, true);
             return;
         }
+        // A Gear feature opens the Gear Generator on its values.
+        if matches!(f.kind, FeatureKind::Gear { .. }) {
+            gear_window::open_edit(self, id);
+            return;
+        }
         let Some(idx) = self.session.doc.feature_index(id) else { return };
         let marker = self.finish_sketch_for_edit();
         self.tool = None;

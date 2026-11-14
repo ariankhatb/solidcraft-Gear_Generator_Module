@@ -16,6 +16,7 @@ pub mod cycloid;
 pub mod geom;
 pub mod hub;
 pub mod involute;
+pub mod outputs;
 pub mod plan;
 
 pub use geom::{Outline, Region, Seg, V2};

@@ -135,6 +135,9 @@ cell_grid
   moves: anchor[0], anchor[1], anchor[2]
   profiles: 1 indices
   placement: cell_grid.x, cell_grid.y, cell_grid.z
+gear
+  moves: origin[0], origin[1], origin[2]
+  placement: gear.x, gear.y, gear.z
 sheet_base
   profiles: 1 all
 sheet_contour

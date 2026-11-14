@@ -98,7 +98,7 @@ pub struct ParamRow {
     pub display_value: Option<f64>,
     pub error: Option<String>,
     pub comment: String,
-    /// "user", "sketch" (a dimension) or "feature".
+    /// "user", "sketch" (a dimension), "feature" or "output" (a value a gear publishes).
     pub source: &'static str,
     /// For feature inputs: the feature and the input's label.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,11 +134,16 @@ impl Document {
                 }
             }
         }
+        v.extend(self.gear_published().into_iter().map(|(_, p)| (p.name, "0".to_string(), p.kind)));
         v
     }
 
-    pub(crate) fn name_taken(&self, n: &str) -> bool {
-        self.param(n).is_some() || self.text_param(n).is_some() || self.features.iter().any(|f| f.param_names.iter().any(|x| x == n))
+    /// Whether `n` already names a parameter, a feature input or a gear's published value.
+    pub fn name_taken(&self, n: &str) -> bool {
+        self.param(n).is_some()
+            || self.text_param(n).is_some()
+            || self.features.iter().any(|f| f.param_names.iter().any(|x| x == n))
+            || self.gear_published().iter().any(|(_, p)| p.name == n)
     }
 
     /// The next free `dN` name.
@@ -429,6 +434,30 @@ impl Document {
                 });
             }
         }
+        // A gear's published values: read-only, worked out from the gear's own values.
+        for (f, p) in self.gear_published() {
+            rows.push(ParamRow {
+                name: p.name.clone(),
+                expression: vals.get(&p.name).map(|v| format!("{}", expr::round_reported(expr::reported_value(*v)))).unwrap_or_default(),
+                unit: match p.kind {
+                    Kind::Length => "mm",
+                    Kind::Angle => "deg",
+                    Kind::Unitless => "",
+                }
+                .into(),
+                value: value(&p.name, p.kind),
+                display_value: value(&p.name, p.kind),
+                error: errs.get(&p.name).cloned(),
+                comment: self.param_comments.get(&p.name).cloned().unwrap_or_default(),
+                source: "output",
+                feature: Some(f.name.clone()),
+                input: Some(p.key),
+                favorite: self.favorites.contains(&p.name),
+                uses: Vec::new(),
+                used_by: used_by(&p.name),
+                text: None,
+            });
+        }
         for p in &self.text_params {
             let readers = self.features_reading_texts(&BTreeSet::from([p.name.clone()]));
             rows.push(ParamRow {
@@ -705,13 +734,15 @@ impl Document {
                 }
             }
         }
+        // What the gear features publish: worked out by `param_values` (`crate::gear`).
+        v.extend(self.gear_published_defs());
         v
     }
 
     /// Evaluate all parameters: values (mm / rad / unit-less) and errors by name. Errors name
     /// the problem (`circular reference: a → b → a`, `cannot add a length and an angle`).
     pub fn param_values(&self) -> (BTreeMap<String, Value>, BTreeMap<String, String>) {
-        expr::eval_params(&self.param_defs(), doc_len(&self.units))
+        crate::gear::eval_with_published(self, self.param_defs(), doc_len(&self.units))
     }
 
     /// A parameter's value in its own unit (e.g. 2 for a 50.8 mm parameter in inches).
@@ -868,6 +899,9 @@ impl Document {
         }
         if old == new {
             return Ok(0);
+        }
+        if self.gear_published().iter().any(|(_, p)| p.name == old) {
+            return Err(DocError::Invalid(format!("`{old}` is a value a gear publishes: its name follows the gear's `publish` name")));
         }
         if let Some(p) = Self::param_name_problem(new) {
             return Err(DocError::Invalid(p));

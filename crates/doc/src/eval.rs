@@ -9033,6 +9033,8 @@ mod more;
 pub use model_cache::SavedModel;
 #[path = "eval_cell_grid.rs"]
 pub mod cell_grid;
+#[path = "eval_gear.rs"]
+mod gear;
 #[path = "eval_frame.rs"]
 pub(crate) mod frame_member;
 #[path = "eval_surface.rs"]
@@ -9484,6 +9486,7 @@ fn eval_feature(
             unchanged(st, warning);
             Ok(())
         }
+        FeatureKind::Gear { .. } => gear::eval(doc, vals, f, st, warning),
         FeatureKind::CellGrid { targets, .. } => {
             let tools = cell_grid::tools(doc, vals, f, st, warning)?;
             // A grid beside the body, or cut the wrong way, changes nothing: say so, as a cut does.

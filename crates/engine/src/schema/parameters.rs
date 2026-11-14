@@ -675,7 +675,8 @@ pub struct ParameterRow {
     /// Why it can't be worked out, when it can't.
     pub error: Option<String>,
     pub comment: String,
-    /// `user`, `sketch` (a dimension) or `feature` (a feature's named input).
+    /// `user`, `sketch` (a dimension), `feature` (a feature's named input) or `output` (a value a
+    /// Gear feature publishes, read-only).
     pub source: String,
     /// For a feature input: the feature.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -148,6 +148,10 @@ pub(super) fn fixtures() -> Vec<(&'static str, Value)> {
             "cell_grid",
             json!({"type": "cell_grid", "sketch": 1, "profiles": {"type": "indices", "indices": [0]}, "sides": "cell_grid.sides", "size": "cell_grid.size", "web": "cell_grid.web", "angle": "cell_grid.angle", "anchor": ["cell_grid.x", "cell_grid.y", "cell_grid.z"], "depth": "cell_grid.depth"}),
         ),
+        (
+            "gear",
+            json!({"type": "gear", "set": "pair", "module": "gear.module", "teeth": "gear.teeth", "face_width": "gear.face_width", "pressure_angle": "gear.pressure_angle", "profile_shift": "gear.profile_shift", "backlash": "gear.backlash", "teeth2": "gear.teeth2", "center_distance": "gear.center_distance", "bore": "gear.bore", "bore_type": "keyway", "origin": ["gear.x", "gear.y", "gear.z"], "publish": "g"}),
+        ),
         ("sheet_base", json!({"type": "sheet_base", "sketch": 1, "profiles": {"type": "all"}})),
         ("sheet_contour", json!({"type": "sheet_contour", "sketch": 1, "curves": ["l1"], "distance": "contour.distance"})),
         (

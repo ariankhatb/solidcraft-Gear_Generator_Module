@@ -1472,6 +1472,153 @@ pub enum FeatureKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         targets: Vec<BodyName>,
     },
+    /// A gear set made again from its values on every evaluation (`solidcraft_gear`'s plan built
+    /// straight with the kernel), so it follows the parameters its values use. Its derived values
+    /// (centre distance, tip diameters…) are published as parameters `<publish>_<key>`
+    /// ([`crate::gear`]) a casing can be drawn from. Values left out take the type's defaults.
+    Gear {
+        /// The set's type: `spur`, `pair`, `planetary`… (`solidcraft_gear::Kind::name`).
+        set: String,
+        #[walk(length = "Module")]
+        module: Expr,
+        #[walk(unitless = "Teeth")]
+        teeth: Expr,
+        #[walk(length = "Face width")]
+        face_width: Expr,
+        #[walk(angle = "Pressure angle")]
+        pressure_angle: Expr,
+        #[walk(unitless = "Profile shift")]
+        profile_shift: Expr,
+        #[walk(length = "Backlash")]
+        backlash: Expr,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Mating teeth")]
+        teeth2: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Ring teeth")]
+        ring_teeth: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Planets")]
+        planets: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(angle = "Helix angle")]
+        helix_angle: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Mating profile shift")]
+        profile_shift2: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Target centre distance")]
+        center_distance: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(angle = "Shaft angle")]
+        shaft_angle: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(angle = "Spiral angle")]
+        spiral_angle: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Offset")]
+        offset: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Face start")]
+        face_start: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Worm starts")]
+        starts: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Worm diameter")]
+        worm_diameter: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Worm length")]
+        worm_length: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Rim")]
+        rim: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Rack teeth")]
+        rack_teeth: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Rack height")]
+        rack_height: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Pins")]
+        pins: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Pin circle")]
+        pin_circle: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Pin diameter")]
+        pin_diameter: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Eccentricity")]
+        eccentricity: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Addendum")]
+        addendum: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Dedendum")]
+        dedendum: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Root radius")]
+        root_radius: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Hub diameter")]
+        hub_diameter: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Hub length")]
+        hub_length: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(unitless = "Holes")]
+        holes: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Hole diameter")]
+        hole_diameter: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Bore")]
+        bore: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Keyway width")]
+        bore_key_width: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Keyway depth")]
+        bore_key_depth: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Bore flat")]
+        bore_flat: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Mating bore")]
+        bore2: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Mating keyway width")]
+        bore2_key_width: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Mating keyway depth")]
+        bore2_key_depth: Option<Expr>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[walk(length = "Mating bore flat")]
+        bore2_flat: Option<Expr>,
+        /// The basic rack's standard name (`iso53_a`…; none: ISO 53 A, or the coefficients above).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rack: Option<String>,
+        /// The bores' shapes: `round`, `keyway`, `d_flat`, `hex`, `square` (none: round).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bore_type: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bore2_type: Option<String>,
+        /// Which member to build: 0 all, 1, 2 or 3.
+        #[serde(default, skip_serializing_if = "is_zero_u8")]
+        only: u8,
+        /// Gear 1's centre.
+        #[serde(with = "point_expr")]
+        #[walk(placement)]
+        origin: PointExpr,
+        /// What the bodies' names start with (empty: none).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prefix: String,
+        /// The parameter names its derived values are published under start with this and `_`
+        /// (empty: none are published).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        publish: String,
+    },
     /// A helical coil: a circular or square section swept `turns` times about `axis`, rising
     /// `pitch` per turn, on a helix of `diameter` (the section's centre, or its inside or outside).
     Coil {
@@ -2663,6 +2810,10 @@ pub enum CoilSection {
     Square,
 }
 
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
 fn is_zero_i8(v: &i8) -> bool {
     *v == 0
 }
@@ -2946,6 +3097,7 @@ impl FeatureKind {
             FeatureKind::SheetConvert { .. } => "ConvertToSheetMetalFeature",
             FeatureKind::Coil { .. } => "CoilFeature",
             FeatureKind::CellGrid { .. } => "CellGridFeature",
+            FeatureKind::Gear { .. } => "GearFeature",
             FeatureKind::Rib { web: false, .. } => "RibFeature",
             FeatureKind::Rib { .. } => "WebFeature",
             FeatureKind::ReplaceFace { .. } => "ReplaceFaceFeature",
@@ -3017,6 +3169,7 @@ impl FeatureKind {
             FeatureKind::Align { .. } => "align",
             FeatureKind::Coil { .. } => "coil",
             FeatureKind::CellGrid { .. } => "cell_grid",
+            FeatureKind::Gear { .. } => "gear",
             FeatureKind::SheetBase { .. } => "sheet_base",
             FeatureKind::SheetContour { .. } => "sheet_contour",
             FeatureKind::SheetFlange { .. } => "sheet_flange",
@@ -3114,6 +3267,7 @@ impl FeatureKind {
             "ConvertToSheetMetalFeature" => "sheet_convert",
             "CoilFeature" => "coil",
             "CellGridFeature" => "cell_grid",
+            "GearFeature" => "gear",
             "RibFeature" | "WebFeature" => "rib",
             "ReplaceFaceFeature" => "replace_face",
             "AlignFeature" => "align",
@@ -3201,6 +3355,7 @@ impl FeatureKind {
             FeatureKind::SheetConvert { .. } => "ConvertToSheetMetal",
             FeatureKind::Coil { .. } => "Coil",
             FeatureKind::CellGrid { .. } => "CellGrid",
+            FeatureKind::Gear { .. } => "Gear",
             FeatureKind::Rib { web: false, .. } => "Rib",
             FeatureKind::Rib { .. } => "Web",
             FeatureKind::ReplaceFace { .. } => "ReplaceFace",
@@ -4696,6 +4851,9 @@ impl Document {
         }
         if self.features.iter().any(|f| f.param_names.iter().any(|n| n == name)) {
             return Err(DocError::Invalid(format!("`{name}` is a feature's parameter")));
+        }
+        if self.gear_published().iter().any(|(_, p)| p.name == name) {
+            return Err(DocError::Invalid(format!("`{name}` is a value a gear publishes; change the gear's own values")));
         }
         let mut next = self.clone();
         let inferred = match unit {

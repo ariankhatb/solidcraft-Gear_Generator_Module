@@ -285,6 +285,18 @@ cell_grid
     Angle = cell_grid.angle (Angle)
     Depth = cell_grid.depth (Length)
   expressions: cell_grid.sides, cell_grid.size, cell_grid.web, cell_grid.angle, cell_grid.depth, cell_grid.x, cell_grid.y, cell_grid.z
+gear
+  inputs:
+    Module = gear.module (Length)
+    Teeth = gear.teeth (Unitless)
+    Face width = gear.face_width (Length)
+    Pressure angle = gear.pressure_angle (Angle)
+    Profile shift = gear.profile_shift (Unitless)
+    Backlash = gear.backlash (Length)
+    Mating teeth = gear.teeth2 (Unitless)
+    Target centre distance = gear.center_distance (Length)
+    Bore = gear.bore (Length)
+  expressions: gear.module, gear.teeth, gear.face_width, gear.pressure_angle, gear.profile_shift, gear.backlash, gear.teeth2, gear.center_distance, gear.bore, gear.x, gear.y, gear.z
 sheet_base
 sheet_contour
   inputs:

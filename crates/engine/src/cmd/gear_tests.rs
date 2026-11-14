@@ -13,7 +13,7 @@ fn volume(s: &mut Session, body: &str) -> f64 {
 #[test]
 fn a_spur_gear_is_one_body_of_the_right_volume_and_one_undo_step() {
     let mut s = Session::default();
-    let r = run(&mut s, "gear.create", json!({"type": "spur", "module": 2, "teeth": 20, "face_width": 10}));
+    let r = run(&mut s, "gear.create", json!({"type": "spur", "module": 2, "teeth": 20, "face_width": 10, "parametric": false}));
     let bodies = r["bodies"].as_array().unwrap();
     assert_eq!(bodies.len(), 1, "{r}");
     let v = volume(&mut s, bodies[0].as_str().unwrap());

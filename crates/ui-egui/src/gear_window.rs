@@ -31,6 +31,8 @@ pub struct GearWindow {
     advanced: bool,
     /// The last create's error.
     error: Option<String>,
+    /// The Gear feature being edited (its values go back to it), if any.
+    pub editing: Option<u64>,
 }
 
 struct GearMesh {
@@ -53,6 +55,7 @@ impl GearWindow {
             inch: false,
             advanced: false,
             error: None,
+            editing: None,
         };
         w.replan();
         w
@@ -72,7 +75,16 @@ impl GearWindow {
 
     /// The command the view previews while the window is open.
     pub fn preview_commands(&self) -> Option<Vec<(String, serde_json::Value)>> {
-        (self.preview_3d && self.plan.is_ok()).then(|| vec![("gear.create".to_string(), solidcraft_engine::gear_params_of(&self.spec))])
+        (self.preview_3d && self.plan.is_ok()).then(|| vec![("gear.create".to_string(), self.params())])
+    }
+
+    /// `gear.create`'s parameters for the window's values (sent to the feature being edited).
+    pub fn params(&self) -> serde_json::Value {
+        let mut p = solidcraft_engine::gear_params_of(&self.spec);
+        if let (Some(id), Some(o)) = (self.editing, p.as_object_mut()) {
+            o.insert("edit".into(), id.into());
+        }
+        p
     }
 }
 
@@ -86,6 +98,20 @@ pub fn open(app: &mut SolveApp) {
     if app.gear_window.is_none() {
         app.gear_window = Some(GearWindow::new());
     }
+}
+
+/// Opens the window on a Gear feature's values (double-click, Edit Feature): OK gives the values
+/// back to that feature, keeping the expressions of the ones left as they were.
+pub fn open_edit(app: &mut SolveApp, id: u64) {
+    let Some(spec) = solidcraft_engine::gear_spec_of_feature(&app.session.doc, id) else {
+        app.set_status(solidcraft_ui_text::tr("gear.edit_unreadable"), true);
+        return;
+    };
+    let mut w = GearWindow::new();
+    w.spec = spec;
+    w.editing = Some(id);
+    w.replan();
+    app.gear_window = Some(w);
 }
 
 /// Triangles filling a region: the outer outlines by ear clipping, the holes likewise (drawn
@@ -160,7 +186,8 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     let Some(mut w) = app.gear_window.take() else { return };
     w.replan();
     let title = solidcraft_ui_text::tr_label("Gear Generator");
-    let create = solidcraft_ui_text::tr("ui.create");
+    // Editing a Gear feature applies the values to it rather than making another.
+    let create = solidcraft_ui_text::tr(if w.editing.is_some() { "ui.apply" } else { "ui.create" });
     let close = solidcraft_ui_text::tr("ui.close");
     let valid = w.plan.is_ok();
     let preview_error = app.preview.error.clone();
@@ -177,7 +204,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
         return;
     }
     if action == ui_kit::Action::Ok {
-        let params = solidcraft_engine::gear_params_of(&w.spec);
+        let params = w.params();
         match app.run("gear.create", params) {
             Ok(_) => {
                 w.error = None;

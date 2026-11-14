@@ -34,8 +34,13 @@ pub static COMMANDS: &[CommandSpec] = &[
              backlash? (mm); face_width?; center_distance? (pair: gear 2's shift reaches it); shaft_angle?, spiral_angle? (deg); offset?, face_start? (hypoid, mm); \
              starts?, worm_diameter?, worm_length? (worm); rim?; rack_teeth?, rack_height?; pins?, pin_circle?, pin_diameter?, eccentricity? (cycloidal drive); \
              bore?, bore2?: {type?: round|keyway|d_flat|hex|square|none, diameter, key_width?, key_depth?, flat?}; hub_diameter?, hub_length?; holes?, hole_diameter?; \
-             only?: 1|2|3 (one member); origin?: [x,y,z]; name?. Returns bodies, group, facts (diameters, ratio, centre distance, contact ratio, span and over-pins \
-             measurements) and warnings (undercut, pointed teeth, low contact ratio, interference)",
+             only?: 1|2|3 (one member); origin?: [x,y,z]; name?. parametric? (default true: one Gear feature built again whenever its values or the \
+             parameters they use change; its inputs become parameters <publish>_module, <publish>_teeth…, and it publishes <publish>_center_distance, \
+             <publish>_tip_diameter1… for other expressions; false: ordinary sketches and features in a timeline group); expressions?: {key: expr} \
+             (parametric: values as expressions, e.g. {\"teeth\": \"z1\"}; origin_x/y/z for the origin); publish? (default gear1, gear2…); \
+             edit?: Gear feature id (give it these values; unchanged numbers keep their expressions). Returns bodies, group (baked) or feature and \
+             published (parametric), facts (diameters, ratio, centre distance, contact ratio, span and over-pins measurements) and warnings \
+             (undercut, pointed teeth, low contact ratio, interference)",
         ),
     CommandSpec::new("gear.calculate", "Gear Calculator", crate::checked!("gear.calculate", calculate))
         .noundo()
@@ -269,6 +274,10 @@ pub fn params_of(s: &Spec) -> Value {
         only: (s.only > 0).then_some(s.only),
         origin: (s.origin != [0.0; 3]).then_some(s.origin),
         name: (!s.name.is_empty()).then(|| s.name.clone()),
+        parametric: None,
+        expressions: None,
+        publish: None,
+        edit: None,
     };
     serde_json::to_value(p).map(strip_nulls).unwrap_or(Value::Null)
 }
@@ -280,14 +289,14 @@ fn strip_nulls(v: Value) -> Value {
     }
 }
 
-fn parse(cmd: &str, p: &Value) -> Result<(Spec, Plan)> {
+pub(super) fn parse(cmd: &str, p: &Value) -> Result<(Spec, Plan)> {
     let params: GearParams = serde_json::from_value(p.clone()).map_err(|e| bad(cmd, e.to_string()))?;
     let spec = spec_of(&params).map_err(|e| bad(cmd, e))?;
     let plan = solidcraft_gear::plan(&spec).map_err(|e| bad(cmd, e))?;
     Ok((spec, plan))
 }
 
-fn facts(plan: &Plan) -> Vec<GearFact> {
+pub(super) fn facts(plan: &Plan) -> Vec<GearFact> {
     plan.facts
         .iter()
         .map(|f| GearFact {
@@ -303,14 +312,14 @@ fn facts(plan: &Plan) -> Vec<GearFact> {
         .collect()
 }
 
-fn reply(cmd: &str, r: GearResult) -> Result<Value> {
+pub(super) fn reply(cmd: &str, r: GearResult) -> Result<Value> {
     serde_json::to_value(r).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn calculate(_s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "gear.calculate";
     let (_, plan) = parse(cmd, p)?;
-    reply(cmd, GearResult { bodies: Vec::new(), group: None, facts: facts(&plan), warnings: plan.warnings.clone(), param_warnings: Vec::new() })
+    reply(cmd, GearResult { bodies: Vec::new(), group: None, facts: facts(&plan), warnings: plan.warnings.clone(), param_warnings: Vec::new(), feature: None, published: Vec::new() })
 }
 
 fn create(s: &mut Session, p: &Value) -> Result<Value> {
@@ -318,6 +327,10 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     let (spec, plan) = parse(cmd, p)?;
     if s.active_sketch.is_some() {
         return Err(bad(cmd, "finish the sketch being edited first"));
+    }
+    // A Gear feature that follows its values, unless the set is to be written out once.
+    if p.get("parametric").and_then(Value::as_bool) != Some(false) {
+        return super::gear_feature::create(s, p, &spec);
     }
     let mut made = Vec::new();
     let mut features = Vec::new();
@@ -332,10 +345,10 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
         let r = s.execute("timeline.group", &json!({"name": group_name, "features": features}))?;
         r.get("group").and_then(Value::as_u64)
     };
-    reply(cmd, GearResult { bodies: made, group, facts: facts(&plan), warnings, param_warnings: Vec::new() })
+    reply(cmd, GearResult { bodies: made, group, facts: facts(&plan), warnings, param_warnings: Vec::new(), feature: None, published: Vec::new() })
 }
 
-fn kind_title(k: Kind) -> &'static str {
+pub(super) fn kind_title(k: Kind) -> &'static str {
     match k {
         Kind::Pair => "Gear pair",
         Kind::Planetary => "Planetary set",

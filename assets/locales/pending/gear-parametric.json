@@ -1,0 +1,8 @@
+{
+  "de": {
+    "gear.edit_unreadable": "Die Werte dieses Zahnrads lassen sich gerade nicht berechnen; korrigieren Sie zuerst die Parameter, die es verwendet."
+  },
+  "en": {
+    "gear.edit_unreadable": "This gear's values can't be worked out right now; fix the parameters it uses first."
+  }
+}

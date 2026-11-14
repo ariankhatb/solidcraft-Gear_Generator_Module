@@ -204,6 +204,26 @@ pub struct GearParams {
     /// A name put in front of the bodies' and the timeline group's names.
     #[serde(default)]
     pub name: Option<String>,
+    /// Make one Gear feature that is built again from its values whenever they (or the parameters
+    /// they use) change, and publishes its derived values as parameters (default true). False
+    /// writes the set out once as ordinary sketches and features in a timeline group.
+    #[serde(default)]
+    pub parametric: Option<bool>,
+    /// Parametric only: values as expressions, by the key that gives them as a number (`module`,
+    /// `teeth`, `face_width`…; a bore's `bore`, `bore_key_width`, `bore_key_depth`, `bore_flat`
+    /// and the same with `bore2`; `origin_x`, `origin_y`, `origin_z`), e.g. `{"teeth": "z1"}`.
+    /// An expression wins over the number given for the same key.
+    #[serde(default)]
+    pub expressions: Option<std::collections::BTreeMap<String, String>>,
+    /// Parametric only: what the names of its inputs (`gear1_module`) and published values
+    /// (`gear1_center_distance`, `gear1_tip_diameter1`…) start with. Default: the first free
+    /// `gear1`, `gear2`…
+    #[serde(default)]
+    pub publish: Option<String>,
+    /// Parametric only: the Gear feature (id) to give these values instead of making a new one.
+    /// Values whose number is unchanged keep their expressions.
+    #[serde(default)]
+    pub edit: Option<u64>,
 }
 
 /// One number describing the set.
@@ -228,6 +248,13 @@ pub struct GearResult {
     pub facts: Vec<GearFact>,
     /// Problems worth knowing: undercut, pointed teeth, low contact ratio, interference.
     pub warnings: Vec<String>,
+    /// Parametric: the Gear feature made or changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<u64>,
+    /// Parametric: the parameters it publishes (`gear1_center_distance`…), which expressions
+    /// anywhere in the design can use.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub param_warnings: Vec<String>,
 }

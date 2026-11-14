@@ -156,7 +156,8 @@ fn rows(app: &mut SolveApp) -> Vec<Row> {
             let name = s(r, "name");
             let source = s(r, "source");
             let group = match source.as_str() {
-                "feature" => s(r, "feature"),
+                // A gear's published values sit with its inputs.
+                "feature" | "output" => s(r, "feature"),
                 "sketch" => owner.get(&name).cloned().unwrap_or_else(|| "Sketch".into()),
                 _ => String::new(),
             };

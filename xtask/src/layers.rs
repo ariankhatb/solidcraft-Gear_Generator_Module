@@ -73,6 +73,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("color", Class::Shared),
     // length display: a millimetre value in a design unit with its decimal places (no dependencies)
     ("display-units", Class::Shared),
+    // suspension kinematics: point groups, links, manipulator sweep, alignment, link forces, ball-joint stud angles (no dependencies)
+    ("suspension", Class::Shared),
     // the widget handle and rect registry UI components publish into and scenarios/the control channel read (#12936)
     ("ui-registry", Class::Shared),
     // message catalogs' machinery and bidirectional text: lookup, formatting, language choice (#13290)

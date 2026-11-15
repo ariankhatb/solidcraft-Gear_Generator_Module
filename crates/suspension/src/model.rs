@@ -133,7 +133,12 @@ impl Link {
     }
     /// A rigid link with a bushing at `a` (normally the chassis end) and a ball joint at `b`.
     pub fn bushing_ball(name: &str, a: &str, b: &str) -> Link {
-        Link { name: name.into(), a: Mount::point(a), b: Mount::point(b), kind: LinkKind::Rigid { ends: [End::Bushing, End::Ball(BallJoint::default())], diameter: 20.0 } }
+        Link {
+            name: name.into(),
+            a: Mount::point(a),
+            b: Mount::point(b),
+            kind: LinkKind::Rigid { ends: [End::Bushing, End::Ball(BallJoint::default())], diameter: 20.0 },
+        }
     }
     pub fn spring(name: &str, a: Mount, b: Mount, spring: Spring) -> Link {
         Link { name: name.into(), a, b, kind: LinkKind::Spring(spring) }
@@ -261,7 +266,11 @@ impl fmt::Display for Error {
                 redundant_note(f, redundant)
             }
             Error::OverConstrained { remove, redundant } => {
-                write!(f, "over-constrained: the links lock the moving group (no travel left); remove {remove} rigid link{}", if *remove == 1 { "" } else { "s" })?;
+                write!(
+                    f,
+                    "over-constrained: the links lock the moving group (no travel left); remove {remove} rigid link{}",
+                    if *remove == 1 { "" } else { "s" }
+                )?;
                 redundant_note(f, redundant)
             }
         }
@@ -399,7 +408,11 @@ impl Suspension {
                     return Err(invalid(format!("link `{n}`: a rigid link joins two points")));
                 }
                 if ga == gb {
-                    let what = if ga == Group::Fixed { "two fixed points: it never moves" } else { "two moving points: they are rigid with each other already" };
+                    let what = if ga == Group::Fixed {
+                        "two fixed points: it never moves"
+                    } else {
+                        "two moving points: they are rigid with each other already"
+                    };
                     return Err(invalid(format!("link `{n}` joins {what}; link a fixed point to a moving point")));
                 }
                 if !(diameter.is_finite() && *diameter > 0.0 && *diameter < 1000.0) {
@@ -425,7 +438,12 @@ impl Suspension {
                 if !pos(s.free_length) || !pos(s.damping) || s.preload.is_some_and(|p| !p.is_finite()) {
                     return Err(invalid(format!("spring `{n}`: free length and damping must be above 0, the preload finite")));
                 }
-                if !(s.coil_diameter.is_finite() && s.coil_diameter > 0.0 && s.wire_diameter.is_finite() && s.wire_diameter > 0.0 && s.wire_diameter < s.coil_diameter) {
+                if !(s.coil_diameter.is_finite()
+                    && s.coil_diameter > 0.0
+                    && s.wire_diameter.is_finite()
+                    && s.wire_diameter > 0.0
+                    && s.wire_diameter < s.coil_diameter)
+                {
                     return Err(invalid(format!("spring `{n}`: the wire must be thinner than the coil")));
                 }
             }
@@ -448,7 +466,13 @@ fn check_ball(link: &str, b: &BallJoint) -> Result<(), Error> {
     if b.stud.is_some_and(|s| !v3::finite(s) || v3::unit(s).is_none()) {
         return Err(invalid(format!("link `{link}`: a stud direction must be a non-zero vector")));
     }
-    if !(b.ball_diameter.is_finite() && b.ball_diameter > 0.0 && b.ball_diameter < 1000.0 && b.stud_length.is_finite() && b.stud_length > 0.0 && b.stud_length < 1000.0) {
+    if !(b.ball_diameter.is_finite()
+        && b.ball_diameter > 0.0
+        && b.ball_diameter < 1000.0
+        && b.stud_length.is_finite()
+        && b.stud_length > 0.0
+        && b.stud_length < 1000.0)
+    {
         return Err(invalid(format!("link `{link}`: ball diameter and stud length must be 0..1000 mm")));
     }
     Ok(())

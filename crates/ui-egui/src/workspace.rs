@@ -351,7 +351,7 @@ pub const SECTIONS: &[Section] = &[
     },
     // The Gear Generator is the one generator on the Model tab: a button of its own beside Hole
     // instead of a row at the bottom of the Create menu.
-    Section { tab: "MODEL", panel: "CREATE", promoted: 4, ids: &["solid.extrude", "solid.revolve", "solid.hole", "gear.create"] },
+    Section { tab: "MODEL", panel: "CREATE", promoted: 5, ids: &["solid.extrude", "solid.revolve", "solid.hole", "gear.create", "suspension.create"] },
     Section {
         tab: "MODEL",
         panel: "MODIFY",
@@ -728,6 +728,7 @@ pub const RIBBON_LABELS: &[(&str, &str)] = &[
     ("surface.extrude", "Extrude"),
     ("surface.revolve", "Revolve"),
     ("surface.sweep", "Sweep"),
+    ("suspension.create", "Suspension"),
     ("timeline.dependents", "Dependents"),
     ("view.apply", "Restore View"),
     ("view.save", "Save View"),
@@ -1415,7 +1416,7 @@ mod tests {
         let specs = solidcraft_engine::command_specs();
         for (panel, expected) in [
             ("SKETCH", vec!["sketch.create"]),
-            ("CREATE", vec!["solid.extrude", "solid.revolve", "solid.hole", "gear.create"]),
+            ("CREATE", vec!["solid.extrude", "solid.revolve", "solid.hole", "gear.create", "suspension.create"]),
             ("MODIFY", vec!["solid.fillet", "solid.chamfer", "solid.shell", "solid.press_pull"]),
             ("ARRANGE", vec!["solid.move", "solid.mirror", "solid.pattern.rectangular"]),
             ("CONSTRUCT", vec!["construct.plane", "construct.axis", "construct.point"]),

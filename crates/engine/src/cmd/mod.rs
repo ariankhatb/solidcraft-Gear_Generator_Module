@@ -199,6 +199,7 @@ mod surface_analysis;
 mod surface_boundary;
 mod surface_match;
 mod tab_views;
+pub mod suspension;
 mod view_dxf;
 mod view_navigation;
 mod view_pick;
@@ -497,6 +498,7 @@ pub fn command_specs() -> Vec<&'static CommandSpec> {
     v.extend(features::COMMANDS.iter());
     v.extend(features_more::COMMANDS.iter());
     v.extend(gear::COMMANDS.iter());
+    v.extend(suspension::COMMANDS.iter());
     v.extend(cell_grid::COMMANDS.iter());
     v.extend(mesh::COMMANDS.iter());
     v.extend(construct_auto::COMMANDS.iter());

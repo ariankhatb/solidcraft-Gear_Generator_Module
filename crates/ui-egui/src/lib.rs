@@ -353,6 +353,7 @@ pub(crate) mod verify_job;
 pub use solidcraft_ui_kit::start_page;
 pub mod starting;
 mod status_bar;
+pub mod suspension_window;
 #[cfg(test)]
 mod sweep_dialog_tests;
 pub(crate) mod test_boat;
@@ -710,6 +711,8 @@ pub struct SolveApp {
     /// The Gear Generator window, while open.
     /// A sketch opened from the Gears dialog: the dialog comes back on it once it is finished.
     pub gear_after_sketch: Option<dialogs_gear::AfterSketch>,
+    /// The Suspension Designer window, while open.
+    pub suspension_window: Option<suspension_window::SuspensionWindow>,
     /// The KiCad import options window, when a board is chosen to open.
     pub kicad_import: Option<kicad_import_dialog::Dialog>,
     /// The Bill of Materials window, when open.
@@ -1078,6 +1081,7 @@ impl SolveApp {
             design_properties: None,
             sketch_report: None,
             gear_after_sketch: None,
+            suspension_window: None,
             kicad_import: None,
             bom: None,
             material_card_review: None,
@@ -2623,6 +2627,10 @@ impl SolveApp {
         }
         if id == "sketch.inspect" {
             sketch_report::open(self);
+            return;
+        }
+        if id == "suspension.create" {
+            suspension_window::open(self);
             return;
         }
         if id == "assembly.bom" {
@@ -4292,6 +4300,7 @@ impl SolveApp {
         design_properties::show(self, ui.ctx());
         sketch_report::show(self, ui.ctx());
         dialogs_gear::tick(self);
+        suspension_window::show(self, ui.ctx());
         material_card_review::show(self, ui.ctx());
         recovery_ui::show(self, ui.ctx());
         mesh_units::show(self, ui.ctx());

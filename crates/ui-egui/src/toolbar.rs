@@ -4393,7 +4393,7 @@ mod dropdown_tests {
             assert!(all.iter().any(|id| id == "dropdown:solid.extrude"), "grid {grid}: listed by default: {all:?}");
             h.call("ui.prefs", json!({"ribbon_menus_skip_pinned": true}));
             let rest = rows(&mut h, "panel:MODEL:CREATE");
-            let pinned = ["solid.extrude", "solid.revolve", "solid.hole", "gear.create"];
+            let pinned = ["solid.extrude", "solid.revolve", "solid.hole", "gear.create", "suspension.create"];
             for pinned in pinned {
                 assert!(!rest.iter().any(|id| *id == format!("dropdown:{pinned}")), "grid {grid}: {pinned} is on the ribbon: {rest:?}");
             }

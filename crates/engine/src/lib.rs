@@ -69,6 +69,7 @@ use solidcraft_doc::{Document, Model, ModelState};
 pub use cmd::{GearSketch, gear_params_of, gear_selected_set, gear_sets, gear_sketch, gear_spec_of};
 pub use cmd::settings::{MAX_PROFILE_NAME, profile_name};
 pub use cmd::sketch_selection;
+pub use cmd::suspension::{params_value as suspension_params_value, sets as suspension_sets, suspension_of_value};
 pub use cmd::{
     Addition, CommandInfo, CommandSpec, FromSelection, LinkProblem, LinkState, OpenSteps, addition, auto_operation, command_specs, dimension_roles,
     extrude_reach, find_command, normalize_command_id, resolve_design_links, shown_scope, standard_view, use_import_cache_dir,

@@ -43,6 +43,7 @@ solidcraft-gear = { workspace = true }
 # into an image; both already in the tree (ui-egui, render).
 tiny-skia = { workspace = true }
 png = { workspace = true }
+solidcraft-suspension = { workspace = true }
 solidcore-ops = { workspace = true }
 solidcore-record = { workspace = true }
 solidcraft-color = { workspace = true }

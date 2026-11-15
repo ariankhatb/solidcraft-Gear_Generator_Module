@@ -22,8 +22,8 @@ pub mod solve;
 pub mod v3;
 
 pub use model::{
-    Axle, BallJoint, End, Error, Group, Kingpin, Link, LinkKind, Manipulator, Mount, Point, Spring, Suspension, TEMPLATES, Target, Vehicle, Wheel, double_wishbone,
-    empty, five_link_rear, template,
+    Axle, BallJoint, End, Error, Group, Kingpin, Link, LinkKind, Manipulator, Mount, Point, Spring, Suspension, TEMPLATES, Target, Vehicle, Wheel,
+    double_wishbone, empty, five_link_rear, template,
 };
 pub use report::{JointOut, LinkOut, PoseOut, SpringOut, Sweep, cone_centre, design, sweep};
 pub use solve::{Dof, dof};

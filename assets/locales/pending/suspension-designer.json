@@ -1,0 +1,23 @@
+{
+  "en": {
+    "cmd.suspension_create": "Suspension Designer",
+    "cmd.suspension_solve": "Sweep Suspension",
+    "cmd.suspension_update": "Update Suspension",
+    "cmd.suspension_link": "Link Suspension Points",
+    "cmd.suspension_unlink": "Unlink Suspension Points",
+    "cmd.suspension_inspect": "Inspect Suspensions",
+    "help.suspension.create": "Designs a car suspension corner from points: fixed chassis hard points and moving upright points, linked by rigid links with ball joints or bushings and by springs. Sweeps the wheel through its travel (or a steering rack through its stroke) and shows camber, toe, caster, kingpin inclination, scrub, roll centre, anti features, motion ratio, link forces and how far each ball joint articulates, with the stud angle that gives it the most travel. Builds the points, links, joints and spring in one folder.",
+    "Suspension": "Suspension",
+    "Edit Suspension": "Edit Suspension"
+  },
+  "de": {
+    "cmd.suspension_create": "Fahrwerksdesigner",
+    "cmd.suspension_solve": "Fahrwerk durchfahren",
+    "cmd.suspension_update": "Fahrwerk aktualisieren",
+    "cmd.suspension_link": "Fahrwerkspunkte verbinden",
+    "cmd.suspension_unlink": "Fahrwerksverbindung lösen",
+    "cmd.suspension_inspect": "Fahrwerke prüfen",
+    "Suspension": "Fahrwerk",
+    "Edit Suspension": "Fahrwerk bearbeiten"
+  }
+}

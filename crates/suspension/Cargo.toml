@@ -1,0 +1,9 @@
+[package]
+name = "solidcraft-suspension"
+description = "Car suspension kinematics: fixed and moving point groups, user-built links, a travel or steer manipulator, springs; sweep solver, alignment outputs, link forces and ball-joint stud angles; pure math, no dependencies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

@@ -6438,6 +6438,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "solidcraft-suspension"
+version = "0.42.0"
+
+[[package]]
 name = "solidcraft-testkit"
 version = "0.45.0"
 

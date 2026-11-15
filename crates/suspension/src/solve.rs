@@ -104,7 +104,9 @@ impl Dof {
     pub fn summary(&self) -> String {
         match self.check() {
             Ok(()) if self.redundant.is_empty() => format!("{} links, 1 free motion: wheel travel", self.links),
-            Ok(()) => format!("{} links, 1 free motion; redundant (over-constrained, they bind with any error): {}", self.links, self.redundant.join(", ")),
+            Ok(()) => {
+                format!("{} links, 1 free motion; redundant (over-constrained, they bind with any error): {}", self.links, self.redundant.join(", "))
+            }
             Err(e) => e.to_string(),
         }
     }
@@ -216,7 +218,8 @@ pub(crate) fn resolve(s: &Suspension) -> Result<Resolved, Error> {
         return Err(invalid("the manipulator's start and end must be finite points"));
     }
     let path_len = v3::dist(man.start, man.end);
-    let u = v3::unit(v3::sub(man.end, man.start)).filter(|_| path_len > 1e-6).ok_or_else(|| invalid("the manipulator's start and end must differ"))?;
+    let u =
+        v3::unit(v3::sub(man.end, man.start)).filter(|_| path_len > 1e-6).ok_or_else(|| invalid("the manipulator's start and end must differ"))?;
     if man.steps == 0 || man.steps > MAX_STEPS {
         return Err(invalid(format!("the manipulator's steps must be 1..{MAX_STEPS}")));
     }
@@ -227,7 +230,12 @@ pub(crate) fn resolve(s: &Suspension) -> Result<Resolved, Error> {
     let kingpin = match &s.kingpin {
         None => None,
         Some(k) => {
-            let idx = |n: &String| rigid.iter().position(|r| s.links.get(r.link).is_some_and(|l| &l.name == n)).ok_or_else(|| invalid(format!("kingpin: no rigid link `{n}`")));
+            let idx = |n: &String| {
+                rigid
+                    .iter()
+                    .position(|r| s.links.get(r.link).is_some_and(|l| &l.name == n))
+                    .ok_or_else(|| invalid(format!("kingpin: no rigid link `{n}`")))
+            };
             Some(([idx(&k.upper[0])?, idx(&k.upper[1])?], [idx(&k.lower[0])?, idx(&k.lower[1])?]))
         }
     };
@@ -243,7 +251,25 @@ pub(crate) fn resolve(s: &Suspension) -> Result<Resolved, Error> {
         return Err(invalid("vehicle: wheelbase and CG height must be above 0, the front brake share 0..1"));
     }
     let lever = s.wheel.radius.max(100.0);
-    Ok(Resolved { fixed, moving, slot, rigid, springs, wc, axis, radius: s.wheel.radius, target, start: man.start, u, path_len, steps: man.steps, s0, kingpin, lever, side })
+    Ok(Resolved {
+        fixed,
+        moving,
+        slot,
+        rigid,
+        springs,
+        wc,
+        axis,
+        radius: s.wheel.radius,
+        target,
+        start: man.start,
+        u,
+        path_len,
+        steps: man.steps,
+        s0,
+        kingpin,
+        lever,
+        side,
+    })
 }
 
 pub(crate) fn mount_pos(fixed: &[V3], moving: &[V3], rigid: &[RLink], m: SMount, r: &M3, t: V3) -> V3 {

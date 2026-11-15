@@ -218,7 +218,9 @@ pub const SECTIONS: &[Section] = &[
         promoted: 1,
         ids: &["sketch.create", "sketch.edit", "sketch.line3d", "sketch.arc3d", "sketch.spline3d", "sketch.point3d"],
     },
-    Section { tab: "MODEL", panel: "CREATE", promoted: 3, ids: &["solid.extrude", "solid.revolve", "solid.hole"] },
+    // The Suspension Designer: a button of its own beside Hole instead of a row at the bottom of
+    // the Create menu.
+    Section { tab: "MODEL", panel: "CREATE", promoted: 4, ids: &["solid.extrude", "solid.revolve", "solid.hole", "suspension.create"] },
     Section {
         tab: "MODEL",
         panel: "MODIFY",
@@ -574,6 +576,7 @@ pub const RIBBON_LABELS: &[(&str, &str)] = &[
     ("surface.extrude", "Extrude"),
     ("surface.revolve", "Revolve"),
     ("surface.sweep", "Sweep"),
+    ("suspension.create", "Suspension"),
     ("timeline.dependents", "Dependents"),
     ("view.apply", "Restore View"),
     ("view.save", "Save View"),
@@ -1102,7 +1105,7 @@ mod tests {
         let specs = solidcraft_engine::command_specs();
         for (panel, expected) in [
             ("SKETCH", vec!["sketch.create"]),
-            ("CREATE", vec!["solid.extrude", "solid.revolve", "solid.hole"]),
+            ("CREATE", vec!["solid.extrude", "solid.revolve", "solid.hole", "suspension.create"]),
             ("MODIFY", vec!["solid.fillet", "solid.chamfer", "solid.shell", "solid.press_pull"]),
             ("ARRANGE", vec!["solid.move", "solid.mirror", "solid.pattern.rectangular"]),
             ("CONSTRUCT", vec!["construct.plane", "construct.axis", "construct.point"]),

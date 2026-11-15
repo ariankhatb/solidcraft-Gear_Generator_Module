@@ -954,6 +954,13 @@ pub(crate) fn tick_playback(app: &mut SolveApp, ctx: &egui::Context) {
 
 /// A folder's Edit Holes item, when it holds holes only: one Hole dialog for all of them.
 pub(crate) fn edit_holes_item(app: &mut SolveApp, ui: &mut egui::Ui, folder: u64) {
+    // A suspension set's folder: the Suspension Designer, filled from what the set was made with.
+    if crate::suspension_window::is_set(app, folder) && crate::ui_kit::menu::button(ui, "Edit Suspension", "coil").clicked() {
+        if let Err(why) = crate::suspension_window::open_group(app, folder) {
+            app.set_status(why, true);
+        }
+        ui.close();
+    }
     if crate::hole_folder::holes(app, folder).is_none() {
         return;
     }

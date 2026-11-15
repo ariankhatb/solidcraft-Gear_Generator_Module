@@ -890,6 +890,13 @@ fn ui_edit_folder(app: &mut SolveApp, p: &Value) -> Outcome {
     }) else {
         return err("no such timeline folder");
     };
+    // A suspension set's folder opens the Suspension Designer on the set.
+    if crate::suspension_window::is_set(app, id) {
+        return match crate::suspension_window::open_group(app, id) {
+            Ok(()) => ok(json!({"window": "suspension", "editing": id})),
+            Err(why) => err(why),
+        };
+    }
     if let Err(why) = crate::hole_folder::open(app, id) {
         return err(why);
     }

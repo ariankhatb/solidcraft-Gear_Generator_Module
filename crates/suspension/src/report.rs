@@ -404,7 +404,9 @@ pub fn cone_centre(dirs: &[V3]) -> Option<V3> {
     // Refine: small moves towards the farthest direction while the worst angle drops.
     let worst = |s: V3| dirs.iter().map(|d| v3::angle(s, *d)).fold(0.0, f64::max);
     let mut step = 1e-3;
-    while step > 1e-9 {
+    let mut guard = 0;
+    while step > 1e-9 && guard < 20_000 {
+        guard += 1;
         let f = far(s)?;
         let t = v3::slerp(s, f, step);
         if worst(t) < worst(s) { s = t } else { step *= 0.5 }
@@ -414,10 +416,12 @@ pub fn cone_centre(dirs: &[V3]) -> Option<V3> {
 
 fn joints(s: &Suspension, r: &Resolved, all: &[(&Pose, &PoseOut)], n_sweep: usize) -> Vec<JointOut> {
     let mut out = Vec::new();
-    let spring_on = |k: usize| r.springs.iter().find_map(|sp| match sp.mount {
-        SMount::OnLink(rk, t) if rk == k => Some(t),
-        _ => None,
-    });
+    let spring_on = |k: usize| {
+        r.springs.iter().find_map(|sp| match sp.mount {
+            SMount::OnLink(rk, t) if rk == k => Some(t),
+            _ => None,
+        })
+    };
     for (k, l) in r.rigid.iter().enumerate() {
         let Some(link) = s.links.get(l.link) else { continue };
         let LinkKind::Rigid { ends, .. } = &link.kind else { continue };
@@ -457,7 +461,8 @@ fn joints(s: &Suspension, r: &Resolved, all: &[(&Pose, &PoseOut)], n_sweep: usiz
                 }
             }
             let Some(travel) = cone_centre(&dirs[..n_sweep.min(dirs.len())]).or_else(|| cone_centre(&dirs)) else { continue };
-            let design_load = loads.last().copied().flatten().and_then(v3::unit).map(|d| if v3::dot(d, travel) < 0.0 { v3::scale(d, -1.0) } else { d });
+            let design_load =
+                loads.last().copied().flatten().and_then(v3::unit).map(|d| if v3::dot(d, travel) < 0.0 { v3::scale(d, -1.0) } else { d });
             let strength = design_load.or_else(|| dirs.last().copied());
             let worst = |st: V3| dirs[..n_sweep.min(dirs.len())].iter().map(|d| deg(v3::angle(st, *d))).fold(0.0, f64::max);
             let (stud, from_user) = match bj.stud.and_then(v3::unit) {

@@ -253,7 +253,8 @@ fn user_built_linkage_from_the_empty_template() {
 #[test]
 fn steering_rack_manipulator_moves_a_fixed_point() {
     let mut s = double_wishbone();
-    s.manipulator = Manipulator { target: Target::Fixed("tie_rod_inner".into()), start: [-150.0, 380.0, 450.0], end: [-150.0, 420.0, 450.0], steps: 8 };
+    s.manipulator =
+        Manipulator { target: Target::Fixed("tie_rod_inner".into()), start: [-150.0, 380.0, 450.0], end: [-150.0, 420.0, 450.0], steps: 8 };
     let sw = run(&s);
     assert!(sw.stopped.is_none(), "{:?}", sw.stopped);
     for p in &sw.poses {
@@ -347,7 +348,16 @@ fn print_default() {
     println!("dof {}", sw.dof.summary());
     println!(
         "design camber {:.3} toe {:.3} caster {:?} kpi {:?} scrub {:?} trail {:?} rc {:?} anti {:?}/{:?} need {:?}",
-        d.camber, d.toe, d.caster, d.kingpin_inclination, d.scrub_radius, d.trail, d.roll_centre_height, d.anti_brake, d.anti_drive, d.spring_force_needed
+        d.camber,
+        d.toe,
+        d.caster,
+        d.kingpin_inclination,
+        d.scrub_radius,
+        d.trail,
+        d.roll_centre_height,
+        d.anti_brake,
+        d.anti_drive,
+        d.spring_force_needed
     );
     for sp in &d.springs {
         println!("spring {} len {:.1} force {:.0} mr {:?} wr {:?}", sp.name, sp.length, sp.force, sp.motion_ratio, sp.wheel_rate);
@@ -356,7 +366,10 @@ fn print_default() {
         println!("link {} {:.1} mm force {:?}", l.name, l.length, l.force);
     }
     for p in sw.poses.iter().step_by(8) {
-        println!("travel {:7.2} camber {:7.3} toe {:7.3} rc {:?} mr {:?}", p.travel, p.camber, p.toe, p.roll_centre_height, p.springs[0].motion_ratio);
+        println!(
+            "travel {:7.2} camber {:7.3} toe {:7.3} rc {:?} mr {:?}",
+            p.travel, p.camber, p.toe, p.roll_centre_height, p.springs[0].motion_ratio
+        );
     }
     for j in &sw.joints {
         println!(

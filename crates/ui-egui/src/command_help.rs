@@ -308,6 +308,7 @@ pub const DOCUMENTED: &[&str] = &[
     "surface.trim",
     "surface.unstitch",
     "surface.untrim",
+    "suspension.create",
     "timeline.compute_all",
     "timeline.delete",
     "timeline.dependents",

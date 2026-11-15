@@ -147,6 +147,7 @@ pub mod surface_blend;
 pub mod surface_boundary;
 pub mod surface_match;
 pub mod surface_ruled;
+pub mod suspension;
 pub mod timeline_clipboard;
 pub mod ui_prefs;
 pub mod view_navigation;

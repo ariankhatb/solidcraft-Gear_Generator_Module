@@ -6278,6 +6278,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "solidcraft-gear"
+version = "0.47.0"
+dependencies = [
+ "solidcraft-profile",
+]
+
+[[package]]
 name = "solidcraft-geom"
 version = "0.47.0"
 dependencies = [

@@ -548,12 +548,12 @@ fn schematic_diameters_match_the_plan() {
             }
         }
         // Centre distances.
-        if let Some(d) = sch.dims.iter().find(|d| d.kind == DimKind::CenterDistance)
-            && let Some(f) = p.facts.iter().find(|f| f.label.starts_with("centre distance"))
-        {
-            assert!((d.value - f.value).abs() < 1e-6, "{:?}: {} against {}", s.kind, d.value, f.value);
-            let gap = v_sub(d.points[1], d.points[0]);
-            assert!((v_dot(gap, gap).sqrt() - d.value).abs() < 1e-6, "{:?}: drawn {:?}", s.kind, d.points);
+        if let Some(d) = sch.dims.iter().find(|d| d.kind == DimKind::CenterDistance) {
+            if let Some(f) = p.facts.iter().find(|f| f.label.starts_with("centre distance")) {
+                assert!((d.value - f.value).abs() < 1e-6, "{:?}: {} against {}", s.kind, d.value, f.value);
+                let gap = v_sub(d.points[1], d.points[0]);
+                assert!((v_dot(gap, gap).sqrt() - d.value).abs() < 1e-6, "{:?}: drawn {:?}", s.kind, d.points);
+            }
         }
     }
     // A hypoid's offset dimension spans its axes' common perpendicular.

@@ -57,23 +57,24 @@ fn check(s: &Spec, label: &str, bad: &mut Vec<String>) {
         for (i, st) in b.steps.iter().enumerate() {
             // The kernel's loft limit, counted as its spans (a 4-start z40 worm wheel once came
             // to 19200 and the kernel refused it).
-            if let Some(sections) = lofted(st)
-                && sections.iter().map(crate::gear::plan::loft_curves).sum::<usize>() > crate::gear::plan::LOFT_CURVE_LIMIT
-            {
-                bad.push(format!(
-                    "{label}: {} step {} has {} curves in {} sections: over the kernel's loft limit of 16384",
-                    b.name,
-                    i + 1,
-                    sections.iter().map(crate::gear::plan::loft_curves).sum::<usize>(),
-                    sections.len()
-                ));
+            if let Some(sections) = lofted(st) {
+                if sections.iter().map(crate::gear::plan::loft_curves).sum::<usize>() > crate::gear::plan::LOFT_CURVE_LIMIT {
+                    bad.push(format!(
+                        "{label}: {} step {} has {} curves in {} sections: over the kernel's loft limit of 16384",
+                        b.name,
+                        i + 1,
+                        sections.iter().map(crate::gear::plan::loft_curves).sum::<usize>(),
+                        sections.len()
+                    ));
+                }
             }
-            if let Some(sections) = lofted(st)
-                && sections.len() >= 2
-                && sections.iter().all(|o| o.segs.len() == sections[0].segs.len())
-                && crate::gear::hypoid::slips(&sections, teeth_of(s, &sections, &b.name))
-            {
-                bad.push(format!("{label}: {} step {} ({} sections)", b.name, i + 1, sections.len()));
+            if let Some(sections) = lofted(st) {
+                if sections.len() >= 2
+                    && sections.iter().all(|o| o.segs.len() == sections[0].segs.len())
+                    && crate::gear::hypoid::slips(&sections, teeth_of(s, &sections, &b.name))
+                {
+                    bad.push(format!("{label}: {} step {} ({} sections)", b.name, i + 1, sections.len()));
+                }
             }
         }
     }

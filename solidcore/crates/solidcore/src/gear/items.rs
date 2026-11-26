@@ -740,14 +740,14 @@ pub fn assign(kind: ItemKind, things: &[Thing]) -> Result<Vec<SlotIndex>, String
         return Err(no_room(kind, things));
     };
     let circles: Vec<usize> = (0..things.len()).filter(|i| matches!(things[*i], Thing::Circle { .. })).collect();
-    if matches!(kind, ItemKind::Internal | ItemKind::Planetary)
-        && let [i, j, ..] = circles[..]
-    {
-        // The larger is the ring, whichever was picked first.
-        let (big, small) = if radius(&things[j]) > radius(&things[i]) { (j, i) } else { (i, j) };
-        let (ring, other) = if kind == ItemKind::Internal { ((0, "pitch"), (1, "pitch2")) } else { ((1, "ring"), (0, "sun")) };
-        (out[big].slot, out[big].name) = (ring.0, ring.1.into());
-        (out[small].slot, out[small].name) = (other.0, other.1.into());
+    if matches!(kind, ItemKind::Internal | ItemKind::Planetary) {
+        if let [i, j, ..] = circles[..] {
+            // The larger is the ring, whichever was picked first.
+            let (big, small) = if radius(&things[j]) > radius(&things[i]) { (j, i) } else { (i, j) };
+            let (ring, other) = if kind == ItemKind::Internal { ((0, "pitch"), (1, "pitch2")) } else { ((1, "ring"), (0, "sun")) };
+            (out[big].slot, out[big].name) = (ring.0, ring.1.into());
+            (out[small].slot, out[small].name) = (other.0, other.1.into());
+        }
     }
     Ok(out)
 }
@@ -818,10 +818,10 @@ pub fn validate_slot(kind: ItemKind, existing: &[Thing], thing: &Thing) -> Resul
     if existing.iter().any(|t| t.same(thing)) {
         return Err("already picked into this item: pick another".into());
     }
-    if let Thing::Line { construction: true, .. } = thing
-        && matches!(kind, ItemKind::Shaft | ItemKind::Spur | ItemKind::Helical | ItemKind::Herringbone | ItemKind::Compound)
-    {
-        return Err("a construction line is a helper, not a shaft: pick a solid line, or turn this one off construction".into());
+    if let Thing::Line { construction: true, .. } = thing {
+        if matches!(kind, ItemKind::Shaft | ItemKind::Spur | ItemKind::Helical | ItemKind::Herringbone | ItemKind::Compound) {
+            return Err("a construction line is a helper, not a shaft: pick a solid line, or turn this one off construction".into());
+        }
     }
     let mut all = existing.to_vec();
     all.push(thing.clone());

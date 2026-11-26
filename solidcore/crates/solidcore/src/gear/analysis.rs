@@ -276,13 +276,9 @@ impl Efficiencies {
             _ => MeshKind::Spur,
         };
         let mut e = Efficiencies { parallel, ..Efficiencies::default() };
-        if let Some(t) = &s.train
-            && t.gears.iter().any(|g| g.herringbone)
-        {
+        if matches!(&s.train, Some(t) if t.gears.iter().any(|g| g.herringbone)) {
             e.parallel = MeshKind::Herringbone;
-        } else if let Some(t) = &s.train
-            && t.gears.iter().any(|g| g.helix.abs() > 1e-9)
-        {
+        } else if matches!(&s.train, Some(t) if t.gears.iter().any(|g| g.helix.abs() > 1e-9)) {
             e.parallel = MeshKind::Helical;
         }
         match s.kind {
@@ -384,10 +380,10 @@ fn whole(x: f64) -> Option<u32> {
 fn linear_members(asm: &Assembly) -> Vec<bool> {
     let mut v = vec![false; asm.members.len()];
     for l in &asm.links {
-        if let AssemblyLink::RackPinion { rack, .. } = *l
-            && rack < v.len()
-        {
-            v[rack] = true;
+        if let AssemblyLink::RackPinion { rack, .. } = *l {
+            if rack < v.len() {
+                v[rack] = true;
+            }
         }
     }
     v

@@ -1169,12 +1169,13 @@ impl Assembly {
                 } else {
                     None
                 };
-                if let Some((n, v)) = next
-                    && n < seen.len()
-                    && seen[n].is_none()
-                {
-                    seen[n] = Some(v);
-                    queue.push(n);
+                if let Some((n, v)) = next {
+                    if n < seen.len()
+                        && seen[n].is_none()
+                    {
+                        seen[n] = Some(v);
+                        queue.push(n);
+                    }
                 }
             }
         }
@@ -2546,19 +2547,19 @@ fn bevel_hub(s: &Spec, bore: &Bore, max_r: f64, ends: &ConeEnds, steps: &mut Vec
     let built_teeth = !steps.is_empty();
     // The bore runs through to the small end, where the roots are closest to the axis.
     let small_root = built_teeth.then_some(ends.small_root);
-    if let (Some(root), Some(_)) = (small_root, bore.outline())
-        && bore.reach() >= root - 0.05 * s.module
-    {
-        let words = crate::gear::hub::root_words(bore, 2.0 * root, s.module);
-        p.refuse(format!(
-            "{who}{}",
-            if bore.on_shaft {
-                words.replace("its tooth roots", "its tooth roots at the small end")
-            } else {
-                words.replace("the tooth roots", "the tooth roots at the small end")
-            }
-        ));
-        return;
+    if let (Some(root), Some(_)) = (small_root, bore.outline()) {
+        if bore.reach() >= root - 0.05 * s.module {
+            let words = crate::gear::hub::root_words(bore, 2.0 * root, s.module);
+            p.refuse(format!(
+                "{who}{}",
+                if bore.on_shaft {
+                    words.replace("its tooth roots", "its tooth roots at the small end")
+                } else {
+                    words.replace("the tooth roots", "the tooth roots at the small end")
+                }
+            ));
+            return;
+        }
     }
     let hub_r = (s.hub_diameter / 2.0).min(max_r);
     let hub_l = if hub_r > 0.0 && s.hub_length > 0.0 { s.hub_length } else { 0.0 };

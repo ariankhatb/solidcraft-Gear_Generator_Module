@@ -373,10 +373,10 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
         (Some(a2), true) => (*a2, Some(*axis1)),
         (a2, _) => (*axis1, a2.copied()),
     };
-    if let Some(r) = drive.ratio
-        && !(r.is_finite() && r > 0.0)
-    {
-        return Err("the ratio must be greater than 0".into());
+    if let Some(r) = drive.ratio {
+        if !(r.is_finite() && r > 0.0) {
+            return Err("the ratio must be greater than 0".into());
+        }
     }
     let relation = a2.as_ref().map(|a2| relate(&a1, a2));
     let kind = kind.unwrap_or_else(|| natural(relation.as_ref()));
@@ -397,13 +397,13 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
     let sets_both = kind.is_set() && !matches!(kind, Kind::Planetary | Kind::CycloidalDrive | Kind::Spline);
     let (Some(a2), Some(rel), true) = (a2, relation, sets_both) else {
         spec.center_distance = base.center_distance;
-        if let Some(r) = drive.ratio
-            && sets_both
-        {
-            let (z1, z2) = pick_teeth(r, &spec, drive, kind);
-            out.derived.teeth = z1 != spec.teeth;
-            out.derived.teeth2 = z2 != spec.teeth2;
-            (spec.teeth, spec.teeth2) = (z1, z2);
+        if let Some(r) = drive.ratio {
+            if sets_both {
+                let (z1, z2) = pick_teeth(r, &spec, drive, kind);
+                out.derived.teeth = z1 != spec.teeth;
+                out.derived.teeth2 = z2 != spec.teeth2;
+                (spec.teeth, spec.teeth2) = (z1, z2);
+            }
         }
         on_axis_1(&mut out, spec);
         return Ok(out);

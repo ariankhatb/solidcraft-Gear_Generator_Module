@@ -51,31 +51,34 @@ fn takes_helix(kind: ItemKind) -> bool {
 /// (its spiral goes with its offset), a worm its lead.
 pub fn block_settings(b: &BlockSettings, kind: ItemKind, s: &GearSettings) -> GearSettings {
     let mut out = *s;
-    if let Some(h) = b.helix.filter(|h| h.is_finite())
-        && s.helix.is_none()
-        && takes_helix(kind)
-    {
-        out.helix = Some(h);
-        out.v = s.v || b.herringbone;
+    if let Some(h) = b.helix.filter(|h| h.is_finite()) {
+        if s.helix.is_none()
+            && takes_helix(kind)
+        {
+            out.helix = Some(h);
+            out.v = s.v || b.herringbone;
+        }
     }
     if kind == ItemKind::Bevel {
         (out.bevel_style, out.spiral_angle) = block_spiral(b, s.bevel_style, s.spiral_angle);
     }
-    if let Some(w) = positive(b.face_width)
-        && s.face.a.is_none()
-        && s.face.b.is_none()
-    {
-        out.face = match s.face.preset {
-            FacePreset::AOnly => FaceSides { preset: FacePreset::AOnly, a: Some(w), b: None },
-            FacePreset::BOnly => FaceSides { preset: FacePreset::BOnly, a: None, b: Some(w) },
-            _ => FaceSides { preset: FacePreset::Symmetric, a: Some(w / 2.0), b: None },
-        };
+    if let Some(w) = positive(b.face_width) {
+        if s.face.a.is_none()
+            && s.face.b.is_none()
+        {
+            out.face = match s.face.preset {
+                FacePreset::AOnly => FaceSides { preset: FacePreset::AOnly, a: Some(w), b: None },
+                FacePreset::BOnly => FaceSides { preset: FacePreset::BOnly, a: None, b: Some(w) },
+                _ => FaceSides { preset: FacePreset::Symmetric, a: Some(w / 2.0), b: None },
+            };
+        }
     }
-    if let Some(d) = positive(b.shaft_diameter)
-        && b.shaft == ShaftMode::BoreOnly
-        && s.bore == Bore::Auto
-    {
-        out.bore = Bore::Diameter(d);
+    if let Some(d) = positive(b.shaft_diameter) {
+        if b.shaft == ShaftMode::BoreOnly
+            && s.bore == Bore::Auto
+        {
+            out.bore = Bore::Diameter(d);
+        }
     }
     out
 }
@@ -111,11 +114,11 @@ pub fn with_blocks(items: &[GearItem], blocks: &[ModuleBlock]) -> Vec<GearItem> 
             // A bevel pair drawn as a side view is sized from its gears' teeth and module (no
             // circle gives its size): the block's module is theirs, or it is sized at the
             // stand-in module and its teeth can't be met at the block's.
-            if crate::gear::items::sized_by_settings(it.kind, &it.things)
-                && let Some(m) = blocks[k].module.filter(|m| *m > 0.0 && m.is_finite())
-            {
-                for g in &mut out.gears {
-                    g.module = Some(m);
+            if crate::gear::items::sized_by_settings(it.kind, &it.things) {
+                if let Some(m) = blocks[k].module.filter(|m| *m > 0.0 && m.is_finite()) {
+                    for g in &mut out.gears {
+                        g.module = Some(m);
+                    }
                 }
             }
             if out.shaft_diameter.is_none() && b.shaft == ShaftMode::Make {

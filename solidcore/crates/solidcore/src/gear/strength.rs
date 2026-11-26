@@ -458,11 +458,11 @@ pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
     let mut prev = lo_r;
     for i in 1..=n {
         let r = lo_r + (hi_r - lo_r) * f64::from(i) / f64::from(n);
-        if let Some(a) = angle(r)
-            && a <= target
-        {
-            bracket = Some((prev, r));
-            break;
+        if let Some(a) = angle(r) {
+            if a <= target {
+                bracket = Some((prev, r));
+                break;
+            }
         }
         prev = r;
     }
@@ -762,9 +762,10 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
             let mut x2 = s.shift2;
             if s.kind == Kind::Pair
                 && s.center_distance > 0.0
-                && let Some(sum) = shift_sum_for_center(&g1, &s.involute(s.teeth2, 0.0, -helix), s.center_distance)
             {
-                x2 = sum - s.shift;
+                if let Some(sum) = shift_sum_for_center(&g1, &s.involute(s.teeth2, 0.0, -helix), s.center_distance) {
+                    x2 = sum - s.shift;
+                }
             }
             let g2 = s.involute(s.teeth2, x2, -helix);
             let herring = s.kind == Kind::Herringbone;

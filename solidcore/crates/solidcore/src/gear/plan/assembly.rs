@@ -44,12 +44,12 @@ pub(crate) fn fill(s: &Spec, p: &mut Plan) {
     }
     // A set read from a sketch or a selection (its mesh graph and clusters): one assembly over
     // the whole graph.
-    if s.only == 0
-        && let Some((a, issues)) = from_members(p)
-    {
-        p.assembly = a;
-        p.assembly_issues = issues;
-        return;
+    if s.only == 0 {
+        if let Some((a, issues)) = from_members(p) {
+            p.assembly = a;
+            p.assembly_issues = issues;
+            return;
+        }
     }
     let bodies = &p.bodies;
     let n = bodies.len();

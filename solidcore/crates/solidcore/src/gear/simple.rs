@@ -831,10 +831,10 @@ pub fn solve(simple: &Simple, base: &Spec) -> Solved {
     let alternatives = if simple.kind.is_none() { auto_kind(&simple.relation(), simple) } else { Vec::new() };
     let kind = simple.kind.unwrap_or_else(|| alternatives.first().map_or(Kind::Spur, |c| c.0));
     let mut c = Ctx { s: simple, base, same: base.kind == kind, spec: start(kind, base), chosen: Vec::new(), notes: Vec::new(), companion: None };
-    if simple.kind.is_none()
-        && let Some(first) = alternatives.first()
-    {
-        c.note(format!("{}: {}", kind.label(), first.1));
+    if simple.kind.is_none() {
+        if let Some(first) = alternatives.first() {
+            c.note(format!("{}: {}", kind.label(), first.1));
+        }
     }
     if simple.printable {
         c.spec.apply_print_defaults(0.4, 0.2);
@@ -873,10 +873,10 @@ pub fn solve(simple: &Simple, base: &Spec) -> Solved {
         }
     }
     let mut error = r.err();
-    if error.is_none()
-        && let Err(e) = crate::gear::plan::check(&c.spec)
-    {
-        error = Some(e);
+    if error.is_none() {
+        if let Err(e) = crate::gear::plan::check(&c.spec) {
+            error = Some(e);
+        }
     }
     Solved { kind, spec: c.spec, chosen: c.chosen, notes: c.notes, error, alternatives, companion: c.companion }
 }
@@ -1013,10 +1013,10 @@ fn single(c: &mut Ctx, kind: Kind) -> Result<(), String> {
 fn pair_gears(s: &Spec) -> (Involute, Involute, f64) {
     let g1 = s.involute(s.teeth, s.shift, s.helix);
     let mut x2 = s.shift2;
-    if s.center_distance > 0.0
-        && let Some(sum) = shift_sum_for_center(&g1, &s.involute2(s.teeth2, 0.0, -s.helix), s.center_distance)
-    {
-        x2 = sum - s.shift;
+    if s.center_distance > 0.0 {
+        if let Some(sum) = shift_sum_for_center(&g1, &s.involute2(s.teeth2, 0.0, -s.helix), s.center_distance) {
+            x2 = sum - s.shift;
+        }
     }
     let mut g1 = g1;
     let mut g2 = s.involute2(s.teeth2, x2, -s.helix);
@@ -1194,21 +1194,21 @@ fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
     let s = c.s;
     let cb = helix.to_radians().cos();
     let zlo = zmin(&c.spec, helix);
-    if s.exact
-        && let (Some(d1), Some(d2)) = (s.pitch_diameter, s.pitch_diameter2)
-    {
-        // Exact drawn circles: their teeth at the nearest standard module, then the module that
-        // makes them exact (their centre distance with it, no shift).
-        let z1 = s.teeth.unwrap_or_else(|| {
-            fit_one(&modules(None, d1 / 150.0, d1 / 8.0, s.printable), (zlo.min(8), 400, 24), None, d1, &|m, z| m * f64::from(z) / cb, None)
-                .map_or(24, |f| f.1)
-        });
-        let z2 = ((f64::from(z1) * d2 / d1).round() as u32).max(3);
-        let m = (d1 + d2) * cb / f64::from(z1 + z2);
-        (c.spec.module, c.spec.teeth, c.spec.teeth2, c.spec.shift, c.spec.shift2) = (m, z1, z2, 0.0, 0.0);
-        c.spec.center_distance = if ((d1 + d2) / 2.0 - a).abs() > 1e-9 { a } else { 0.0 };
-        c.note(format!("non-standard module {} draws the circles exactly", num(m)));
-        return Ok(());
+    if s.exact {
+        if let (Some(d1), Some(d2)) = (s.pitch_diameter, s.pitch_diameter2) {
+            // Exact drawn circles: their teeth at the nearest standard module, then the module that
+            // makes them exact (their centre distance with it, no shift).
+            let z1 = s.teeth.unwrap_or_else(|| {
+                fit_one(&modules(None, d1 / 150.0, d1 / 8.0, s.printable), (zlo.min(8), 400, 24), None, d1, &|m, z| m * f64::from(z) / cb, None)
+                    .map_or(24, |f| f.1)
+            });
+            let z2 = ((f64::from(z1) * d2 / d1).round() as u32).max(3);
+            let m = (d1 + d2) * cb / f64::from(z1 + z2);
+            (c.spec.module, c.spec.teeth, c.spec.teeth2, c.spec.shift, c.spec.shift2) = (m, z1, z2, 0.0, 0.0);
+            c.spec.center_distance = if ((d1 + d2) / 2.0 - a).abs() > 1e-9 { a } else { 0.0 };
+            c.note(format!("non-standard module {} draws the circles exactly", num(m)));
+            return Ok(());
+        }
     }
     let base = c.same.then_some((c.base.module, c.base.teeth, c.base.teeth2));
     let hi = 2.0 * a * cb / (f64::from(zlo) * (1.0 + ratio.max(1.0 / ratio)).max(2.0));
@@ -1372,10 +1372,10 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
         if let Some(d) = dp {
             v.push((mt * f64::from(zp), d));
         }
-        if v.is_empty()
-            && let Some(d) = s.outer_diameter
-        {
-            v.push((mt * f64::from(zr) + 2.0 * hf * m + 2.0 * if rim > 0.0 { rim } else { 3.0 * m }, d));
+        if v.is_empty() {
+            if let Some(d) = s.outer_diameter {
+                v.push((mt * f64::from(zr) + 2.0 * hf * m + 2.0 * if rim > 0.0 { rim } else { 3.0 * m }, d));
+            }
         }
         v
     };
@@ -1435,12 +1435,9 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
     let (_, m, zs, zp) =
         best.ok_or("no sun, planet and ring teeth give this ratio with these planets (they would collide): use fewer planets or another ratio")?;
     let zr = zs + 2 * zp;
-    let m = if s.exact
-        && let Some((have, want)) = size_of(m, zs, zp).first().copied()
-    {
-        m * want / have
-    } else {
-        m
+    let m = match s.exact.then(|| size_of(m, zs, zp).first().copied()).flatten() {
+        Some((have, want)) => m * want / have,
+        None => m,
     };
     (c.spec.module, c.spec.teeth, c.spec.teeth2, c.spec.teeth3) = (m, zs, zp, zr);
     if !(c.same && c.base.teeth == zs && c.base.teeth2 == zp) {
@@ -1538,10 +1535,10 @@ fn cones(sigma_deg: f64, z1: f64, z2: f64) -> Option<(f64, f64)> {
 
 fn bevel(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let s = c.s;
-    if kind == Kind::SpiralBevel
-        && let Some(a) = s.spiral_angle
-    {
-        c.spec.spiral_angle = a;
+    if kind == Kind::SpiralBevel {
+        if let Some(a) = s.spiral_angle {
+            c.spec.spiral_angle = a;
+        }
     }
     let (d1, d2) = (s.pitch_diameter.filter(|d| *d > 0.0), s.pitch_diameter2.filter(|d| *d > 0.0));
     let ratio = s
@@ -3279,10 +3276,10 @@ fn bevel_schematic(b: &mut Build) {
     extras(s, true, 0.0, 0.0, &mut p2);
     for p in p1.iter_mut().chain(p2.iter_mut()) {
         // A bevel's bore runs through to the small end; its hub sits behind the large end.
-        if let Shape::Cylinder { z0, z1, .. } = &mut p.shape
-            && p.role == Role::Bore
-        {
-            *z1 = *z0 + h1.max(h2) * (1.0 - scale);
+        if let Shape::Cylinder { z0, z1, .. } = &mut p.shape {
+            if p.role == Role::Bore {
+                *z1 = *z0 + h1.max(h2) * (1.0 - scale);
+            }
         }
     }
     let apex = [o[0], o[1], o[2] + h1];

@@ -534,18 +534,18 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             }
             let mut m = Measured::new(k, Shape::Tangent);
             (m.c1, m.line, m.d1, m.offset) = (Some(c), Some(l), 2.0 * c.r, e);
-            if k == Kind::Worm
-                && let Some(far) = line(2)?
-            {
-                if far.dir().cross(l.dir()).abs() > 1e-3 {
-                    return Err("the worm's far-side line must be parallel to its pitch line".into());
+            if k == Kind::Worm {
+                if let Some(far) = line(2)? {
+                    if far.dir().cross(l.dir()).abs() > 1e-3 {
+                        return Err("the worm's far-side line must be parallel to its pitch line".into());
+                    }
+                    let e2 = far.distance(c.c);
+                    if e2 <= e {
+                        return Err("the worm's far-side line must lie beyond the pitch line, away from the wheel".into());
+                    }
+                    m.worm_diameter = e2 - e;
+                    m.line2 = Some(far);
                 }
-                let e2 = far.distance(c.c);
-                if e2 <= e {
-                    return Err("the worm's far-side line must lie beyond the pitch line, away from the wheel".into());
-                }
-                m.worm_diameter = e2 - e;
-                m.line2 = Some(far);
             }
             if k == Kind::Rack {
                 m.notes.push("only the rack is built: make the pinion as a spur gear on its circle".into());
@@ -695,11 +695,11 @@ pub fn fit_module(ds: &[(f64, f64)], zmin: u32) -> (f64, Vec<u32>, bool) {
     for series in [&MODULES[..], &MODULES_2[..]] {
         let mut best: Option<(f64, Vec<u32>)> = None;
         for &m in series.iter().rev() {
-            if let Some((zs, err)) = counts(m)
-                && err <= TOLERANCE
-            {
-                best = Some((m, zs));
-                break;
+            if let Some((zs, err)) = counts(m) {
+                if err <= TOLERANCE {
+                    best = Some((m, zs));
+                    break;
+                }
             }
         }
         if let Some((m, zs)) = best {
@@ -710,10 +710,10 @@ pub fn fit_module(ds: &[(f64, f64)], zmin: u32) -> (f64, Vec<u32>, bool) {
     // to the drawn ones exactly.
     let mut best: Option<(f64, Vec<u32>)> = None;
     for &m in MODULES.iter().chain(MODULES_2.iter()) {
-        if let Some((zs, err)) = counts(m)
-            && best.as_ref().is_none_or(|(e, _)| err < *e)
-        {
-            best = Some((err, zs));
+        if let Some((zs, err)) = counts(m) {
+            if best.as_ref().is_none_or(|(e, _)| err < *e) {
+                best = Some((err, zs));
+            }
         }
     }
     let zs = match best {
@@ -1165,16 +1165,16 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
                 Some(g) => g.teeth.filter(|z| *z > 0).unwrap_or_else(|| (g.d / me).round().clamp(3.0, 1e6) as u32),
                 None => ((f64::from(z1) * f64::from(base.teeth2.max(1)) / f64::from(base.teeth.max(1))).round() as u32).max(3),
             };
-            if let Some(g) = gears.get(1)
-                && (me * f64::from(z2) - g.d).abs() > 1e-6
-            {
-                notes.push(format!(
-                    "gear 2: Ø{} drawn, Ø{} built ({z2} teeth): the ratio is {z2}:{z1} = {:.4}, not the drawn {:.4}; the cone angles follow the teeth",
-                    num(g.d),
-                    num(me * f64::from(z2)),
-                    f64::from(z2) / f64::from(z1),
-                    g.d / gears[0].d
-                ));
+            if let Some(g) = gears.get(1) {
+                if (me * f64::from(z2) - g.d).abs() > 1e-6 {
+                    notes.push(format!(
+                        "gear 2: Ø{} drawn, Ø{} built ({z2} teeth): the ratio is {z2}:{z1} = {:.4}, not the drawn {:.4}; the cone angles follow the teeth",
+                        num(g.d),
+                        num(me * f64::from(z2)),
+                        f64::from(z2) / f64::from(z1),
+                        g.d / gears[0].d
+                    ));
+                }
             }
             let sigma = base.shaft_angle.to_radians();
             let u = f64::from(z2) / f64::from(z1);

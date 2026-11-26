@@ -163,11 +163,12 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
             }
             // Crossed helicals on skew shafts: sized with equal helices that add up to the
             // shafts' angle (the acute one: the set takes the hand that fits).
-            if kind == Kind::CrossedHelical
-                && let Relation::Skew { angle, .. } = rel
-                && base.kind != kind
-            {
-                spec.helix = 0.5 * fold(angle);
+            if kind == Kind::CrossedHelical {
+                if let Relation::Skew { angle, .. } = rel {
+                    if base.kind != kind {
+                        spec.helix = 0.5 * fold(angle);
+                    }
+                }
             }
             if let Some(f) = ask.face_width {
                 spec.face_width = f;
@@ -195,16 +196,16 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
                 // Both sizes on parallel shafts: their ratio; module and teeth to fit the spacing.
                 (Some(d1), Some(d2), _) if parallel => {
                     drive.ratio = Some(d2 / d1);
-                    if let Relation::Parallel { distance, .. } = rel
-                        && ((d1 + d2) / 2.0 - distance).abs() > 0.01 * distance
-                    {
-                        notes.push(format!(
-                            "Ø{} and Ø{} add up to {} mm between centres, but the shafts are {} mm apart: the gears are sized to the shafts",
-                            num(d1),
-                            num(d2),
-                            num((d1 + d2) / 2.0),
-                            num(distance)
-                        ));
+                    if let Relation::Parallel { distance, .. } = rel {
+                        if ((d1 + d2) / 2.0 - distance).abs() > 0.01 * distance {
+                            notes.push(format!(
+                                "Ø{} and Ø{} add up to {} mm between centres, but the shafts are {} mm apart: the gears are sized to the shafts",
+                                num(d1),
+                                num(d2),
+                                num((d1 + d2) / 2.0),
+                                num(distance)
+                            ));
+                        }
                     }
                 }
                 (d1, d2, _) => {
@@ -219,22 +220,22 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
                         (spec.module, spec.teeth2) = sized("gear 2", d, spec.helix, m, s2.teeth, &mut notes)?;
                         (drive.module_free, drive.teeth2_free) = (false, false);
                     }
-                    if let Relation::Parallel { distance, .. } = rel
-                        && drive.ratio.is_none()
-                    {
-                        let other = |d: f64| 2.0 * distance - d;
-                        match (d1, d2) {
-                            (Some(d), None) | (None, Some(d)) if other(d) <= 0.0 => {
-                                return Err(format!(
-                                    "a Ø{} gear reaches past the other shaft ({} mm away): make it smaller than Ø{}",
-                                    num(d),
-                                    num(distance),
-                                    num(2.0 * distance)
-                                ));
+                    if let Relation::Parallel { distance, .. } = rel {
+                        if drive.ratio.is_none() {
+                            let other = |d: f64| 2.0 * distance - d;
+                            match (d1, d2) {
+                                (Some(d), None) | (None, Some(d)) if other(d) <= 0.0 => {
+                                    return Err(format!(
+                                        "a Ø{} gear reaches past the other shaft ({} mm away): make it smaller than Ø{}",
+                                        num(d),
+                                        num(distance),
+                                        num(2.0 * distance)
+                                    ));
+                                }
+                                (Some(d), None) => drive.ratio = Some(other(d) / d),
+                                (None, Some(d)) => drive.ratio = Some(d / other(d)),
+                                _ => {}
                             }
-                            (Some(d), None) => drive.ratio = Some(other(d) / d),
-                            (None, Some(d)) => drive.ratio = Some(d / other(d)),
-                            _ => {}
                         }
                     }
                 }
@@ -296,17 +297,17 @@ fn train_on(shafts: &[Shaft], ask: &Ask, style: Option<Kind>, helix: f64, base: 
     }
     let n = r.len();
     for i in 1..n {
-        if r[i].is_none()
-            && let Some(prev) = r[i - 1]
-        {
-            r[i] = Some(centres[i].dist(centres[i - 1]) - prev);
+        if r[i].is_none() {
+            if let Some(prev) = r[i - 1] {
+                r[i] = Some(centres[i].dist(centres[i - 1]) - prev);
+            }
         }
     }
     for i in (0..n - 1).rev() {
-        if r[i].is_none()
-            && let Some(next) = r[i + 1]
-        {
-            r[i] = Some(centres[i].dist(centres[i + 1]) - next);
+        if r[i].is_none() {
+            if let Some(next) = r[i + 1] {
+                r[i] = Some(centres[i].dist(centres[i + 1]) - next);
+            }
         }
     }
     let mut circles = Vec::with_capacity(n);

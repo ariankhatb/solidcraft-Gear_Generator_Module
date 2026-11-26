@@ -741,11 +741,12 @@ pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Pl
     let reach = if m.bore.outline().is_some() { m.bore.reach() } else { 0.0 };
     let mut b = shafts(s, m.second, m.bore, 0.0, m.root, m.face, m.root, steps, p, who);
     b.hi = b.hi.max(m.face + hub.map_or(0.0, |(_, l)| l));
-    if let (Some(sh), Some((hr, hl))) = (&b.front, hub)
-        && sh.total() <= hl
-        && sh.max_diameter() / 2.0 <= hr
-    {
-        p.warn(format!("{who}: the front shaft is hidden inside the hub (shafts are measured from the gear's face)"));
+    if let (Some(sh), Some((hr, hl))) = (&b.front, hub) {
+        if sh.total() <= hl
+            && sh.max_diameter() / 2.0 <= hr
+        {
+            p.warn(format!("{who}: the front shaft is hidden inside the hub (shafts are measured from the gear's face)"));
+        }
     }
     // Tooth chamfers: a ring off the tip circle's edge on each face.
     let front_inner = reach.max(hub.map_or(0.0, |(r, _)| r)).max(b.front.map_or(0.0, |sh| sh.diameter / 2.0));
@@ -772,16 +773,16 @@ pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Pl
         depth_left -= depth;
         steps.push(revolve_cut(corner_cut(m.tip, z, -1.0, dz, size, depth)));
     }
-    if s.hub_chamfer > 0.0
-        && let Some((hr, hl)) = hub
-    {
-        let covered = b.front.is_some_and(|sh| sh.total() > hl);
-        let inner = reach.max(if covered { b.front.map_or(0.0, |sh| sh.diameter / 2.0) } else { 0.0 });
-        let c = s.hub_chamfer.min(0.8 * hl).min(0.8 * (hr - inner));
-        if c > 1e-6 {
-            steps.push(revolve_cut(corner_cut(hr, m.face + hl, -1.0, -1.0, c, c)));
-        } else {
-            p.warn(format!("{who}: no room for the hub chamfer; left out"));
+    if s.hub_chamfer > 0.0 {
+        if let Some((hr, hl)) = hub {
+            let covered = b.front.is_some_and(|sh| sh.total() > hl);
+            let inner = reach.max(if covered { b.front.map_or(0.0, |sh| sh.diameter / 2.0) } else { 0.0 });
+            let c = s.hub_chamfer.min(0.8 * hl).min(0.8 * (hr - inner));
+            if c > 1e-6 {
+                steps.push(revolve_cut(corner_cut(hr, m.face + hl, -1.0, -1.0, c, c)));
+            } else {
+                p.warn(format!("{who}: no room for the hub chamfer; left out"));
+            }
         }
     }
     b

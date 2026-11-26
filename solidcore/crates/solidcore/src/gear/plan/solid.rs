@@ -129,19 +129,19 @@ pub fn op_of(step: &Step) -> Op {
 /// tooth.
 pub fn attempts(step: &Step) -> Vec<(Step, f64)> {
     let mut out: Vec<(Step, f64)> = if trims(step) { NUDGES.iter().map(|n| (step.clone(), *n)).collect() } else { vec![(step.clone(), 0.0)] };
-    if let Step::Loft { sections, op } = step
-        && sections.len() <= 12
-    {
-        let n = sections.len();
-        if n > 3 {
-            let mut every_other: Vec<usize> = (0..n).step_by(2).collect();
-            if every_other.last() != Some(&(n - 1)) {
-                every_other.push(n - 1);
+    if let Step::Loft { sections, op } = step {
+        if sections.len() <= 12 {
+            let n = sections.len();
+            if n > 3 {
+                let mut every_other: Vec<usize> = (0..n).step_by(2).collect();
+                if every_other.last() != Some(&(n - 1)) {
+                    every_other.push(n - 1);
+                }
+                out.push((Step::Loft { sections: every_other.iter().map(|k| sections[*k].clone()).collect(), op: *op }, 0.0));
             }
-            out.push((Step::Loft { sections: every_other.iter().map(|k| sections[*k].clone()).collect(), op: *op }, 0.0));
-        }
-        if n > 2 {
-            out.push((Step::Loft { sections: vec![sections[0].clone(), sections[n - 1].clone()], op: *op }, 0.0));
+            if n > 2 {
+                out.push((Step::Loft { sections: vec![sections[0].clone(), sections[n - 1].clone()], op: *op }, 0.0));
+            }
         }
     }
     out

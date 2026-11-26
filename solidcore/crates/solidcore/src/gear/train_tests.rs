@@ -48,9 +48,10 @@ fn assembly_matches_preview(p: &Plan) {
         let r = p.assembly.ratio(0, k);
         if g.speed != 0.0
             && k > 0
-            && let Some(r) = r
         {
-            assert!((r - g.speed).abs() < 1e-9, "gear {}: assembly {r}, preview {}", k + 1, g.speed);
+            if let Some(r) = r {
+                assert!((r - g.speed).abs() < 1e-9, "gear {}: assembly {r}, preview {}", k + 1, g.speed);
+            }
         }
     }
 }

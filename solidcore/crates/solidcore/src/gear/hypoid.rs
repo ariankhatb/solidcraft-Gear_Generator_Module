@@ -224,27 +224,27 @@ impl Setup {
                     let d = 10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * i as f64 / n as f64);
                     let phi = PI + dir * d;
                     let cur = self.at(phi, es);
-                    if let (Some(a), Some(b)) = (prev, cur)
-                        && a.res.signum() != b.res.signum()
-                    {
-                        let (mut lo, mut hi) = (a, b);
-                        let mut ok = true;
-                        for _ in 0..80 {
-                            let mid = 0.5 * (lo.phi + hi.phi);
-                            match self.at(mid, es) {
-                                Some(m) if m.res.signum() == lo.res.signum() => lo = m,
-                                Some(m) => hi = m,
-                                None => {
-                                    ok = false;
-                                    break;
+                    if let (Some(a), Some(b)) = (prev, cur) {
+                        if a.res.signum() != b.res.signum() {
+                            let (mut lo, mut hi) = (a, b);
+                            let mut ok = true;
+                            for _ in 0..80 {
+                                let mid = 0.5 * (lo.phi + hi.phi);
+                                match self.at(mid, es) {
+                                    Some(m) if m.res.signum() == lo.res.signum() => lo = m,
+                                    Some(m) => hi = m,
+                                    None => {
+                                        ok = false;
+                                        break;
+                                    }
                                 }
                             }
-                        }
-                        let r = if lo.res.abs() < hi.res.abs() { lo } else { hi };
-                        if ok && r.res.abs() < 1e-7 * scale && r.eps > 0.0 && r.eps < self.beta1 + 1.0 {
-                            let better = best.as_ref().is_none_or(|(b, _)| (r.phi - PI).abs() < (b.phi - PI).abs());
-                            if better {
-                                best = Some((r, side));
+                            let r = if lo.res.abs() < hi.res.abs() { lo } else { hi };
+                            if ok && r.res.abs() < 1e-7 * scale && r.eps > 0.0 && r.eps < self.beta1 + 1.0 {
+                                let better = best.as_ref().is_none_or(|(b, _)| (r.phi - PI).abs() < (b.phi - PI).abs());
+                                if better {
+                                    best = Some((r, side));
+                                }
                             }
                         }
                     }
@@ -2500,47 +2500,47 @@ mod tests {
             let t = TAU / 11.0 * k as f64 / 16.0;
             for (q, z) in &skins.0 {
                 let (lq, lz) = gear.local(pinion.world(*q, *z, t), -t * ratio);
-                if let Some(dd) = gear.flat(lq, lz, how)
-                    && dd > worst.0
-                {
-                    let dd = gear.deep(lq, lz, how).unwrap();
+                if let Some(dd) = gear.flat(lq, lz, how) {
                     if dd > worst.0 {
-                        let c = f.coords(lq.len(), lz + back);
-                        worst = (
-                            dd,
-                            format!(
-                                "pinion point r {:.2} zeta {:.2} in gear at rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} step {k}",
-                                q.len(),
-                                z,
-                                lq.len(),
-                                lz + back,
-                                c,
-                                f.tip(lz + back)
-                            ),
-                        );
+                        let dd = gear.deep(lq, lz, how).unwrap();
+                        if dd > worst.0 {
+                            let c = f.coords(lq.len(), lz + back);
+                            worst = (
+                                dd,
+                                format!(
+                                    "pinion point r {:.2} zeta {:.2} in gear at rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} step {k}",
+                                    q.len(),
+                                    z,
+                                    lq.len(),
+                                    lz + back,
+                                    c,
+                                    f.tip(lz + back)
+                                ),
+                            );
+                        }
                     }
                 }
             }
             for (q, z) in &skins.1 {
                 let (lq, lz) = pinion.local(gear.world(*q, *z, -t * ratio), t);
-                if let Some(dd) = pinion.flat(lq, lz, how)
-                    && dd > worst.0
-                {
-                    let dd = pinion.deep(lq, lz, how).unwrap();
+                if let Some(dd) = pinion.flat(lq, lz, how) {
                     if dd > worst.0 {
-                        let c = f.coords(q.len(), z + back);
-                        worst = (
-                            dd,
-                            format!(
-                                "gear point rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} in pinion at r {:.2} zeta {:.2} step {k}",
-                                q.len(),
-                                z + back,
-                                c,
-                                f.tip(z + back),
-                                lq.len(),
-                                lz
-                            ),
-                        );
+                        let dd = pinion.deep(lq, lz, how).unwrap();
+                        if dd > worst.0 {
+                            let c = f.coords(q.len(), z + back);
+                            worst = (
+                                dd,
+                                format!(
+                                    "gear point rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} in pinion at r {:.2} zeta {:.2} step {k}",
+                                    q.len(),
+                                    z + back,
+                                    c,
+                                    f.tip(z + back),
+                                    lq.len(),
+                                    lz
+                                ),
+                            );
+                        }
                     }
                 }
             }

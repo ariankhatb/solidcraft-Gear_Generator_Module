@@ -393,16 +393,16 @@ pub(crate) fn side_points(half: &dyn Fn(f64) -> f64, grade: &dyn Fn(f64) -> f64,
     for (i, p) in pts.iter().enumerate() {
         let q = V2::polar(p.0, p.1);
         let last = i + 1 == pts.len();
-        if let Some(prev) = out.last()
-            && q.dist(V2::polar(prev.0, prev.1)) < min_gap
-        {
-            if last {
-                let l = out.len() - 1;
-                if l > 0 {
-                    out[l] = *p;
+        if let Some(prev) = out.last() {
+            if q.dist(V2::polar(prev.0, prev.1)) < min_gap {
+                if last {
+                    let l = out.len() - 1;
+                    if l > 0 {
+                        out[l] = *p;
+                    }
                 }
+                continue;
             }
-            continue;
         }
         out.push(*p);
     }
@@ -555,10 +555,10 @@ pub fn teeth_outline(f: &ToothFlank, n: u32, phase: f64) -> Outline {
         if f.tip_half > 1e-9 {
             segs.push(Seg::Arc { c: V2::ZERO, a: ta, b: tb, ccw: true });
         }
-        if let (Some(_), Some(q)) = (round, upper_flank.first())
-            && let Some(c) = tip_round_centre(q.rot(a), tb)
-        {
-            segs.push(Seg::Arc { c, a: tb, b: q.rot(a), ccw: true });
+        if let (Some(_), Some(q)) = (round, upper_flank.first()) {
+            if let Some(c) = tip_round_centre(q.rot(a), tb) {
+                segs.push(Seg::Arc { c, a: tb, b: q.rot(a), ccw: true });
+            }
         }
         let mut uf = rot(&upper_fillet);
         let end = V2::polar(f.rf, a + f.root_half);

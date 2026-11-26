@@ -393,10 +393,10 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
     if pts.iter().any(|p| !p.is_finite()) {
         return Err("non-finite point".into());
     }
-    if o.segs.len() == 1
-        && let Seg::Circle(..) = o.segs[0]
-    {
-        return Ok(polyline(o, 1e-3));
+    if o.segs.len() == 1 {
+        if let Seg::Circle(..) = o.segs[0] {
+            return Ok(polyline(o, 1e-3));
+        }
     }
     let (lo, hi) = bbox(&pts);
     let scale = (hi - lo).len().max(1e-12);
@@ -522,11 +522,12 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
         }
     }
     for f in &p.facts {
-        if let Some(pre) = f.label.strip_suffix("tip diameter")
-            && let Some(root) = p.facts.iter().find(|g| g.label == format!("{pre}root diameter"))
-            && f.value <= root.value
-        {
-            return Err(format!("{}: tip Ø{} not above root Ø{}", f.label, f.value, root.value));
+        if let Some(pre) = f.label.strip_suffix("tip diameter") {
+            if let Some(root) = p.facts.iter().find(|g| g.label == format!("{pre}root diameter")) {
+                if f.value <= root.value {
+                    return Err(format!("{}: tip Ø{} not above root Ø{}", f.label, f.value, root.value));
+                }
+            }
         }
     }
     for b in &p.bodies {
@@ -560,13 +561,14 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                     let in_teeth = z0 + height > base_z.0 + 1e-9 && *z0 < base_z.1 - 1e-9;
                     if *op == Op::Cut
                         && in_teeth
-                        && let Some(base) = &base
                     {
-                        let (lo, hi) = bbox(base);
-                        let eps = 1e-9 * (hi - lo).len();
-                        for (i, l) in loops.iter().enumerate() {
-                            if !l.iter().step_by((l.len() / 16).max(1)).all(|q| inside(*q, base)) || first_crossing(&[base, l], eps).is_some() {
-                                return Err(format!("{at}: cut outline {i} is not inside the body's outline"));
+                        if let Some(base) = &base {
+                            let (lo, hi) = bbox(base);
+                            let eps = 1e-9 * (hi - lo).len();
+                            for (i, l) in loops.iter().enumerate() {
+                                if !l.iter().step_by((l.len() / 16).max(1)).all(|q| inside(*q, base)) || first_crossing(&[base, l], eps).is_some() {
+                                    return Err(format!("{at}: cut outline {i} is not inside the body's outline"));
+                                }
                             }
                         }
                     }

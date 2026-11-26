@@ -1707,11 +1707,12 @@ impl CaseShape {
                 r = r.max(a.x + (b.x - a.x) * t).max(if (b.y - a.y).abs() <= 1e-12 { a.x.max(b.x) } else { 0.0 });
             }
         }
-        if let Some((rf, z0, z1)) = self.flange
-            && z >= z0
-            && z <= z1
-        {
-            r = r.max(rf);
+        if let Some((rf, z0, z1)) = self.flange {
+            if z >= z0
+                && z <= z1
+            {
+                r = r.max(rf);
+            }
         }
         r
     }
@@ -2118,11 +2119,12 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     // first built pinion (or element pair). Side gear A is left free: an open differential has
     // two degrees of freedom.
     let radius = |a: usize, b: usize| -> Option<(f64, f64)> {
-        if let (Some(dr), Some(pi)) = (&drive, pin_i)
-            && a == pi
-            && (Some(b) == ring_i || b == 0)
-        {
-            return Some((dr.radii.0, dr.radii.1));
+        if let (Some(dr), Some(pi)) = (&drive, pin_i) {
+            if a == pi
+                && (Some(b) == ring_i || b == 0)
+            {
+                return Some((dr.radii.0, dr.radii.1));
+            }
         }
         core.links.iter().find(|(x, y, ..)| first + x == a && first + y == b).map(|(_, _, ra, rb)| (*ra, *rb))
     };
@@ -2143,10 +2145,10 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
         asm.links.push(AssemblyLink::Rigid { a: r, b: c });
     }
     for (i, r) in roles.iter().enumerate() {
-        if *r == Some(Role::Fixed)
-            && let (Some(c), Some(pi)) = (case_i, new_index[i])
-        {
-            asm.links.push(AssemblyLink::Rigid { a: c, b: pi });
+        if *r == Some(Role::Fixed) {
+            if let (Some(c), Some(pi)) = (case_i, new_index[i]) {
+                asm.links.push(AssemblyLink::Rigid { a: c, b: pi });
+            }
         }
     }
     if keep[first] && keep.iter().skip(first + 1).any(|k| *k) {

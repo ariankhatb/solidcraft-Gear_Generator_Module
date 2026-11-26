@@ -245,29 +245,29 @@ fn tagged(mut u: Unit, spec: &Spec, kind: Option<MeshKind>) -> Unit {
         let (Some(ba), Some(bb)) = (p.assembly.members.get(a).map(|x| x.body), p.assembly.members.get(b).map(|x| x.body)) else { continue };
         if let Some(given) = kind {
             m = given;
-        } else if let Some(t) = &spec.train
-            && m != MeshKind::Internal
-        {
-            // The two gears meshing across these bodies.
-            let pair = p
-                .members
-                .iter()
-                .enumerate()
-                .filter(|(_, x)| x.body == Some(ba))
-                .flat_map(|(i, x)| x.meshes_with.iter().map(move |j| (i, *j)))
-                .find(|(_, j)| p.members.get(*j).and_then(|x| x.body) == Some(bb));
-            if let Some((i, j)) = pair
-                && let (Some(gi), Some(gj)) = (t.gears.get(i), t.gears.get(j))
-            {
-                m = if gi.ring || gj.ring {
-                    MeshKind::Internal
-                } else if gi.herringbone || gj.herringbone {
-                    MeshKind::Herringbone
-                } else if gi.helix.abs() > 1e-9 || gj.helix.abs() > 1e-9 {
-                    MeshKind::Helical
-                } else {
-                    MeshKind::Spur
-                };
+        } else if m != MeshKind::Internal {
+            if let Some(t) = &spec.train {
+                // The two gears meshing across these bodies.
+                let pair = p
+                    .members
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, x)| x.body == Some(ba))
+                    .flat_map(|(i, x)| x.meshes_with.iter().map(move |j| (i, *j)))
+                    .find(|(_, j)| p.members.get(*j).and_then(|x| x.body) == Some(bb));
+                if let Some((i, j)) = pair {
+                    if let (Some(gi), Some(gj)) = (t.gears.get(i), t.gears.get(j)) {
+                        m = if gi.ring || gj.ring {
+                            MeshKind::Internal
+                        } else if gi.herringbone || gj.herringbone {
+                            MeshKind::Herringbone
+                        } else if gi.helix.abs() > 1e-9 || gj.helix.abs() > 1e-9 {
+                            MeshKind::Helical
+                        } else {
+                            MeshKind::Spur
+                        };
+                    }
+                }
             }
         }
         tags.push(MeshTag { bodies: (ba, bb), kind: m, lead_angle: if m == MeshKind::Worm { lead } else { None } });
@@ -306,10 +306,10 @@ pub fn plan_items(items: &[GearItem], links: &[ItemLink], blocks: &[ModuleBlock]
     }
     let geoms: Vec<Vec<GearGeom>> = items.iter().map(gear_geoms).collect();
     let exists = |r: GearRef| geoms.get(r.item).is_some_and(|g| r.gear < g.len());
-    if let Some(d) = drive
-        && !exists(GearRef::new(d.item, d.gear))
-    {
-        return Err(format!("the drive gear ({}) doesn't exist: make another gear the driver", who(items, GearRef::new(d.item, d.gear))));
+    if let Some(d) = drive {
+        if !exists(GearRef::new(d.item, d.gear)) {
+            return Err(format!("the drive gear ({}) doesn't exist: make another gear the driver", who(items, GearRef::new(d.item, d.gear))));
+        }
     }
     let (used, inferred) = effective_links(items, links);
     // The suggestions not in use (with no links given, all of them: the dialog draws them dashed).
@@ -589,10 +589,10 @@ fn plan_units(
     let mut planned: Vec<Planned> = Vec::new();
     let note = |planned: &mut Vec<Planned>, u: &Unit| {
         for (r, m) in u.refs.iter().zip(&u.plan.members) {
-            if let (Some(r), Some(b)) = (r, m.body.and_then(|b| u.plan.bodies.get(b)))
-                && !planned.iter().any(|p| p.gear == *r)
-            {
-                planned.push(Planned { gear: *r, module: m.module, teeth: m.teeth, pitch_d: m.pitch_diameter, body: b.clone() });
+            if let (Some(r), Some(b)) = (r, m.body.and_then(|b| u.plan.bodies.get(b))) {
+                if !planned.iter().any(|p| p.gear == *r) {
+                    planned.push(Planned { gear: *r, module: m.module, teeth: m.teeth, pitch_d: m.pitch_diameter, body: b.clone() });
+                }
             }
         }
     };
@@ -940,16 +940,17 @@ fn pair_unit(items: &[GearItem], s: &Stage, mapped: &crate::gear::items::Mapped,
         return Err(set_refusal(&e, &plan_names, &names));
     }
     let mut solved = o.solved.clone().ok_or_else(|| format!("{}: no set fits these shafts", names.join(" and ")))?;
-    if s.kind == StageKind::Worm
-        && let Some(z) = asked(|g| g.starts.map(f64::from)).filter(|z| *z >= 1.0)
-    {
-        solved.spec.starts = z as u32;
+    if s.kind == StageKind::Worm {
+        if let Some(z) = asked(|g| g.starts.map(f64::from)).filter(|z| *z >= 1.0) {
+            solved.spec.starts = z as u32;
+        }
     }
     if matches!(s.kind, StageKind::Bevel | StageKind::Hypoid)
         && (s.bevel_style != BevelStyle::Straight || s.kind == StageKind::Hypoid)
-        && let Some(a) = asked(|g| g.spiral_angle).filter(|a| a.is_finite() && a.abs() < 89.0)
     {
-        solved.spec.spiral_angle = a;
+        if let Some(a) = asked(|g| g.spiral_angle).filter(|a| a.is_finite() && a.abs() < 89.0) {
+            solved.spec.spiral_angle = a;
+        }
     }
     // A chevron bevel pair: spiral teeth whose hand changes at mid-face.
     if s.kind == StageKind::Bevel && s.bevel_style == BevelStyle::Chevron {
@@ -1407,14 +1408,14 @@ fn merge(st: &[Stage], units: Vec<Unit>, drive: Option<&Drive>, out: &mut System
         let mut body_map: Vec<Option<usize>> = vec![None; lp.bodies.len()];
         let mut member_map: Vec<Option<usize>> = vec![None; lp.members.len()];
         for (k, m) in lp.members.iter().enumerate() {
-            if let Some(r) = u.refs.get(k).copied().flatten()
-                && let Some(&(_, g)) = out.member_of.iter().find(|(x, _)| *x == r)
-            {
-                member_map[k] = Some(g);
-                if let (Some(b), Some(gb)) = (m.body, p.members.get(g).and_then(|m| m.body)) {
-                    body_map[b] = Some(gb);
-                    if let Some(bu) = body_units.get_mut(gb) {
-                        bu.push(ui);
+            if let Some(r) = u.refs.get(k).copied().flatten() {
+                if let Some(&(_, g)) = out.member_of.iter().find(|(x, _)| *x == r) {
+                    member_map[k] = Some(g);
+                    if let (Some(b), Some(gb)) = (m.body, p.members.get(g).and_then(|m| m.body)) {
+                        body_map[b] = Some(gb);
+                        if let Some(bu) = body_units.get_mut(gb) {
+                            bu.push(ui);
+                        }
                     }
                 }
             }
@@ -1438,12 +1439,14 @@ fn merge(st: &[Stage], units: Vec<Unit>, drive: Option<&Drive>, out: &mut System
         }
         // Carriers point at the merged bodies.
         for m in lp.assembly.members.iter() {
-            if let (Some(gb), Some(c)) = (body_map.get(m.body).copied().flatten(), m.carrier)
-                && let Some(gc) =
+            if let (Some(gb), Some(c)) = (body_map.get(m.body).copied().flatten(), m.carrier) {
+                if let Some(gc) =
                     lp.assembly.members.get(c).and_then(|cm| body_map.get(cm.body).copied().flatten()).or_else(|| body_map.get(c).copied().flatten())
-                && let Some(a) = asm.get_mut(gb)
-            {
-                a.carrier = Some(gc);
+                {
+                    if let Some(a) = asm.get_mut(gb) {
+                        a.carrier = Some(gc);
+                    }
+                }
             }
         }
         for (k, m) in lp.members.iter().enumerate() {
@@ -1489,10 +1492,10 @@ fn merge(st: &[Stage], units: Vec<Unit>, drive: Option<&Drive>, out: &mut System
         }
         out.notes.extend(u.notes.iter().cloned());
         for t in &u.tags {
-            if let (Some(a), Some(b)) = (body_map.get(t.bodies.0).copied().flatten(), body_map.get(t.bodies.1).copied().flatten())
-                && !out.mesh_tags.iter().any(|x| x.bodies == (a, b) || x.bodies == (b, a))
-            {
-                out.mesh_tags.push(MeshTag { bodies: (a, b), ..*t });
+            if let (Some(a), Some(b)) = (body_map.get(t.bodies.0).copied().flatten(), body_map.get(t.bodies.1).copied().flatten()) {
+                if !out.mesh_tags.iter().any(|x| x.bodies == (a, b) || x.bodies == (b, a)) {
+                    out.mesh_tags.push(MeshTag { bodies: (a, b), ..*t });
+                }
             }
         }
         for &(k, cr) in &u.contact {
@@ -1519,10 +1522,10 @@ fn merge(st: &[Stage], units: Vec<Unit>, drive: Option<&Drive>, out: &mut System
         for w in lp.warnings {
             p.warn(format!("{}: {w}", u.label));
         }
-        if let Some((item, b)) = u.carrier
-            && let Some(gb) = body_map.get(b).copied().flatten()
-        {
-            out.carriers.push((item, gb));
+        if let Some((item, b)) = u.carrier {
+            if let Some(gb) = body_map.get(b).copied().flatten() {
+                out.carriers.push((item, gb));
+            }
         }
     }
     // Shaft links across units: one rigid member.
@@ -1608,13 +1611,14 @@ fn same_way_round(asm: &mut [AssemblyMember], edges: &mut [AssemblyLink]) {
         x
     }
     for e in edges.iter() {
-        if let AssemblyLink::Rigid { a, b } = *e
-            && a < n
-            && b < n
-        {
-            let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-            if ra != rb {
-                parent[ra.max(rb)] = ra.min(rb);
+        if let AssemblyLink::Rigid { a, b } = *e {
+            if a < n
+                && b < n
+            {
+                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                if ra != rb {
+                    parent[ra.max(rb)] = ra.min(rb);
+                }
             }
         }
     }
@@ -1651,10 +1655,10 @@ fn same_way_round(asm: &mut [AssemblyMember], edges: &mut [AssemblyLink]) {
         }
     }
     for e in edges.iter_mut() {
-        if let AssemblyLink::Gear { a, b, reverse, .. } = e
-            && flipped.get(*a).copied().unwrap_or(false) != flipped.get(*b).copied().unwrap_or(false)
-        {
-            *reverse = !*reverse;
+        if let AssemblyLink::Gear { a, b, reverse, .. } = e {
+            if flipped.get(*a).copied().unwrap_or(false) != flipped.get(*b).copied().unwrap_or(false) {
+                *reverse = !*reverse;
+            }
         }
     }
 }
@@ -1800,11 +1804,12 @@ fn rigid_with(p: &Plan, b: usize) -> Vec<usize> {
     let clusters: Vec<usize> = p.members.iter().filter(|m| m.body == Some(b)).filter_map(|m| m.cluster).collect();
     let mut out = vec![b];
     for m in &p.members {
-        if let (Some(c), Some(x)) = (m.cluster, m.body)
-            && clusters.contains(&c)
-            && !out.contains(&x)
-        {
-            out.push(x);
+        if let (Some(c), Some(x)) = (m.cluster, m.body) {
+            if clusters.contains(&c)
+                && !out.contains(&x)
+            {
+                out.push(x);
+            }
         }
     }
     out
@@ -2033,18 +2038,18 @@ fn replies(
         for g in 0..gear_geoms(it).len() {
             let r = GearRef::new(i, g);
             let mut reply = GearReply { item: i, gear: g, ..GearReply::default() };
-            if let Some((_, k)) = out.member_of.iter().find(|(x, _)| *x == r)
-                && let Some(m) = p.members.get(*k)
-            {
-                (reply.teeth, reply.module, reply.pitch_d) = (m.teeth, m.module, m.pitch_diameter);
-                reply.profile_shift = shifts.get(*k).copied().flatten();
-                reply.contact_ratio = contact.get(*k).copied().flatten();
-                if let (Some(b), Some(rt)) = (m.body, root) {
-                    reply.ratio = p.assembly.ratio(rt, b);
-                    if let Some(s) = states.get(b).filter(|s| s.reached) {
-                        reply.rpm = Some(s.rpm);
-                        reply.torque = drive.and_then(|d| d.torque).map(|_| s.torque);
-                        reply.warnings.extend(s.note.clone());
+            if let Some((_, k)) = out.member_of.iter().find(|(x, _)| *x == r) {
+                if let Some(m) = p.members.get(*k) {
+                    (reply.teeth, reply.module, reply.pitch_d) = (m.teeth, m.module, m.pitch_diameter);
+                    reply.profile_shift = shifts.get(*k).copied().flatten();
+                    reply.contact_ratio = contact.get(*k).copied().flatten();
+                    if let (Some(b), Some(rt)) = (m.body, root) {
+                        reply.ratio = p.assembly.ratio(rt, b);
+                        if let Some(s) = states.get(b).filter(|s| s.reached) {
+                            reply.rpm = Some(s.rpm);
+                            reply.torque = drive.and_then(|d| d.torque).map(|_| s.torque);
+                            reply.warnings.extend(s.note.clone());
+                        }
                     }
                 }
             }

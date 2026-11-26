@@ -616,13 +616,14 @@ fn on_axis(keep: &Body, bodies: &[Body], f: &Frame) -> (Vec<(f64, f64)>, Vec<(f6
     };
     let mut verts = Vec::new();
     for st in &keep.steps {
-        if let Step::Placed { frame, step } = st
-            && let Step::Revolve { profile, .. } = step.as_ref()
-            && coaxial(frame)
-        {
-            let flip = if frame.z[0] * f.z[0] + frame.z[1] * f.z[1] + frame.z[2] * f.z[2] > 0.0 { 1.0 } else { -1.0 };
-            let z0 = along(frame.origin).0;
-            verts.extend(profile.iter().filter(|q| q.x > 1e-9).map(|q| (q.x, z0 + flip * q.y)));
+        if let Step::Placed { frame, step } = st {
+            if let Step::Revolve { profile, .. } = step.as_ref() {
+                if coaxial(frame) {
+                    let flip = if frame.z[0] * f.z[0] + frame.z[1] * f.z[1] + frame.z[2] * f.z[2] > 0.0 { 1.0 } else { -1.0 };
+                    let z0 = along(frame.origin).0;
+                    verts.extend(profile.iter().filter(|q| q.x > 1e-9).map(|q| (q.x, z0 + flip * q.y)));
+                }
+            }
         }
     }
     let mut mat = Vec::new();

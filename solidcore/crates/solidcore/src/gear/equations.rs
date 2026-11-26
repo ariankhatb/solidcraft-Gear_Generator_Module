@@ -564,10 +564,10 @@ fn phase_text(v: &mut Vars, src: &TeethSource, phase: f64, teeth: u32) -> Result
             continue;
         }
         for name in keys(tpl) {
-            if v.get(&name).is_none()
-                && let Some(var) = src.extra.get(&name)
-            {
-                v.list.push(var.clone());
+            if v.get(&name).is_none() {
+                if let Some(var) = src.extra.get(&name) {
+                    v.list.push(var.clone());
+                }
             }
         }
         let (teeth_key, _) = member_keys(src.member);

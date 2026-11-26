@@ -381,10 +381,10 @@ pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &
     let finish = |mut out: Outcome, err: Vec<Option<String>>| -> Outcome {
         let mut seen: Vec<String> = Vec::new();
         for (m, e) in out.members.iter_mut().zip(err) {
-            if let Some(e) = &e
-                && !seen.contains(e)
-            {
-                seen.push(e.clone());
+            if let Some(e) = &e {
+                if !seen.contains(e) {
+                    seen.push(e.clone());
+                }
             }
             m.error = e;
         }
@@ -526,18 +526,18 @@ fn train(
     for (k, (i, _)) in gears.iter().enumerate() {
         for &j in &sized.members[k].meshes_with {
             let Some(&(jj, _)) = gears.get(j) else { continue };
-            if let (Some(a), Some(b)) = (styles[*i], styles[jj])
-                && a != b
-            {
-                err[*i].get_or_insert_with(|| {
-                    format!(
-                        "{} is {} but {} it meshes with is {}: meshing gears share one tooth style",
-                        who(items, *i),
-                        Role::Gear(a).name(),
-                        who(items, jj),
-                        Role::Gear(b).name()
-                    )
-                });
+            if let (Some(a), Some(b)) = (styles[*i], styles[jj]) {
+                if a != b {
+                    err[*i].get_or_insert_with(|| {
+                        format!(
+                            "{} is {} but {} it meshes with is {}: meshing gears share one tooth style",
+                            who(items, *i),
+                            Role::Gear(a).name(),
+                            who(items, jj),
+                            Role::Gear(b).name()
+                        )
+                    });
+                }
             }
         }
     }
@@ -596,13 +596,13 @@ fn crossed(
         std::mem::swap(&mut g1, &mut g2);
     }
     out.gears = vec![g1.0, g2.0];
-    if let (Some(a), Some(b)) = (kind_of(g1.0), kind_of(g2.0))
-        && a != b
-    {
-        err[g2.0].get_or_insert_with(|| {
-            format!("{} is a {} but {} is a {}: a pair is one kind", who(items, g2.0), Role::Gear(b).name(), who(items, g1.0), Role::Gear(a).name())
-        });
-        return;
+    if let (Some(a), Some(b)) = (kind_of(g1.0), kind_of(g2.0)) {
+        if a != b {
+            err[g2.0].get_or_insert_with(|| {
+                format!("{} is a {} but {} is a {}: a pair is one kind", who(items, g2.0), Role::Gear(b).name(), who(items, g1.0), Role::Gear(a).name())
+            });
+            return;
+        }
     }
     let axis = |c: &Circle3| Axis::new(c.c, c.n).unwrap_or(Axis { origin: c.c, dir: [0.0, 0.0, 1.0] });
     let (a1, a2) = (axis(&g1.1), axis(&g2.1));

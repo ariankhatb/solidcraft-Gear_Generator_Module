@@ -143,18 +143,18 @@ pub fn check(c: &Clearance) -> Result<(), String> {
     within(c.shaft_extension, 0.0, 10_000.0, "the shaft extension")?;
     within(c.travel, 0.0, 100_000.0, "the rack's travel")?;
     within(c.bearing_fit, -1.0, 5.0, "the bearing fit")?;
-    if let Some(b) = c.bearing_size
-        && c.bearing.is_none()
-    {
-        let ok = [b.bore, b.od, b.width].iter().all(|v| v.is_finite())
-            && b.od > 0.0
-            && b.width > 0.0
-            && b.bore >= 0.0
-            && b.bore < b.od
-            && b.od <= 2000.0
-            && b.width <= 1000.0;
-        if !ok {
-            return Err("clearance: a bearing needs an outside diameter and a width over 0 (and a bore under the outside diameter)".into());
+    if let Some(b) = c.bearing_size {
+        if c.bearing.is_none() {
+            let ok = [b.bore, b.od, b.width].iter().all(|v| v.is_finite())
+                && b.od > 0.0
+                && b.width > 0.0
+                && b.bore >= 0.0
+                && b.bore < b.od
+                && b.od <= 2000.0
+                && b.width <= 1000.0;
+            if !ok {
+                return Err("clearance: a bearing needs an outside diameter and a width over 0 (and a bore under the outside diameter)".into());
+            }
         }
     }
     c.chosen_bearing()?;
@@ -678,13 +678,13 @@ fn build(
             let (a, b) = (to_group(m.teeth.0), to_group(m.teeth.1));
             (a.min(b), a.max(b))
         };
-        if let Some(Some(mf)) = follows.get(mi).filter(|_| !tilted)
-            && (rmax - mf.r_at).abs() <= 1e-6 * mf.r_at.max(1.0)
-        {
-            let rule = &mut rules[gi];
-            rule.tips.push((rmax, mf.clone(), zr, margin + UNDER + OVER));
-            if rule.stretch.is_none() {
-                rule.stretch = Some((teeth_g, mf.face_key.clone(), mf.face));
+        if let Some(Some(mf)) = follows.get(mi).filter(|_| !tilted) {
+            if (rmax - mf.r_at).abs() <= 1e-6 * mf.r_at.max(1.0) {
+                let rule = &mut rules[gi];
+                rule.tips.push((rmax, mf.clone(), zr, margin + UNDER + OVER));
+                if rule.stretch.is_none() {
+                    rule.stretch = Some((teeth_g, mf.face_key.clone(), mf.face));
+                }
             }
         }
         let what = if orbit > 0.0 { "orbit" } else { "envelope" };
@@ -816,13 +816,15 @@ fn build(
                     num(m.teeth.1 - m.mid)
                 ));
             }
-            if b.bore > 0.0
-                && let Some(d) = m.shaft_d
-                && (d - b.bore).abs() > 1e-6
-                && !mismatched.contains(&mi)
-            {
-                mismatched.push(mi);
-                warn.push(format!("clearance: bearing {name} has a {} mm bore but {}'s shaft is Ø{}", num(b.bore), m.who, num(d)));
+            if b.bore > 0.0 {
+                if let Some(d) = m.shaft_d {
+                    if (d - b.bore).abs() > 1e-6
+                        && !mismatched.contains(&mi)
+                    {
+                        mismatched.push(mi);
+                        warn.push(format!("clearance: bearing {name} has a {} mm bore but {}'s shaft is Ø{}", num(b.bore), m.who, num(d)));
+                    }
+                }
             }
         }
     }
@@ -914,20 +916,20 @@ fn chain_run(
         let across = sub(d, mul(f1.z, dot(d, f1.z)));
         let a = len(across);
         let r2 = wheels[1].1;
-        if a > (r1 - r2).abs() + 1e-6
-            && let Some(path) = crate::gear::wrap::belt_path(r1, r2, a, off)
-        {
-            let x = mul(across, 1.0 / a);
-            let frame = Frame { origin: f1.origin, x, z: f1.z };
-            let zs = [m1, m2]
-                .iter()
-                .flat_map(|m| [m.z.0, m.z.1].map(|z| dot(sub(m.body.frame.world([0.0, 0.0, z]), f1.origin), f1.z)))
-                .fold((f64::MAX, f64::MIN), |a, z| (a.0.min(z), a.1.max(z)));
-            let (z0, z1) = (zs.0 - side - c.axial, zs.1 + side + c.axial);
-            prisms.push((frame, Region { outer: vec![path], holes: vec![] }, z0, z1 - z0));
-            let what = if chain { "chain" } else { "belt" };
-            facts.push((format!("clearance: {what} run width"), z1 - z0, Unit::Mm));
-            facts.push((format!("clearance: {what} run height over the pitch line"), off, Unit::Mm));
+        if a > (r1 - r2).abs() + 1e-6 {
+            if let Some(path) = crate::gear::wrap::belt_path(r1, r2, a, off) {
+                let x = mul(across, 1.0 / a);
+                let frame = Frame { origin: f1.origin, x, z: f1.z };
+                let zs = [m1, m2]
+                    .iter()
+                    .flat_map(|m| [m.z.0, m.z.1].map(|z| dot(sub(m.body.frame.world([0.0, 0.0, z]), f1.origin), f1.z)))
+                    .fold((f64::MAX, f64::MIN), |a, z| (a.0.min(z), a.1.max(z)));
+                let (z0, z1) = (zs.0 - side - c.axial, zs.1 + side + c.axial);
+                prisms.push((frame, Region { outer: vec![path], holes: vec![] }, z0, z1 - z0));
+                let what = if chain { "chain" } else { "belt" };
+                facts.push((format!("clearance: {what} run width"), z1 - z0, Unit::Mm));
+                facts.push((format!("clearance: {what} run height over the pitch line"), off, Unit::Mm));
+            }
         }
     }
 }

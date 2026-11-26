@@ -383,10 +383,10 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     let mut tooth: Vec<(f64, f64)> = Vec::with_capacity(2 * k + 20);
     for i in 0..=k {
         let rr = rfp + (rap - rfp) * (1e-6 + (1.0 - 2e-6) * i as f64 / k as f64);
-        if let Some(sp) = space(rr)
-            && pitch_p - sp > 0.0
-        {
-            tooth.push((rr, -(pitch_p - sp)));
+        if let Some(sp) = space(rr) {
+            if pitch_p - sp > 0.0 {
+                tooth.push((rr, -(pitch_p - sp)));
+            }
         }
     }
     let n_low = tooth.len();
@@ -421,19 +421,20 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
             let (sn, c) = (a + psi).sin_cos();
             let d = [-hp * zax[0] + rr * c * xax[0], rr * sn, -hp * zax[2] + rr * c * xax[2]];
             let cur = if d[2] < -1e-9 { Some((hr * d[0].hypot(d[1]) / -d[2], d[1].atan2(d[0]) - chi)) } else { None };
-            if let (Some((r1, t1)), Some((r2, t2))) = (prev, cur)
-                && t1.abs() < 1.5 * pitch_r
-                && t2.abs() < 1.5 * pitch_r
-            {
-                let (lo, hi) = (r1.min(r2), r1.max(r2));
-                let j0 = ((lo - r_tip) / (r_root - r_tip) * bins as f64).ceil().max(0.0);
-                let j1 = ((hi - r_tip) / (r_root - r_tip) * bins as f64).floor().min(bins as f64);
-                if j1 >= j0 {
-                    for (j, w) in widest.iter_mut().enumerate().take(j1 as usize + 1).skip(j0 as usize) {
-                        let f = if (r2 - r1).abs() > 1e-15 { (r_at(j) - r1) / (r2 - r1) } else { 0.0 };
-                        let th = (t1 + (t2 - t1) * f).abs();
-                        if w.is_none_or(|x| th > x) {
-                            *w = Some(th);
+            if let (Some((r1, t1)), Some((r2, t2))) = (prev, cur) {
+                if t1.abs() < 1.5 * pitch_r
+                    && t2.abs() < 1.5 * pitch_r
+                {
+                    let (lo, hi) = (r1.min(r2), r1.max(r2));
+                    let j0 = ((lo - r_tip) / (r_root - r_tip) * bins as f64).ceil().max(0.0);
+                    let j1 = ((hi - r_tip) / (r_root - r_tip) * bins as f64).floor().min(bins as f64);
+                    if j1 >= j0 {
+                        for (j, w) in widest.iter_mut().enumerate().take(j1 as usize + 1).skip(j0 as usize) {
+                            let f = if (r2 - r1).abs() > 1e-15 { (r_at(j) - r1) / (r2 - r1) } else { 0.0 };
+                            let th = (t1 + (t2 - t1) * f).abs();
+                            if w.is_none_or(|x| th > x) {
+                                *w = Some(th);
+                            }
                         }
                     }
                 }
@@ -681,13 +682,13 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
             p.fact("ratio (carrier fixed, sun in, ring out)", -fs / ff, Unit::None);
             p.fact("ratio (ring fixed, sun in, carrier out)", 1.0 + ff / fs, Unit::None);
             p.fact("ratio (sun fixed, ring in, carrier out)", 1.0 + fs / ff, Unit::None);
-            if let Some(f) = &far
-                && f.zv - planet.zv < 10.0
-            {
-                p.warn(format!(
-                    "ring and planet virtual teeth differ by {} (under 10): their tips may meet going in and out of mesh",
-                    num(f.zv - planet.zv)
-                ));
+            if let Some(f) = &far {
+                if f.zv - planet.zv < 10.0 {
+                    p.warn(format!(
+                        "ring and planet virtual teeth differ by {} (under 10): their tips may meet going in and out of mesh",
+                        num(f.zv - planet.zv)
+                    ));
+                }
             }
         }
     }
@@ -732,10 +733,10 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
     if wanted(s, 2) {
         p.bodies.extend(planets);
     }
-    if wanted(s, 3)
-        && let Some(b) = far_body
-    {
-        p.bodies.push(b);
+    if wanted(s, 3) {
+        if let Some(b) = far_body {
+            p.bodies.push(b);
+        }
     }
     if whole && pin > 0.5 {
         p.bodies.push(carrier(s, &g, &planet.ends, pin, h_planet));

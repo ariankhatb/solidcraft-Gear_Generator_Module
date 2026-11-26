@@ -66,6 +66,7 @@ pub mod profile;
 pub mod query;
 pub mod surface;
 pub mod sweep;
+pub mod gear;
 pub mod teeth;
 pub mod weld_symbol;
 

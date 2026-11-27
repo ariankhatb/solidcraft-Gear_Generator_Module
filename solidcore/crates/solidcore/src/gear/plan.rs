@@ -216,6 +216,7 @@ impl Kind {
 /// Everything that describes a gear set. Angles in degrees, lengths in millimetres; zero means
 /// "work it out" where the field says so.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent options a form sets one by one
 pub struct Spec {
     /// The type of set.
     pub kind: Kind,
@@ -867,7 +868,7 @@ const WHEEL_SECTIONS_SLIP_MAX: usize = 41;
 /// segments and the loft's walls cut across the teeth), within the kernel's loft curve limit.
 pub fn taper_sections(outline: &Outline, twist: f64, scale: f64) -> usize {
     let per = loft_curves(outline).max(1);
-    let most = LOFT_CURVE_LIMIT.checked_div(per).unwrap_or(LOFT_CURVE_LIMIT).max(2).min(61);
+    let most = LOFT_CURVE_LIMIT.checked_div(per).unwrap_or(LOFT_CURVE_LIMIT).clamp(2, 61);
     let mut n = 7usize.min(most);
     loop {
         let sections: Vec<Outline> = (0..n)
@@ -939,12 +940,12 @@ impl PreviewGear {
     /// centre (which itself goes round the origin when `orbit` is set), or slid along +x (a
     /// worm's axial section along +y) by whole-pitch-wrapped steps.
     pub fn place(&self, q: V2, t: f64) -> V2 {
-        let c = if self.orbit != 0.0 { self.center.rot(self.orbit * t) } else { self.center };
-        if self.slide != 0.0 {
+        let c = if self.orbit == 0.0 { self.center } else { self.center.rot(self.orbit * t) };
+        if self.slide == 0.0 {
+            c + q.rot(self.speed * t)
+        } else {
             let s = if self.period > 0.0 { (self.slide * t).rem_euclid(self.period) - self.period / 2.0 } else { 0.0 };
             c + q + if self.name == "worm" { V2::new(0.0, s) } else { V2::new(s, 0.0) }
-        } else {
-            c + q.rot(self.speed * t)
         }
     }
 }
@@ -1954,13 +1955,13 @@ fn rack(s: &Spec, p: &mut Plan) {
     p.fact("height (tips to back)", below + (s.rack.addendum + s.shift) * s.module, Unit::Mm);
     p.fact("pitch line to back", below, Unit::Mm);
     let region = Region { outer: vec![o.clone()], holes: vec![] };
-    let steps = if s.helix != 0.0 {
+    let steps = if s.helix == 0.0 {
+        vec![Step::Prism { region: region.clone(), z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }]
+    } else {
         // Teeth slanted across the face: a loft between the outline and the same outline slid
         // along the rack.
         let slide = s.face_width * s.helix.to_radians().tan();
         vec![Step::Loft { sections: vec![(o.clone(), 0.0), (o.translated(V2::new(slide, 0.0)), s.face_width)], op: Op::New }]
-    } else {
-        vec![Step::Prism { region: region.clone(), z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }]
     };
     p.bodies.push(Body { name: name(s, &format!("Rack m{}", num(s.module))), frame: Frame::at(s.origin), steps });
     p.preview.push(PreviewGear {
@@ -2046,7 +2047,7 @@ fn pair(s: &Spec, p: &mut Plan) {
             p.placing.vars = v;
             p.placing.centres.push((index, "{mesh_cd}".into(), "0 mm".into()));
             let tw = twist_for(&g2, dz2);
-            let turn = if tw != 0.0 { format!(" + {}", crate::gear::equations::literal(tw, crate::gear::equations::Quantity::Angle)) } else { String::new() };
+            let turn = if tw == 0.0 { String::new() } else { format!(" + {}", crate::gear::equations::literal(tw, crate::gear::equations::Quantity::Angle)) };
             p.teeth_phase("gear 2", "gear2_phase", format!("pi * 1 rad + pi / {{teeth2}} * 1 rad{turn}"));
         }
     }

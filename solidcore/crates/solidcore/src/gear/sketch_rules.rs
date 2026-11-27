@@ -584,22 +584,19 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             let (l1, l2) = (line(0)?.ok_or("a line is missing")?, line(1)?.ok_or("a line is missing")?);
             let planetary = k == Kind::BevelPlanetary;
             let reach = l1.len().max(l2.len());
-            let apex = match dot {
-                Some(p) => {
-                    let [n1, n2] = if planetary { ["the sun's", "the planet's"] } else { ["gear 1's", "gear 2's"] };
-                    for (l, which) in [(&l1, n1), (&l2, n2)] {
-                        if !near(l.distance(p), 0.0, reach) {
-                            return Err(format!(
-                                "{which} shaft line must pass through the origin dot (the apex where the shafts meet); it is {} mm off",
-                                num(l.distance(p))
-                            ));
-                        }
+            let apex = if let Some(p) = dot {
+                let [n1, n2] = if planetary { ["the sun's", "the planet's"] } else { ["gear 1's", "gear 2's"] };
+                for (l, which) in [(&l1, n1), (&l2, n2)] {
+                    if !near(l.distance(p), 0.0, reach) {
+                        return Err(format!(
+                            "{which} shaft line must pass through the origin dot (the apex where the shafts meet); it is {} mm off",
+                            num(l.distance(p))
+                        ));
                     }
-                    p
                 }
-                None => {
-                    crossing(&l1, &l2).ok_or("the two shaft lines are parallel: a bevel's shafts meet at the apex (parallel shafts make a pair)")?
-                }
+                p
+            } else {
+                crossing(&l1, &l2).ok_or("the two shaft lines are parallel: a bevel's shafts meet at the apex (parallel shafts make a pair)")?
             };
             let (r1, r2) = (ray(&l1, apex), ray(&l2, apex));
             let sigma = r1.cross(r2).abs().atan2(r1.dot(r2)).to_degrees();
@@ -859,7 +856,12 @@ pub enum ShiftFail {
     Unreachable(usize, usize),
     /// The shifts needed leave the limits: `low` bounds the free shift from below, `high` from
     /// above (they cross), each a gear and whether its undercut (true) or pointed tips (false).
-    Limits { low: (usize, bool), high: (usize, bool) },
+    Limits {
+        /// The gear that bounds the free shift from below, and whether by its undercut.
+        low: (usize, bool),
+        /// The gear that bounds the free shift from above, and whether by its undercut.
+        high: (usize, bool),
+    },
 }
 
 /// The profile shifts (one per gear, in its order) for shifts that are linear in one free shift
@@ -869,8 +871,8 @@ pub enum ShiftFail {
 /// (rings: none, preferring no shift).
 ///
 /// First every gear is held clear of undercut (its preferred shift is its lowest), as the usual
-/// split of a pair's shift sum does (x1 ≥ (z_min − z1)/z_min for the smaller gear, its mate the
-/// rest): an even split would leave a small pinion undercut that its mate could have spared.
+/// split of a pair's shift sum does (`x1 ≥ (z_min − z1)/z_min` for the smaller gear, its mate
+/// the rest): an even split would leave a small pinion undercut that its mate could have spared.
 /// Where no free shift keeps them all clear (and their tips whole), within the practical limits.
 fn choose_shifts(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)]) -> Result<Vec<f64>, ShiftFail> {
     choose_shifts_within(gears, ring, lin, true).or_else(|_| choose_shifts_within(gears, ring, lin, false))
@@ -1131,13 +1133,12 @@ pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &S
     let ds: Vec<(f64, f64)> = sized.iter().map(|g| (g.d, g.factor)).collect();
     let mut notes = Vec::new();
     let by_teeth = sized.iter().find_map(|g| g.teeth.filter(|z| *z > 0).map(|z| g.d / (g.factor * f64::from(z))));
-    let m = match module.filter(|m| *m > 0.0 && m.is_finite()).or(by_teeth) {
-        Some(m) => m,
-        None => {
-            let (m, _, note) = auto_module(&ds, 8);
-            notes.extend(note);
-            m
-        }
+    let m = if let Some(m) = module.filter(|m| *m > 0.0 && m.is_finite()).or(by_teeth) {
+        m
+    } else {
+        let (m, _, note) = auto_module(&ds, 8);
+        notes.extend(note);
+        m
     };
     let zs: Vec<u32> =
         sized.iter().map(|g| g.teeth.filter(|z| *z > 0).unwrap_or_else(|| (g.d / (m * g.factor)).round().clamp(3.0, 1e6) as u32)).collect();
@@ -1455,10 +1456,20 @@ pub fn is_style(k: Kind) -> bool {
 pub enum Reading {
     /// One of the modes of the table at the top, measured from these picks (what [`measure`]
     /// gives): a single gear, a pair, a planetary set, a rack, a worm, a bevel...
-    Mode { kind: Kind, picks: Picks, measured: Measured },
+    Mode {
+        /// The mode.
+        kind: Kind,
+        /// The picks it was measured from.
+        picks: Picks,
+        /// What [`measure`] gave.
+        measured: Measured,
+    },
     /// A gear train of these circles (indices into `Drawn::circles`, gear 1 first), sized by
     /// [`train_spec`] and planned with the tooth style.
-    Train { circles: Vec<usize> },
+    Train {
+        /// The train's circles, gear 1 first (indices into `Drawn::circles`).
+        circles: Vec<usize>,
+    },
 }
 
 /// How two circles of a drawing lie.
@@ -1755,7 +1766,9 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     let mut err: Vec<Option<String>> = vec![None; n];
     let fail = |err: &mut Vec<Option<String>>, i: usize, e: String| {
         if let Some(slot) = err.get_mut(i) {
-            slot.get_or_insert(e);
+            if slot.is_none() {
+                *slot = Some(e);
+            }
         }
     };
     for (i, t) in circles.iter().enumerate() {
@@ -1950,7 +1963,7 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     // The helix: its size from the settings, its hand alternating across outside meshes.
     let helix = match style {
         Kind::Spur => 0.0,
-        _ => settings.helix.filter(|h| *h != 0.0).map_or(if base.helix != 0.0 { base.helix.abs() } else { 20.0 }, f64::abs),
+        _ => settings.helix.filter(|h| *h != 0.0).map_or(if base.helix == 0.0 { 20.0 } else { base.helix.abs() }, f64::abs),
     };
     if !(helix < 80.0) {
         whole(&mut out, "helix angle must be under 80°".into());
@@ -2081,23 +2094,22 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         let nearest = |m: f64| -> Vec<u32> {
             members.iter().map(|&i| tc(i).teeth.filter(|z| *z > 0).unwrap_or_else(|| (d(i) / (m * f)).round().clamp(1.0, 1e6) as u32)).collect()
         };
-        let (m, zs) = match fixed {
-            Some(m) => (m, nearest(m)),
-            None => {
-                let ds: Vec<(f64, f64)> = members.iter().map(|i| (d(*i), f)).collect();
-                let (m, _, note) = auto_module(&ds, 8);
-                let zs = nearest(m);
-                if let Some(note) = note {
-                    notes.push(format!("{}: {note}", group_names(&members)));
-                }
-                let (sd, sz): (f64, f64) = ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| (a + d, b + f * f64::from(*z)));
-                if settings.exact && sz > 0.0 {
-                    let m = sd / sz;
-                    notes.push(format!("{}: module {} (not a standard one) gives the drawn diameters", group_names(&members), num(m)));
-                    (m, zs)
-                } else {
-                    (m, zs)
-                }
+        let (m, zs) = if let Some(m) = fixed {
+            (m, nearest(m))
+        } else {
+            let ds: Vec<(f64, f64)> = members.iter().map(|i| (d(*i), f)).collect();
+            let (m, _, note) = auto_module(&ds, 8);
+            let zs = nearest(m);
+            if let Some(note) = note {
+                notes.push(format!("{}: {note}", group_names(&members)));
+            }
+            let (sd, sz): (f64, f64) = ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| (a + d, b + f * f64::from(*z)));
+            if settings.exact && sz > 0.0 {
+                let m = sd / sz;
+                notes.push(format!("{}: module {} (not a standard one) gives the drawn diameters", group_names(&members), num(m)));
+                (m, zs)
+            } else {
+                (m, zs)
             }
         };
         for (&i, z) in members.iter().zip(zs) {

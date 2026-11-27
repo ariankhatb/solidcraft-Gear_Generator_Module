@@ -7,7 +7,7 @@ use crate::gear::geom::{Outline, V2};
 use crate::gear::involute::Involute;
 use crate::gear::plan::{Kind, Spec, Step, plan};
 use crate::gear::pulley::{BELTS, Pulley, belt_by_id};
-use crate::gear::spline::{Spline, SplineStandard};
+use crate::gear::plan::extras::{Spline, SplineStandard};
 use crate::gear::sprocket::{CHAINS, Sprocket, chain_by_id, chamfer_profile, tooth_width};
 use crate::gear::wrap::{belt_length, belt_path, chain_center, chain_links};
 
@@ -170,15 +170,16 @@ fn din_5480_and_ansi_splines() {
     assert!(close(da1, 24.75, 1e-9) && close(df1, 22.125, 1e-9) && close(da2, 22.5, 1e-9) && close(df2, 25.0, 1e-9));
     let g = s.shaft();
     assert!(close(g.ra(), da1 / 2.0, 1e-9) && close(g.rf(), df1 / 2.0, 1e-9));
+    // The shaft and the hub as the plan draws them (`crate::teeth::involute`'s teeth).
+    let p = plan(&spline_spec(SplineStandard::Din5480, 1.25, 18, 25.0, 30.0, false, 0.0)).unwrap();
+    let fact = |p: &crate::gear::plan::Plan, l: &str| p.facts.iter().find(|f| f.label == l).unwrap_or_else(|| panic!("no fact {l}")).value;
     // With no clearance the hub's space equals the shaft's tooth.
-    assert!(close(s.hub_space(), g.thickness(), 1e-12));
-    let (o, f) = s.shaft_outline(0.0);
-    closed(&o);
-    simple(&o);
-    assert!(!f.pointed);
-    let h = s.hub_outline(0.0);
-    closed(&h);
-    simple(&h);
+    assert!(close(fact(&p, "hub space width (pitch)"), fact(&p, "shaft tooth thickness (pitch)"), 1e-12));
+    let (h, o) = (&p.preview[0].region.holes[0], &p.preview[1].region.outer[0]);
+    closed(o);
+    simple(o);
+    closed(h);
+    simple(h);
     // The hub's teeth sit in the shaft's roots: its smallest radius is the hub tip.
     let rmin = h.polyline(0.01).iter().map(|q| q.len()).fold(f64::MAX, f64::min);
     assert!(close(rmin, da2 / 2.0, 1e-3), "{rmin}");
@@ -195,27 +196,20 @@ fn din_5480_and_ansi_splines() {
     assert!(close(a.pitch_diameter(), 38.1, 1e-9));
     assert!(close(a.shaft_diameters().0, 25.4 * 25.0 / 16.0, 1e-9));
     assert!(close(a.shaft_diameters().1, 25.4 * (24.0 - 1.8) / 16.0, 1e-9));
-    let (o, _) = a.shaft_outline(0.0);
-    closed(&o);
-    simple(&o);
-    simple(&a.hub_outline(0.0));
-    assert!(a.hub_space() > a.shaft().thickness());
+    let p = plan(&spline_spec(SplineStandard::AnsiB92, 25.4 / 16.0, 24, 0.0, 30.0, true, 0.05)).unwrap();
+    let (h, o) = (&p.preview[0].region.holes[0], &p.preview[1].region.outer[0]);
+    closed(o);
+    simple(o);
+    simple(h);
+    assert!(fact(&p, "hub space width (pitch)") > fact(&p, "shaft tooth thickness (pitch)"));
 }
 
 #[test]
 fn shaft_and_hub_do_not_overlap() {
     // Sample the shaft's teeth: every point lies inside the hub's toothed hole (or on it).
-    let s = Spline {
-        standard: SplineStandard::Din5480,
-        module: 2.0,
-        teeth: 21,
-        pressure_angle: 30f64.to_radians(),
-        reference_diameter: 45.0,
-        fillet_root: false,
-        clearance: 0.04,
-    };
-    let (shaft, _) = s.shaft_outline(0.0);
-    let hole = s.hub_outline(0.0).polyline(0.002);
+    let p = plan(&spline_spec(SplineStandard::Din5480, 2.0, 21, 45.0, 30.0, false, 0.04)).unwrap();
+    let shaft = &p.preview[1].region.outer[0];
+    let hole = p.preview[0].region.holes[0].polyline(0.002);
     let inside = |q: V2| -> bool {
         let mut c = false;
         for i in 0..hole.len() - 1 {

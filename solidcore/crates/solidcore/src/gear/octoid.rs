@@ -279,6 +279,7 @@ impl Crown {
             flank: if has_flank { vec![(handover, on(handover)), (ra, tip_half)] } else { Vec::new() },
             undercut: false,
             pointed,
+            refusal: None,
         };
         (sides, plain)
     }

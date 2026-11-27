@@ -7,9 +7,8 @@ use super::{Body, Frame, Op, Plan, PreviewGear, Spec, Step, Unit, hub_steps, hub
 use crate::gear::axes::num;
 use crate::gear::face_gear::FaceGear;
 use crate::gear::geom::{Outline, Region, V2};
-use crate::gear::involute::external_outline;
+use crate::gear::involute::{BasicRack, Involute, PROFILE_TOLERANCE, ToothFlank, external_outline};
 use crate::gear::pulley::{BELTS, Belt, Pulley, belt_by_id};
-use crate::gear::spline::{Spline, SplineStandard};
 use crate::gear::sprocket::{Sprocket, chain_by_id, chamfer_profile, tooth_width};
 use crate::gear::wrap::{belt_length, belt_path, chain_center, chain_links, wrap_angle};
 
@@ -386,6 +385,217 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
 // ------------------------------------------------------------------------------------------
 // Involute splines
 
+/// The standard an involute spline's proportions come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SplineStandard {
+    /// DIN 5480: 30°, sized by the reference diameter with the profile shift that sets.
+    #[default]
+    Din5480,
+    /// ANSI B92.1 side fit: diametral pitch, no shift.
+    AnsiB92,
+}
+
+impl SplineStandard {
+    /// Every standard with its name and label.
+    pub const ALL: [(SplineStandard, &'static str, &'static str); 2] =
+        [(SplineStandard::Din5480, "din5480", "DIN 5480"), (SplineStandard::AnsiB92, "ansi_b92", "ANSI B92.1 (flat root side fit)")];
+    /// The standard's name in [`Self::ALL`].
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(k, _, _)| *k == self).map(|(_, n, _)| *n).unwrap_or("din5480")
+    }
+    /// The standard's label in [`Self::ALL`].
+    pub fn label(self) -> &'static str {
+        Self::ALL.iter().find(|(k, _, _)| *k == self).map(|(_, _, l)| *l).unwrap_or("DIN 5480")
+    }
+    /// The standard called `s`.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(_, n, _)| *n == s).map(|(k, _, _)| *k)
+    }
+}
+
+/// An involute spline connection's numbers by its standard: the shaft generated like a gear by
+/// its basic rack, the hub's spaces taking its teeth. The teeth themselves are
+/// `crate::teeth::involute`'s ([`crate::teeth::involute::hub_for`] fits the hub).
+///
+/// Proportions (× module, from the pitch circle moved out by the shift x·m):
+/// - DIN 5480 flat root: shaft addendum 0.45 and dedendum 0.60 (the standard's hobbed form,
+///   root radius 0.16), hub tip 0.45 and root 0.55 (broached), so the hub's root diameter is the
+///   reference diameter d_B. Fillet root: the shaft's dedendum 0.84 with root radius 0.54 (the
+///   standard's cold-rolled form), the hub's root 0.65 (its shaped form).
+/// - ANSI B92.1: major (N + 1)/P and minor (N − 1)/P; roots (N ∓ 1.35)/P flat, (N ∓ 1.8)/P
+///   fillet. The 30° proportions are used at every pressure angle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spline {
+    /// The standard.
+    pub standard: SplineStandard,
+    /// The module (mm).
+    pub module: f64,
+    /// The tooth count.
+    pub teeth: u32,
+    /// Pressure angle (radians; 30° for DIN 5480).
+    pub pressure_angle: f64,
+    /// DIN 5480 reference diameter d_B (0: module × (teeth + 1.1), no shift).
+    pub reference_diameter: f64,
+    /// A fillet root rather than a flat one.
+    pub fillet_root: bool,
+    /// Circular clearance between the flanks at the pitch circle (half off the shaft's teeth,
+    /// half added to the hub's spaces).
+    pub clearance: f64,
+}
+
+/// The least gap kept between the hub's tips and the start of the shaft's root fillets, in
+/// modules: a hub whose minor diameter would come closer has it raised.
+const SPLINE_FORM_CLEARANCE: f64 = 0.02;
+
+/// The least width of a hub's space at its major diameter, in modules: spaces that would close
+/// before it have the major diameter lowered.
+const SPLINE_SPACE_LAND: f64 = 0.005;
+
+/// A hub fitted to its shaft: the tooth module's spaces and what had to give way.
+struct SplineHub {
+    spaces: crate::teeth::involute::Internal,
+    /// The minor diameter was raised to clear the shaft's root fillets.
+    raised: bool,
+    /// The major diameter was lowered where the spaces come to a point.
+    pointed: bool,
+}
+
+impl Spline {
+    fn m(&self) -> f64 {
+        self.module
+    }
+    fn z(&self) -> f64 {
+        f64::from(self.teeth)
+    }
+    /// Pitch diameter m·z.
+    pub fn pitch_diameter(&self) -> f64 {
+        self.m() * self.z()
+    }
+    /// DIN 5480's reference diameter d_B (ANSI: the major diameter).
+    pub fn reference_diameter(&self) -> f64 {
+        match self.standard {
+            SplineStandard::Din5480 if self.reference_diameter > 0.0 => self.reference_diameter,
+            SplineStandard::Din5480 => self.m() * (self.z() + 1.1),
+            SplineStandard::AnsiB92 => self.m() * (self.z() + 1.0),
+        }
+    }
+    /// Profile shift coefficient: DIN 5480's x = (d_B − m·z − 1.1·m) / 2m; ANSI none.
+    pub fn shift(&self) -> f64 {
+        match self.standard {
+            SplineStandard::Din5480 => (self.reference_diameter() - self.pitch_diameter() - 1.1 * self.m()) / (2.0 * self.m()),
+            SplineStandard::AnsiB92 => 0.0,
+        }
+    }
+    /// The shaft's tip and root diameters.
+    pub fn shaft_diameters(&self) -> (f64, f64) {
+        let (m, d) = (self.m(), self.pitch_diameter());
+        match self.standard {
+            SplineStandard::Din5480 => {
+                let db = self.reference_diameter();
+                (db - 0.2 * m, if self.fillet_root { db - 2.78 * m } else { db - 2.3 * m })
+            }
+            SplineStandard::AnsiB92 => (d + m, if self.fillet_root { d - 1.8 * m } else { d - 1.35 * m }),
+        }
+    }
+    /// The hub's tip (minor) and root (major) diameters.
+    pub fn hub_diameters(&self) -> (f64, f64) {
+        let (m, d) = (self.m(), self.pitch_diameter());
+        match self.standard {
+            SplineStandard::Din5480 => {
+                let db = self.reference_diameter();
+                (db - 2.0 * m, if self.fillet_root { db + 0.2 * m } else { db })
+            }
+            SplineStandard::AnsiB92 => (d - m, if self.fillet_root { d + 1.8 * m } else { d + 1.35 * m }),
+        }
+    }
+    /// The basic rack whose cutter makes the shaft's tip and root diameters.
+    pub fn rack(&self) -> BasicRack {
+        let (m, r, x) = (self.m(), self.pitch_diameter() / 2.0, self.shift());
+        let (da, df) = self.shaft_diameters();
+        let root_radius = match (self.fillet_root, self.standard) {
+            (false, _) => 0.16,
+            (true, SplineStandard::Din5480) => 0.54,
+            // The full round the cutter's tip allows (`Involute::external` caps it).
+            (true, SplineStandard::AnsiB92) => 10.0,
+        };
+        BasicRack { addendum: (da / 2.0 - r) / m - x, dedendum: (r - df / 2.0) / m + x, root_radius }
+    }
+    /// The shaft as a gear.
+    pub fn shaft(&self) -> Involute {
+        Involute {
+            teeth: self.teeth,
+            module: self.m(),
+            pressure_angle: self.pressure_angle,
+            helix: 0.0,
+            shift: self.shift(),
+            rack: self.rack(),
+            backlash: self.clearance / 2.0,
+            tip_shortening: 0.0,
+            virtual_teeth: 0.0,
+        }
+    }
+    /// The hub that fits the shaft `f` (its generated flank) with the clearance, by the tooth
+    /// module ([`crate::teeth::involute::hub_for`]): the standard's minor diameter, raised where the
+    /// shaft's involute starts above it (to [`SPLINE_FORM_CLEARANCE`] modules above the start), and
+    /// its major diameter, lowered where the spaces would come to a point (to
+    /// [`SPLINE_SPACE_LAND`] modules of width). A fillet root has rounds at the root corners half
+    /// as wide as the space is there. Refused as the tooth module refuses it.
+    fn hub(&self, f: &ToothFlank) -> crate::Result<SplineHub> {
+        let m = self.m();
+        let shaft = self.shaft();
+        let r = self.pitch_diameter() / 2.0;
+        let (minor, major) = (self.hub_diameters().0 / 2.0, self.hub_diameters().1 / 2.0);
+        let form = f.flank.first().map_or(f.rf, |q| q.0);
+        // A nanometre per metre more than the clearance, for the rounding of the minor radius as
+        // an addendum in modules.
+        let clear = form + SPLINE_FORM_CLEARANCE * m + 1e-9 * r;
+        let (minor, raised) = if clear > minor { (clear, true) } else { (minor, false) };
+        let hub = Involute { backlash: -self.clearance / 2.0, ..shaft };
+        let open = |rr: f64| hub.half_angle_at(rr) * rr > SPLINE_SPACE_LAND * m;
+        let (major, pointed) = if open(major) || major <= minor {
+            (major, false)
+        } else {
+            let (mut lo, mut hi) = (minor, major);
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if open(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            (lo, true)
+        };
+        let round = if self.fillet_root { 0.5 * hub.half_angle_at(major).max(0.0) * major } else { 0.0 };
+        let fit = crate::teeth::involute::Fit {
+            side_clearance: self.clearance,
+            hub_addendum: (r - minor) / m,
+            tip_clearance: major - f.ra,
+            hub_fillet_radius: round,
+            form_clearance: SPLINE_FORM_CLEARANCE * m,
+        };
+        let spaces = crate::teeth::involute::hub_for(&shaft.cut_external(), &fit)?;
+        Ok(SplineHub { spaces, raised, pointed })
+    }
+}
+
+/// What to say of a hub the tooth module refused.
+fn hub_words(e: &crate::SolidError) -> &'static str {
+    use crate::error::teeth::{TeethFailure, Why};
+    match e.teeth_failure() {
+        Some(TeethFailure::Invalid(Why::HubRoundsReachTips)) => {
+            "the rounds at the hub's roots reach the shaft's tips: use a flat root or a larger clearance"
+        }
+        Some(TeethFailure::Invalid(Why::HubReachesFillet)) => "the hub's teeth reach the shaft's root fillets",
+        Some(TeethFailure::Invalid(Why::SpacesMeetAtTips)) => "the hub's teeth come to a point",
+        Some(TeethFailure::OutOfRange { what: "hub addendum", .. }) => {
+            "the hub's teeth have no room between the shaft's roots and its pitch circle: use more teeth or another reference diameter"
+        }
+        Some(TeethFailure::OutOfRange { what: "tip clearance", .. }) => "the hub's roots don't clear the shaft's tips",
+        _ => "no hub teeth are left between its minor and major diameters: check the diameters",
+    }
+}
+
 pub(crate) fn spline_of(s: &Spec) -> Spline {
     Spline {
         standard: s.spline_standard,
@@ -402,25 +612,32 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
     let sp = spline_of(s);
     let m = s.module;
     let shaft = sp.shaft();
-    let (o_shaft, f) = sp.shaft_outline(0.0);
+    let (o_shaft, f) = external_outline(&shaft, 0.0);
     if let Some(d) = f.defect() {
         p.refuse(format!("shaft: {d} ({} teeth, profile shift {}): use more teeth or another reference diameter", s.teeth, num(sp.shift())));
         return;
     }
-    let hub_teeth = sp.hub_outline(0.0);
+    let hub = match sp.hub(&f) {
+        Ok(hub) => hub,
+        Err(e) => {
+            p.refuse(format!("hub: {}", hub_words(&e)));
+            return;
+        }
+    };
+    let Some(hub_teeth) = hub.spaces.outline(PROFILE_TOLERANCE * m).ok().and_then(|o| Outline::from_teeth(&o, 0.0)) else {
+        p.refuse("hub: its tooth spaces don't work out for these numbers: check the diameters");
+        return;
+    };
     let (da1, df1) = sp.shaft_diameters();
-    let (da2, df2) = sp.hub_diameters();
-    let (r_major, hub_pointed) = sp.hub_root_radius();
-    let df2 = df2.min(2.0 * r_major);
-    let (r_minor, hub_raised) = sp.hub_tip_radius(&f);
-    let da2 = da2.max(2.0 * r_minor);
-    if hub_raised {
+    let da2 = 2.0 * hub.spaces.minor_radius;
+    let df2 = 2.0 * hub.spaces.major_radius;
+    if hub.raised {
         p.warn(format!(
             "hub: the minor diameter is raised to Ø{} to clear the shaft's root fillets (more teeth or a larger reference diameter avoid it)",
             num(da2)
         ));
     }
-    if hub_pointed {
+    if hub.pointed {
         p.warn(format!("hub: the spaces come to a point; the major diameter is lowered to Ø{}", num(df2)));
     }
     let db = sp.reference_diameter();
@@ -456,7 +673,7 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
     p.fact("hub minor (tip) diameter", da2, Unit::Mm);
     p.fact("hub major (root) diameter", df2, Unit::Mm);
     p.fact("shaft tooth thickness (pitch)", shaft.thickness(), Unit::Mm);
-    p.fact("hub space width (pitch)", sp.hub_space(), Unit::Mm);
+    p.fact("hub space width (pitch)", hub.spaces.space_width, Unit::Mm);
     let (mp, dp) = shaft.over_pins(None);
     p.fact(format!("shaft over two Ø{} pins", num(dp)), mp, Unit::Mm);
     if f.pointed {

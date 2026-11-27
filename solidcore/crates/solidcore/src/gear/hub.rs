@@ -1,13 +1,19 @@
-//! Bores (round, keyed to DIN 6885, D flat, hex, splined later), hubs and lightening holes.
+//! Bores (round, keyed to DIN 6885, D flat, hex, square), hubs and lightening holes; integral
+//! shafts, chamfers, hub hardware and the standard bearings.
+//!
+//! Not upstream: SolidCraft's gear library.
 
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
 
+/// The shape of a bore.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum BoreKind {
+    /// No bore.
     #[default]
     None,
+    /// A plain round bore.
     Round,
     /// A parallel key per DIN 6885 (width and depth from the bore unless given).
     Keyway,
@@ -21,6 +27,7 @@ pub enum BoreKind {
 }
 
 impl BoreKind {
+    /// Every kind with its name.
     pub const ALL: [(BoreKind, &'static str); 6] = [
         (BoreKind::None, "none"),
         (BoreKind::Round, "round"),
@@ -29,20 +36,29 @@ impl BoreKind {
         (BoreKind::Hex, "hex"),
         (BoreKind::Square, "square"),
     ];
+    /// The kind's name in [`Self::ALL`].
     pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(k, _)| *k == self).map(|(_, n)| *n).unwrap_or("none")
+        Self::ALL
+            .iter()
+            .find(|(k, _)| *k == self)
+            .map_or("none", |(_, n)| *n)
     }
+    /// The kind called `s`.
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.iter().find(|(_, n)| *n == s).map(|(k, _)| *k)
     }
 }
 
+/// A bore through a gear.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Bore {
+    /// Its shape.
     pub kind: BoreKind,
+    /// Its diameter (across flats for a hex or a square).
     pub diameter: f64,
-    /// Keyway width and depth into the hub (0: from DIN 6885).
+    /// Keyway width (0: from DIN 6885).
     pub key_width: f64,
+    /// Keyway depth into the hub (0: from DIN 6885).
     pub key_depth: f64,
     /// D flat: distance across from the flat to the bore's far side (0: 0.9 × diameter).
     pub flat: f64,
@@ -76,10 +92,14 @@ const DIN6885: &[(f64, f64, f64, f64)] = &[
 
 /// The DIN 6885 key width and hub groove depth for a bore, if the table covers it.
 pub fn din6885(d: f64) -> Option<(f64, f64)> {
-    DIN6885.iter().find(|(lo, hi, _, _)| d > *lo && d <= *hi).map(|(_, _, b, t2)| (*b, *t2)).or_else(|| {
-        // Below 6 mm: scale the smallest key.
-        (d > 2.0 && d <= 6.0).then_some((d / 3.0, d / 6.0))
-    })
+    DIN6885
+        .iter()
+        .find(|(lo, hi, _, _)| d > *lo && d <= *hi)
+        .map(|(_, _, b, t2)| (*b, *t2))
+        .or_else(|| {
+            // Below 6 mm: scale the smallest key.
+            (d > 2.0 && d <= 6.0).then_some((d / 3.0, d / 6.0))
+        })
 }
 
 impl Bore {
@@ -93,26 +113,82 @@ impl Bore {
             BoreKind::None => return None,
             BoreKind::Round => Outline::circle(V2::ZERO, r),
             BoreKind::Keyway => {
-                let (b0, t0) = din6885(self.diameter).unwrap_or((self.diameter / 4.0, self.diameter / 8.0));
-                let w = if self.key_width > 0.0 { self.key_width } else { b0 }.min(self.diameter * 0.9);
-                let t = if self.key_depth > 0.0 { self.key_depth } else { t0 };
+                let (b0, t0) =
+                    din6885(self.diameter).unwrap_or((self.diameter / 4.0, self.diameter / 8.0));
+                let w = if self.key_width > 0.0 {
+                    self.key_width
+                } else {
+                    b0
+                }
+                .min(self.diameter * 0.9);
+                let t = if self.key_depth > 0.0 {
+                    self.key_depth
+                } else {
+                    t0
+                };
                 let yb = (r * r - w * w / 4.0).max(0.0).sqrt();
                 let top = r + t;
-                let (p1, p2, p3, p4) = (V2::new(w / 2.0, yb), V2::new(w / 2.0, top), V2::new(-w / 2.0, top), V2::new(-w / 2.0, yb));
-                Outline { segs: vec![Seg::Line(p1, p2), Seg::Line(p2, p3), Seg::Line(p3, p4), Seg::Arc { c: V2::ZERO, a: p4, b: p1, ccw: true }] }
+                let (p1, p2, p3, p4) = (
+                    V2::new(w / 2.0, yb),
+                    V2::new(w / 2.0, top),
+                    V2::new(-w / 2.0, top),
+                    V2::new(-w / 2.0, yb),
+                );
+                Outline {
+                    segs: vec![
+                        Seg::Line(p1, p2),
+                        Seg::Line(p2, p3),
+                        Seg::Line(p3, p4),
+                        Seg::Arc {
+                            c: V2::ZERO,
+                            a: p4,
+                            b: p1,
+                            ccw: true,
+                        },
+                    ],
+                }
             }
             BoreKind::DFlat => {
-                let across = if self.flat > 0.0 { self.flat } else { 0.9 * self.diameter }.clamp(0.05 * self.diameter, self.diameter * 0.999);
+                let across = if self.flat > 0.0 {
+                    self.flat
+                } else {
+                    0.9 * self.diameter
+                }
+                .max(0.05 * self.diameter)
+                .min(self.diameter * 0.999);
                 let yf = across - r;
                 let x = (r * r - yf * yf).max(0.0).sqrt();
                 let (a, b) = (V2::new(x, yf), V2::new(-x, yf));
-                Outline { segs: vec![Seg::Line(a, b), Seg::Arc { c: V2::ZERO, a: b, b: a, ccw: true }] }
+                Outline {
+                    segs: vec![
+                        Seg::Line(a, b),
+                        Seg::Arc {
+                            c: V2::ZERO,
+                            a: b,
+                            b: a,
+                            ccw: true,
+                        },
+                    ],
+                }
             }
             BoreKind::Hex | BoreKind::Square => {
                 let n = if self.kind == BoreKind::Hex { 6 } else { 4 };
                 let rc = r / (PI / f64::from(n)).cos();
-                let pts: Vec<V2> = (0..n).map(|k| V2::polar(rc, PI / 2.0 - PI / f64::from(n) + TAU * f64::from(k) / f64::from(n))).collect();
-                Outline { segs: (0..pts.len()).map(|i| Seg::Line(pts[i], pts[(i + 1) % pts.len()])).collect() }
+                let pts: Vec<V2> = (0..n)
+                    .map(|k| {
+                        V2::polar(
+                            rc,
+                            PI / 2.0 - PI / f64::from(n) + TAU * f64::from(k) / f64::from(n),
+                        )
+                    })
+                    .collect();
+                Outline {
+                    segs: pts
+                        .iter()
+                        .zip(pts.iter().cycle().skip(1))
+                        .map(|(a, b)| Seg::Line(*a, *b))
+                        .collect(),
+                }
             }
         })
     }
@@ -120,7 +196,7 @@ impl Bore {
     pub fn reach(&self) -> f64 {
         match self.kind {
             BoreKind::None => 0.0,
-            _ => self.outline().map(|o| o.max_radius()).unwrap_or(0.0),
+            _ => self.outline().map_or(0.0, |o| o.max_radius()),
         }
     }
 }
@@ -139,7 +215,11 @@ pub fn root_words(bore: &Bore, root: f64, module: f64) -> String {
             crate::gear::axes::num(largest_shaft(root, module))
         )
     } else {
-        format!(": the bore (reaching Ø{}) cuts into the tooth roots (Ø{}); use a smaller bore", one(2.0 * bore.reach()), one(root))
+        format!(
+            ": the bore (reaching Ø{}) cuts into the tooth roots (Ø{}); use a smaller bore",
+            one(2.0 * bore.reach()),
+            one(root)
+        )
     }
 }
 
@@ -153,7 +233,17 @@ pub fn largest_shaft(root: f64, module: f64) -> f64 {
 
 /// Round lightening holes on a circle between the hub and the rim.
 pub fn lightening_holes(count: u32, diameter: f64, at_radius: f64, phase: f64) -> Vec<Outline> {
-    (0..count).map(|k| Outline::circle(V2::polar(at_radius, phase + TAU * f64::from(k) / f64::from(count.max(1))), diameter / 2.0)).collect()
+    (0..count)
+        .map(|k| {
+            Outline::circle(
+                V2::polar(
+                    at_radius,
+                    phase + TAU * f64::from(k) / f64::from(count.max(1)),
+                ),
+                diameter / 2.0,
+            )
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -162,6 +252,7 @@ pub fn lightening_holes(count: u32, diameter: f64, at_radius: f64, phase: f64) -
 /// What the free end of an integral shaft carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ShaftEnd {
+    /// Nothing.
     #[default]
     Plain,
     /// A flat (towards +y): `end_size` is the distance from the flat to the far side.
@@ -177,6 +268,7 @@ pub enum ShaftEnd {
 }
 
 impl ShaftEnd {
+    /// Every end with its name.
     pub const ALL: [(ShaftEnd, &'static str); 6] = [
         (ShaftEnd::Plain, "plain"),
         (ShaftEnd::DFlat, "d_flat"),
@@ -185,9 +277,14 @@ impl ShaftEnd {
         (ShaftEnd::Cross, "cross"),
         (ShaftEnd::CentreHole, "centre_hole"),
     ];
+    /// The end's name in [`Self::ALL`].
     pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(k, _)| *k == self).map(|(_, n)| *n).unwrap_or("plain")
+        Self::ALL
+            .iter()
+            .find(|(k, _)| *k == self)
+            .map_or("plain", |(_, n)| *n)
     }
+    /// The end called `s`.
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.iter().find(|(_, n)| *n == s).map(|(k, _)| *k)
     }
@@ -198,12 +295,16 @@ impl ShaftEnd {
 /// Lengths are measured from the gear's face. No diameter or no length: no shaft.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Shaft {
+    /// The first length's diameter.
     pub diameter: f64,
+    /// The first length.
     pub length: f64,
-    /// The second length's diameter and length (0: none). Smaller than `diameter` for a
-    /// shoulder, larger for a collar.
+    /// The second length's diameter (0: none). Smaller than `diameter` for a shoulder, larger
+    /// for a collar.
     pub step_diameter: f64,
+    /// The second length (0: none).
     pub step_length: f64,
+    /// What the free end carries.
     pub end: ShaftEnd,
     /// How far the end feature runs back from the free end (0: 1.5 × the end's diameter; a
     /// centre hole: 1.5 × its own diameter).
@@ -215,9 +316,11 @@ pub struct Shaft {
 }
 
 impl Shaft {
+    /// Whether there is a shaft at all.
     pub fn exists(&self) -> bool {
         self.diameter > 0.0 && self.length > 0.0
     }
+    /// Whether it has a second length.
     pub fn stepped(&self) -> bool {
         self.exists() && self.step_diameter > 0.0 && self.step_length > 0.0
     }
@@ -233,13 +336,27 @@ impl Shaft {
     }
     /// The diameter at the free end.
     pub fn end_diameter(&self) -> f64 {
-        if self.stepped() { self.step_diameter } else { self.diameter }
+        if self.stepped() {
+            self.step_diameter
+        } else {
+            self.diameter
+        }
     }
+    /// The smaller of its diameters.
     pub fn min_diameter(&self) -> f64 {
-        if self.stepped() { self.diameter.min(self.step_diameter) } else { self.diameter }
+        if self.stepped() {
+            self.diameter.min(self.step_diameter)
+        } else {
+            self.diameter
+        }
     }
+    /// The larger of its diameters.
     pub fn max_diameter(&self) -> f64 {
-        if self.stepped() { self.diameter.max(self.step_diameter) } else { self.diameter }
+        if self.stepped() {
+            self.diameter.max(self.step_diameter)
+        } else {
+            self.diameter
+        }
     }
 }
 
@@ -247,13 +364,18 @@ impl Shaft {
 /// face, so it runs `size`·tan(`angle`) along the axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chamfer {
+    /// Across the face, radially (mm; 0: none).
     pub size: f64,
+    /// To the face (degrees).
     pub angle: f64,
 }
 
 impl Default for Chamfer {
     fn default() -> Self {
-        Self { size: 0.0, angle: 45.0 }
+        Self {
+            size: 0.0,
+            angle: 45.0,
+        }
     }
 }
 
@@ -274,22 +396,24 @@ pub struct Hardware {
     pub set_screw: f64,
     /// How many set screws (1 to 4), 90° apart.
     pub set_screws: u32,
-    /// Captive nut trap on each set screw: the nut's width across flats and its thickness
-    /// (0: 0.45 × the width). A slot open to the hub's end.
+    /// Captive nut trap on each set screw (a slot open to the hub's end): the nut's width across
+    /// flats.
     pub nut_width: f64,
+    /// The nut's thickness (0: 0.45 × the width).
     pub nut_thickness: f64,
-    /// Heat-set insert pocket at the mouth of each set-screw hole: diameter and depth (0: most
-    /// of the hub wall).
+    /// Heat-set insert pocket at the mouth of each set-screw hole: its diameter.
     pub insert_diameter: f64,
+    /// The insert pocket's depth (0: most of the hub wall).
     pub insert_depth: f64,
-    /// Clamping hub: the width of a slit through the hub wall (opposite the set screw), and the
-    /// diameter of the clamp screw's hole across it (0: none).
+    /// Clamping hub: the width of a slit through the hub wall (opposite the set screw; 0: none).
     pub clamp_slit: f64,
+    /// The diameter of the clamp screw's hole across the slit.
     pub clamp_screw: f64,
-    /// Bearing pocket in the back face: the bearing's outside diameter and width, and how much
-    /// larger than the bearing the pocket is made (on the diameter, for a printed fit).
+    /// Bearing pocket in the back face: the bearing's outside diameter.
     pub bearing_od: f64,
+    /// The bearing's width.
     pub bearing_width: f64,
+    /// How much larger than the bearing the pocket is made (on the diameter, for a printed fit).
     pub bearing_fit: f64,
 }
 
@@ -416,12 +540,12 @@ pub const BEARINGS: &[(&str, f64, f64, f64)] = &[
 /// "6xx", "68xx", "69xx", "60xx", "62xx" or "63xx".
 pub fn bearing_series(name: &str) -> &'static str {
     let n = name.trim();
-    if n.len() >= 2 && n[..2].eq_ignore_ascii_case("MR") {
+    if n.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("MR")) {
         "MR"
     } else if n.len() == 3 {
-        match &n[..2] {
-            "68" => "68xx",
-            "69" => "69xx",
+        match n.get(..2) {
+            Some("68") => "68xx",
+            Some("69") => "69xx",
             _ => "6xx",
         }
     } else {
@@ -439,5 +563,8 @@ pub fn bearing_series(name: &str) -> &'static str {
 /// A standard bearing's (bore, outside diameter, width) by name ("608", "6001", "MR105", ...).
 pub fn bearing(name: &str) -> Option<(f64, f64, f64)> {
     let name = name.trim();
-    BEARINGS.iter().find(|(n, ..)| n.eq_ignore_ascii_case(name)).map(|(_, d, od, w)| (*d, *od, *w))
+    BEARINGS
+        .iter()
+        .find(|(n, ..)| n.eq_ignore_ascii_case(name))
+        .map(|(_, d, od, w)| (*d, *od, *w))
 }

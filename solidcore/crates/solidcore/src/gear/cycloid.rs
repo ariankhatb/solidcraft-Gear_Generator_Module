@@ -136,7 +136,7 @@ pub fn cycloidal_outline(c: &Cycloidal, phase: f64) -> (Outline, ToothFlank) {
         }
         flank = side;
     }
-    let f = ToothFlank { rf, ra, root_half, tip_half: half(ra).max(0.0), fillet, flank, undercut: false, pointed };
+    let f = ToothFlank { rf, ra, root_half, tip_half: half(ra).max(0.0), fillet, flank, undercut: false, pointed, refusal: None };
     (teeth_outline(&f, c.teeth, phase), f)
 }
 

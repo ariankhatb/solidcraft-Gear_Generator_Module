@@ -13,7 +13,6 @@ use crate::gear::involute::{
     mesh_external, mesh_internal, mesh_phase, rack_outline, shift_sum_for_center, sided_outline, teeth_outline,
 };
 use crate::gear::octoid::Crown;
-use crate::gear::spline::SplineStandard;
 use crate::gear::worm::Hob;
 
 pub(crate) mod assembly;
@@ -27,6 +26,7 @@ pub mod system;
 pub mod train;
 
 pub use bevel_planet::BevelPlanetMode;
+pub use extras::SplineStandard;
 pub use train::{LinkKind, SidePreset, Train, TrainGear, TrainLink, TrainShaft};
 
 /// Gear set types.
@@ -2200,7 +2200,7 @@ fn bevel_member(s: &Spec, z: u32, delta: f64, spiral: f64, phase: f64, face: Con
         let none = ConeTeeth { steps: Vec::new(), ends: ConeEnds { back: 0.0, front: 0.0, small_root: 0.0 }, tip_radius: 0.0 };
         return (
             none,
-            ToothFlank { rf: 0.0, ra: 0.0, root_half: 0.0, tip_half: 0.0, fillet: Vec::new(), flank: Vec::new(), undercut: false, pointed: false },
+            ToothFlank { rf: 0.0, ra: 0.0, root_half: 0.0, tip_half: 0.0, fillet: Vec::new(), flank: Vec::new(), undercut: false, pointed: false, refusal: None },
         );
     }
     // A spiral bevel's teeth are the straight bevel's with every point turned about the axis by

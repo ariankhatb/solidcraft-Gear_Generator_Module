@@ -905,8 +905,8 @@ pub struct BevelShape {
     pub toe: f64,
     /// The tips' radius where they end at the heel.
     pub tip_heel: f64,
-    /// The teeth end on the back and front cones (a cone flatter than [`FLAT_CONE`]); else on
-    /// planes square to the axis through the pitch circles at the heel and the toe.
+    /// The teeth end on the back and front cones (every bevel the plan builds); else on planes
+    /// square to the axis through the pitch circles at the heel and the toe.
     pub cone_ends: bool,
     /// V teeth: the relief groove's two edges along the pitch cone.
     pub v_groove: Option<(f64, f64)>,
@@ -2338,14 +2338,6 @@ pub(crate) struct ConeTeeth {
     pub tip_radius: f64,
 }
 
-/// Pitch cone angles above this (70°) end their teeth on the back and front cones; flatter
-/// cones' plane sections square to the axis run far past them (on a crown's the tips never
-/// meet that plane). Up to it the teeth end on planes square to the axis, as always: no boolean
-/// on the teeth at all. (SMLib's check refused every curved trim of a bevel's teeth, "Bad
-/// CurveCusp", while the engine handed a taper's sections in as the sketch's fit splines, whose
-/// speed jumps at each fit point; it takes them on the even-speed sections the engine makes now.)
-pub const FLAT_CONE: f64 = 70.0 * PI / 180.0;
-
 /// How deep a bevel's body runs under its roots (× module, along the back cone at the heel and
 /// along the front cone at the toe; less on a slim pinion, to stay clear of the axis). Kept
 /// small: the taper has to reach that far, and the further it reaches the more a spiral
@@ -2361,12 +2353,11 @@ const TOE_RIM: f64 = 0.5;
 /// Every tooth surface is a cone through the apex (turned by the logarithmic spiral), so the
 /// plane section scaled about the apex and turned is exact on any plane square to the axis: one
 /// [`Step::Taper`]. A taper ends on planes square to the axis, but on such a plane a bevel's
-/// teeth run from the root cone, inside the back cone, to the tip cone, outside it (by far on a
-/// flat cone: a crown's tips never meet that plane, and a taper ending there makes long thin
-/// blades). Up to [`FLAT_CONE`] the taper does end on planes, through the pitch circles at the
-/// heel and the toe (the tips run on a little past the back cone, the roots stop a little short
-/// of it). Flatter, the taper is made long enough to hold the whole face (its roots past the back
-/// cone at its start, its tips inside the front cone at its end) and is intersected with a
+/// teeth run from the root cone, inside the back cone, to the tip cone, outside it: by about a
+/// tenth of a millimetre on an upright pinion, by millimetres from about 60° (long thin blades
+/// past the tip circle), and a crown's tips never meet that plane at all. So on every cone the
+/// taper is made long enough to hold the whole face (its roots past the back cone at its start,
+/// its tips inside the front cone at its end) and is intersected with a
 /// revolved blank bounded by the back and front cones, square to the pitch cone's elements at
 /// the heel and the toe. The body's back is a disc [`HEEL_RIM`] modules (along the back cone)
 /// under the roots at the heel; its front, inside the front cone, a flat face [`TOE_RIM`]
@@ -2380,17 +2371,6 @@ pub(crate) fn cone_teeth(sides: &ToothSides, z: u32, phase: f64, delta: f64, re:
     let h = re * delta.cos();
     let outline = sided_outline(sides, z, phase);
     let (heel, toe) = (face.heel, face.toe());
-    if delta <= FLAT_CONE {
-        // Flat ends: the planes square to the axis through the pitch circles at the heel and
-        // the toe (at the heel at the cone distance, the plane of `sides` itself).
-        let (k0, k1) = (heel / re, toe / re);
-        let base = outline.scaled(k0).rotated(wind * k0.ln());
-        let scale = k1 / k0;
-        let small_root = k1 * outline.polyline(1e-3).iter().map(|q| q.len()).fold(f64::INFINITY, f64::min);
-        let (z0, z1) = (h * (1.0 - k0), h * (1.0 - k1));
-        let steps = vec![Step::Taper { outline: base, z0, height: z1 - z0, twist: wind * scale.ln(), scale, op: Op::New }];
-        return ConeTeeth { steps, ends: ConeEnds { back: z0, front: z1, small_root }, tip_radius: k0 * sides.ra };
-    }
     let (sd, cd) = delta.sin_cos();
     // The root and tip cones' angles from the axis (seen from the apex).
     let (phi_r, phi_t) = (sides.rf.atan2(h), sides.ra.atan2(h));
@@ -2489,7 +2469,7 @@ fn bevel(s: &Spec, p: &mut Plan) {
             heel: f.heel,
             toe: f.toe(),
             tip_heel,
-            cone_ends: d > FLAT_CONE,
+            cone_ends: true,
             v_groove: (v_teeth && f.toe() < f.mid && f.mid < f.heel).then_some((f.mid - groove / 2.0, f.mid + groove / 2.0)),
         };
         p.shapes.push(MemberShape {

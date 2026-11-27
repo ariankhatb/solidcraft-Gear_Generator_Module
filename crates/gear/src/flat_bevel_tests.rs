@@ -5,7 +5,7 @@
 
 use crate::mesh3d::Solid;
 use crate::mesh3d_tests::measure;
-use crate::plan::{FLAT_CONE, Kind, Op, Spec, Step, faces_of, plan};
+use crate::plan::{Kind, Op, Spec, Step, faces_of, plan};
 
 fn d(k: Kind) -> Spec {
     Spec::defaults_for(k)
@@ -75,10 +75,9 @@ pub(crate) fn own_face_sets() -> Vec<(&'static str, Spec)> {
     ]
 }
 
-/// A member flatter than [`FLAT_CONE`] ends on its back cone (nothing past its heel along the
-/// pitch element) and its front cone (nothing of the teeth nearer the apex than its toe), its
-/// outer tip diameter (r + ha·cos δ) at its heel; the others end on the planes through the
-/// pitch circles at their heel and toe.
+/// Every member ends on its back cone (nothing past its heel along the pitch element) and its
+/// front cone (nothing of the teeth nearer the apex than its toe), its outer tip diameter
+/// (r + ha·cos δ) at its heel, however upright or flat its cone.
 #[test]
 fn bevels_end_on_their_back_and_front_cones() {
     let mut sets = flat_sets();
@@ -98,13 +97,6 @@ fn bevels_end_on_their_back_and_front_cones() {
             let (heel, toe) = (face.heel, face.toe());
             let h = re * delta.cos();
             let trims = body.steps.iter().filter(|st| matches!(st, Step::Revolve { op: Op::Intersect, .. })).count();
-            if delta <= FLAT_CONE {
-                // Flat ends on the planes through the heel's and the toe's pitch circles.
-                assert_eq!(trims, 0, "{label} {}", body.name);
-                let Step::Taper { z0, height, .. } = body.steps[0] else { panic!("{label}") };
-                assert!((z0 - h * (1.0 - heel / re)).abs() < 1e-9 && (z0 + height - h * (1.0 - toe / re)).abs() < 1e-9, "{label} {}", body.name);
-                continue;
-            }
             assert_eq!(trims, 1, "{label} {}: {:?}", body.name, body.steps.len());
             let pts = Solid::new(body, 0.03 * m).material_points(0.1 * m);
             assert!(pts.len() > 1000, "{label} {}: {} points", body.name, pts.len());
@@ -360,4 +352,36 @@ fn dump_trim_scripts() {
         std::fs::write(format!("{dir}/{name}.json"), format!("{{\"commands\":[\n{}\n]}}\n", cmds.join(",\n"))).unwrap();
         eprintln!("{name}: {n} sections, {} commands", cmds.len());
     }
+}
+
+/// RC differential sizes (module 1.25, 20°, 90° shafts): every side gear of 14 to 32 teeth with
+/// every spider of 8 to 12, straight and spiral, stays inside its own outer tip diameter. Below
+/// a ratio of about 2.75 (a side gear's cone under 70°) the side gear used to end on the plane
+/// through its heel's pitch circle and came out as a star of blades up to 3.8 mm past its tips,
+/// and the spiders overshot by up to 0.7 mm.
+#[test]
+fn rc_diff_bevels_stay_inside_their_tip_diameter() {
+    let mut worst = (0.0_f64, String::new());
+    for kind in [Kind::Bevel, Kind::SpiralBevel] {
+        for side in 14..=32 {
+            for spider in 8..=12 {
+                let s = Spec { module: 1.25, teeth: side, teeth2: spider, face_width: 4.0, ..d(kind) };
+                let label = format!("{kind:?} z{side}/z{spider}");
+                let p = plan(&s).unwrap_or_else(|e| panic!("{label}: {e}"));
+                for (i, body) in p.bodies.iter().enumerate() {
+                    let want = format!("gear {} outer tip diameter", i + 1);
+                    let tip = p.facts.iter().find(|f| f.label == want).unwrap_or_else(|| panic!("{label}: no {want}")).value / 2.0;
+                    let pts = Solid::new(body, 0.03 * s.module).material_points(0.15 * s.module);
+                    assert!(pts.len() > 200, "{label} {}: {} points", body.name, pts.len());
+                    let most = pts.iter().map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
+                    let over = most - tip;
+                    if over > worst.0 {
+                        worst = (over, format!("{label} {}", body.name));
+                    }
+                    assert!(over <= 0.02 * s.module, "{label} {}: reaches radius {most:.3}, past its tip radius {tip:.3}", body.name);
+                }
+            }
+        }
+    }
+    eprintln!("largest reach past a tip radius: {:.4} mm ({})", worst.0, worst.1);
 }

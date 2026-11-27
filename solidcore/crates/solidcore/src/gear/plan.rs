@@ -1748,7 +1748,7 @@ fn hub_steps(s: &Spec, bore: &Bore, root_radius: f64, face: f64, steps: &mut Vec
 /// bearing pocket and hub hardware of `crate::gear::body`: gear 2's when `bore` is the spec's `bore2`.
 #[allow(clippy::too_many_arguments)]
 fn hub_steps_tip(s: &Spec, bore: &Bore, root_radius: f64, tip: f64, face: f64, steps: &mut Vec<Step>, p: &mut Plan, who: &str) {
-    let member = crate::gear::body::Member { who, second: std::ptr::eq(bore, &s.bore2), bore, root: root_radius, tip, face };
+    let member = crate::gear::body::Member { who, second: std::ptr::eq(bore, &raw const s.bore2), bore, root: root_radius, tip, face };
     let hub_r = s.hub_diameter / 2.0;
     let reach = bore.reach();
     if bore.outline().is_some() && reach >= root_radius - 0.05 * s.module {
@@ -2799,7 +2799,7 @@ fn bevel_hub(s: &Spec, bore: &Bore, max_r: f64, ends: &ConeEnds, steps: &mut Vec
     // Shafts: the back one from the large end's face (through the hub), the front one from the
     // small end, where the roots are the limit.
     let front = built_teeth.then_some(ends.front);
-    let second = std::ptr::eq(bore, &s.bore2);
+    let second = std::ptr::eq(bore, &raw const s.bore2);
     let built = front.map(|z| crate::gear::body::shafts(s, second, bore, back, max_r / 0.6, z, small_root.unwrap_or(max_r), steps, p, who));
     if let Some(o) = bore.outline() {
         if bore.reach() > max_r {

@@ -101,7 +101,7 @@ pub(crate) fn fill(s: &Spec, p: &mut Plan) {
             }
         }
         Kind::Pair if whole && n == 2 => {
-            links.push(gear(0, 1, teeth(s.teeth), teeth(s.teeth2), false))
+            links.push(gear(0, 1, teeth(s.teeth), teeth(s.teeth2), false));
         }
         Kind::Cycloidal if whole && n == 2 => {
             links.push(gear(0, 1, teeth(s.teeth), teeth(s.teeth2), false));

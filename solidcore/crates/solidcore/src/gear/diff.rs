@@ -52,7 +52,7 @@
 //! Handbook of Practical Gear Design (differentials), ISO 23509 (bevel and hypoid geometry, through
 //! the existing planners), Gleason/Torsen technical notes on Torsen T‑1 and T‑2 (layout and the
 //! friction origin of torque bias), Chocholek, "The development of a differential for the
-//! improvement of traction control" (IMechE 1988, the Torsen T‑1 worm differential).
+//! improvement of traction control" (`IMechE` 1988, the Torsen T‑1 worm differential).
 
 use std::f64::consts::{PI, TAU};
 
@@ -2356,7 +2356,7 @@ pub struct Goal {
     pub torque: f64,
     /// Spider pinions or element pairs (0: 2 for an open diff, 3 for a Torsen).
     pub pinions: u32,
-    /// Wanted torque split (biased bevel: T_B / T_A) or bias ratio (Torsen); 0: the style's usual.
+    /// Wanted torque split (biased bevel: `T_B` / `T_A`) or bias ratio (Torsen); 0: the style's usual.
     pub bias: f64,
     /// The gears' material.
     pub material: crate::gear::strength::Material,
@@ -2587,15 +2587,12 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         };
         let found = if goal.ring_diameter > 0.0 {
             let dm = goal.ring_diameter / f64::from(zr);
-            match try_m(dm) {
-                Some(x) => Some((dm, x)),
-                None => {
-                    notes.push(format!(
-                        "a Ø{} ring gear doesn't fit round the case or carry the load; the smallest that does is used",
-                        num(goal.ring_diameter)
-                    ));
-                    search(&mut notes)
-                }
+            if let Some(x) = try_m(dm) { Some((dm, x)) } else {
+                notes.push(format!(
+                    "a Ø{} ring gear doesn't fit round the case or carry the load; the smallest that does is used",
+                    num(goal.ring_diameter)
+                ));
+                search(&mut notes)
             }
         } else {
             search(&mut notes)

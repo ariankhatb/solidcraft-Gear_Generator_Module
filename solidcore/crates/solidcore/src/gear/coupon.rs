@@ -674,11 +674,10 @@ pub(crate) fn plan(s: &Spec) -> Result<Plan, String> {
     let Some(pieces) = pieces else {
         return Err("a test coupon needs every member of the set".into());
     };
-    let mut p = Plan {
-        facts: full.facts.clone(),
-        warnings: full.warnings.clone(),
-        ..Plan::default()
-    };
+    // `Plan` has private fields (its refusal), so no struct update from outside `plan`.
+    let mut p = Plan::default();
+    p.facts.clone_from(&full.facts);
+    p.warnings.clone_from(&full.warnings);
     if drops_body_features(s) {
         p.warn("the test coupon leaves off shafts, chamfers, hub hardware, bearing pockets and gear 2's own face width; the teeth keep their tuning");
     }

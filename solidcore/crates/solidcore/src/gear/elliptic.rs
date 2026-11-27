@@ -108,9 +108,9 @@ impl EllipticPair {
         for _ in 0..100 {
             let mid = 0.5 * (lo + hi);
             if turn(mid) > TAU {
-                lo = mid
+                lo = mid;
             } else {
-                hi = mid
+                hi = mid;
             }
         }
         let c = 0.5 * (lo + hi);

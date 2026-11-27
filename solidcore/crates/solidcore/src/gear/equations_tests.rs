@@ -232,7 +232,7 @@ fn every_tooth_outline_of_the_planar_sets_finds_its_formulas() {
         assert!(found.len() >= members, "{kind:?}: {} of {} outlines found formulas", found.len(), outlines.len());
         for (o, c) in &found {
             // The cell's tooth 0 is where the outline's is: its curves' ends are outline points.
-            let pts: Vec<V2> = o.segs.iter().map(|s| s.start()).collect();
+            let pts: Vec<V2> = o.segs.iter().map(super::geom::Seg::start).collect();
             for i in 0..c.curves.len() {
                 let q = c.end(&End::Start(i)).unwrap();
                 assert!(pts.iter().any(|p| p.dist(q) < 1e-6 * c.module), "{kind:?} {}: curve {i} starts off the outline", c.who);

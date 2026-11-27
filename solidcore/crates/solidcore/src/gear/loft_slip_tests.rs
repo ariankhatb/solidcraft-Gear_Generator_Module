@@ -103,7 +103,7 @@ fn no_kernel_loft_slips_in_any_kind() {
         variants.push((format!("flat {label}"), s));
     }
     for (starts, teeth) in [(1, 30), (2, 41), (4, 40), (4, 48), (1, 80)] {
-        variants.push((format!("worm {starts}-start z{teeth}"), Spec { starts, teeth, ..Spec::defaults_for(Kind::Worm) }));
+        variants.push((format!("worm {starts}-start z{teeth}"), Spec { teeth, starts, ..Spec::defaults_for(Kind::Worm) }));
     }
     for angle in [60.0, 75.0, 90.0] {
         variants.push((format!("hypoid {angle}°"), Spec { shaft_angle: angle, ..Spec::defaults_for(Kind::Hypoid) }));

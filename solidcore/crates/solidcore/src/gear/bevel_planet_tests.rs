@@ -417,7 +417,7 @@ fn bevel_planetary_on_a_face_gears_shafts_plans_quickly() {
     let solved = axes::solve(&a1, a2.as_ref(), Some(Kind::BevelPlanetary), &bp, &Drive::default());
     eprintln!(
         "solve: {:?} in {:?}",
-        solved.as_ref().map(|s| (s.spec.module, s.spec.teeth, s.spec.teeth2, s.spec.shaft_angle, s.spec.planets)).map_err(|e| e.clone()),
+        solved.as_ref().map(|s| (s.spec.module, s.spec.teeth, s.spec.teeth2, s.spec.shaft_angle, s.spec.planets)).map_err(Clone::clone),
         t.elapsed()
     );
     if let Ok(s) = solved {
@@ -425,7 +425,7 @@ fn bevel_planetary_on_a_face_gears_shafts_plans_quickly() {
         let p = plan(&s.spec);
         eprintln!(
             "plan: {} in {:?}",
-            p.as_ref().map(|p| format!("{} bodies, {} mesh pairs", p.bodies.len(), p.meshes3d.len())).unwrap_or_else(|e| e.clone()),
+            p.as_ref().map_or_else(std::clone::Clone::clone, |p| format!("{} bodies, {} mesh pairs", p.bodies.len(), p.meshes3d.len())),
             t.elapsed()
         );
         if let Ok(p) = p {

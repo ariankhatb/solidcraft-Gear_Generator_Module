@@ -1620,15 +1620,12 @@ pub fn rename_gears(text: &str, name: &dyn Fn(usize) -> String) -> String {
                 out.push(format!("{bracket}{}{rest}", name(g)));
                 k += 2;
             }
-            ("gears", Some((g, rest))) if rest.is_empty() && words.get(k + 2) == Some(&"and") => match words.get(k + 3).and_then(|n| digits(n)) {
-                Some((h, rest2)) => {
-                    out.push(format!("{} and {}{rest2}", name(g), name(h)));
-                    k += 4;
-                }
-                None => {
-                    out.push(w.to_string());
-                    k += 1;
-                }
+            ("gears", Some((g, rest))) if rest.is_empty() && words.get(k + 2) == Some(&"and") => if let Some((h, rest2)) = words.get(k + 3).and_then(|n| digits(n)) {
+                out.push(format!("{} and {}{rest2}", name(g), name(h)));
+                k += 4;
+            } else {
+                out.push(w.to_string());
+                k += 1;
             },
             _ => {
                 out.push(w.to_string());
@@ -1824,10 +1821,10 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         let is_ring = at(&ring, i);
         match t.ring {
             Some(true) if !is_ring => {
-                fail(&mut err, i, format!("gear {} is to be a ring gear (internal), but no gear's circle touches its circle inside", i + 1))
+                fail(&mut err, i, format!("gear {} is to be a ring gear (internal), but no gear's circle touches its circle inside", i + 1));
             }
             Some(false) if is_ring => {
-                fail(&mut err, i, format!("gear {} is a ring gear (a gear touches its circle inside), but it is not to be internal", i + 1))
+                fail(&mut err, i, format!("gear {} is a ring gear (a gear touches its circle inside), but it is not to be internal", i + 1));
             }
             _ => {}
         }
@@ -1847,7 +1844,7 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 fail(&mut err, other, e);
             }
             LinkKind::Internal if at(&ring, l.a) => {
-                fail(&mut err, l.a, format!("gear {} is a ring gear inside ring gear {}: a ring can't mesh inside another", l.a + 1, l.b + 1))
+                fail(&mut err, l.a, format!("gear {} is a ring gear inside ring gear {}: a ring can't mesh inside another", l.a + 1, l.b + 1));
             }
             _ => {}
         }
@@ -2031,7 +2028,7 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 match vee {
                     None => vee = Some((i, v)),
                     Some((j, vj)) if v != vj => {
-                        fail(&mut err, i, format!("gear {} and gear {} mesh: both have V (herringbone) teeth, or neither", i + 1, j + 1))
+                        fail(&mut err, i, format!("gear {} and gear {} mesh: both have V (herringbone) teeth, or neither", i + 1, j + 1));
                     }
                     Some(_) => {}
                 }
@@ -2601,7 +2598,7 @@ mod tests {
         assert!(matches!(s.relation, Some(Relation::Skew { angle, .. }) if (angle - 90.0).abs() < 1e-6));
         let m = measured(Kind::Rack, &d).unwrap();
         let (spec, _) = spec_for(&m, &Spec::defaults_for(Kind::Rack)).unwrap();
-        assert!((spec.rack_teeth as f64 - 80.0 / (PI * spec.module)).abs() <= 0.5, "{}", spec.rack_teeth);
+        assert!((f64::from(spec.rack_teeth) - 80.0 / (PI * spec.module)).abs() <= 0.5, "{}", spec.rack_teeth);
         // A second parallel line beyond gives the worm's diameter.
         let d = drawn(vec![circle(0.0, 0.0, 30.0)], vec![line(-40.0, 30.0, 40.0, 30.0), line(-40.0, 50.0, 40.0, 50.0)]);
         assert_eq!(measured(Kind::Worm, &d).unwrap().worm_diameter, 20.0);

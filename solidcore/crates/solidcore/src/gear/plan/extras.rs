@@ -53,7 +53,7 @@ fn named_belt(s: &Spec) -> Option<&'static BeltPreset> {
 /// The numbers of the belt the spec names. Name lookup kept for the app PR; presets move to the
 /// app.
 pub(crate) fn belt_of(s: &Spec) -> Belt {
-    named_belt(s).map(|b| b.belt).unwrap_or(Belt {
+    named_belt(s).map_or(Belt {
         pitch: 2.0,
         pld: 0.254,
         groove: crate::gear::pulley::Groove::Curvilinear {
@@ -62,7 +62,7 @@ pub(crate) fn belt_of(s: &Spec) -> Belt {
             flank_r: 1.0,
             fillet_r: 0.15,
         },
-    })
+    }, |b| b.belt)
 }
 
 /// The nearest point of an outline to its centre (an elliptical gear's root at the minor axis).
@@ -321,7 +321,7 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
             });
         }
         // (`sm` is a copy: hand over its own bore, so gear 2 still gets gear 2's shafts and hardware.)
-        let bore = if std::ptr::eq(bore, &s.bore2) {
+        let bore = if std::ptr::eq(bore, &raw const s.bore2) {
             &sm.bore2
         } else {
             &sm.bore
@@ -507,9 +507,9 @@ pub(crate) fn belt_center(r1: f64, r2: f64, length: f64) -> Option<f64> {
     for _ in 0..100 {
         let mid = 0.5 * (lo + hi);
         if belt_length(r1, r2, mid) < length {
-            lo = mid
+            lo = mid;
         } else {
-            hi = mid
+            hi = mid;
         }
     }
     Some(0.5 * (lo + hi))
@@ -595,7 +595,7 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
             }
         }
         // (`sm` is a copy: hand over its own bore, so gear 2 still gets gear 2's shafts and hardware.)
-        let bore = if std::ptr::eq(bore, &s.bore2) {
+        let bore = if std::ptr::eq(bore, &raw const s.bore2) {
             &sm.bore2
         } else {
             &sm.bore
@@ -743,16 +743,14 @@ impl SplineStandard {
         Self::ALL
             .iter()
             .find(|(k, _, _)| *k == self)
-            .map(|(_, n, _)| *n)
-            .unwrap_or("din5480")
+            .map_or("din5480", |(_, n, _)| *n)
     }
     /// The standard's label in [`Self::ALL`].
     pub fn label(self) -> &'static str {
         Self::ALL
             .iter()
             .find(|(k, _, _)| *k == self)
-            .map(|(_, _, l)| *l)
-            .unwrap_or("DIN 5480")
+            .map_or("DIN 5480", |(_, _, l)| *l)
     }
     /// The standard called `s`.
     pub fn parse(s: &str) -> Option<Self> {
@@ -792,7 +790,7 @@ impl SplineStandard {
 /// diameters and the shaft's basic rack are made from.
 ///
 /// The heights are measured from the pitch circle moved out by the profile shift x·m. The shift
-/// follows from a reference diameter d_ref when one is given, x = (d_ref − m·z −
+/// follows from a reference diameter `d_ref` when one is given, x = (`d_ref` − m·z −
 /// `reference_offset`·m) / 2m, and is 0 when none is: the reference diameter is then m·(z +
 /// `reference_offset`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -894,7 +892,7 @@ impl SplineForm {
 /// Proportions (× module, from the pitch circle moved out by the shift x·m):
 /// - DIN 5480 flat root: shaft addendum 0.45 and dedendum 0.60 (the standard's hobbed form,
 ///   root radius 0.16), hub tip 0.45 and root 0.55 (broached), so the hub's root diameter is the
-///   reference diameter d_B. Fillet root: the shaft's dedendum 0.84 with root radius 0.54 (the
+///   reference diameter `d_B`. Fillet root: the shaft's dedendum 0.84 with root radius 0.54 (the
 ///   standard's cold-rolled form), the hub's root 0.65 (its shaped form).
 /// - ANSI B92.1: major (N + 1)/P and minor (N − 1)/P; roots (N ∓ 1.35)/P flat, (N ∓ 1.8)/P
 ///   fillet. The 30° proportions are used at every pressure angle.
@@ -908,7 +906,7 @@ pub struct Spline {
     pub teeth: u32,
     /// Pressure angle (radians; 30° for DIN 5480).
     pub pressure_angle: f64,
-    /// DIN 5480 reference diameter d_B (0: module × (teeth + 1.1), no shift).
+    /// DIN 5480 reference diameter `d_B` (0: module × (teeth + 1.1), no shift).
     pub reference_diameter: f64,
     /// A fillet root rather than a flat one.
     pub fillet_root: bool,
@@ -959,12 +957,12 @@ impl Spline {
             SplineStandard::AnsiB92 => 0.0,
         }
     }
-    /// DIN 5480's reference diameter d_B (ANSI: the major diameter).
+    /// DIN 5480's reference diameter `d_B` (ANSI: the major diameter).
     pub fn reference_diameter(&self) -> f64 {
         self.form()
             .reference_diameter(self.m(), self.teeth, self.given_reference())
     }
-    /// Profile shift coefficient: DIN 5480's x = (d_B − m·z − 1.1·m) / 2m; ANSI none.
+    /// Profile shift coefficient: DIN 5480's x = (`d_B` − m·z − 1.1·m) / 2m; ANSI none.
     pub fn shift(&self) -> f64 {
         self.form()
             .shift(self.m(), self.teeth, self.given_reference())

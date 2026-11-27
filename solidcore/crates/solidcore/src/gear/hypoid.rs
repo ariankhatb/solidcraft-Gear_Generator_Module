@@ -261,7 +261,7 @@ impl Setup {
                 let mut prev: Option<Trial> = None;
                 for i in 0..=n {
                     let d =
-                        10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * i as f64 / n as f64);
+                        10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * f64::from(i) / f64::from(n));
                     let phi = PI + dir * d;
                     let cur = self.at(phi, es);
                     if let (Some(a), Some(b)) = (prev, cur) {
@@ -1491,7 +1491,7 @@ impl Carve<'_> {
             // An uneven space: the freest angle instead.
             let (mut best, mut tb) = (0.0, centre);
             for k in 0..48 {
-                let th = space + self.pitch * k as f64 / 48.0;
+                let th = space + self.pitch * f64::from(k) / 48.0;
                 let d = self.depth(&st0, th);
                 if d < best {
                     (best, tb) = (d, th);
@@ -2696,7 +2696,7 @@ mod tests {
             "{}",
             d.eps_pitch.to_degrees()
         );
-        assert!(d.side.abs() == 1.0);
+        assert_eq!(d.side.abs(), 1.0);
         // The two pitch apexes are apart.
         assert!(len(sub(d.apex1, d.apex2)) > 1.0);
         // A limit pressure angle of a few degrees.
@@ -2858,7 +2858,7 @@ mod tests {
                     out.extend(pts);
                 }
                 Seg::Circle(c, r) => {
-                    out.extend((0..64).map(|i| *c + V2::polar(*r, TAU * f64::from(i) / 64.0)))
+                    out.extend((0..64).map(|i| *c + V2::polar(*r, TAU * f64::from(i) / 64.0)));
                 }
             }
         }
@@ -3362,7 +3362,7 @@ mod tests {
                 b.flat(
                     V2::polar(
                         r,
-                        TAU / teeth as f64 * pitches * (*k as f64 + 0.5) / n as f64,
+                        TAU / teeth as f64 * pitches * (f64::from(*k) + 0.5) / f64::from(n),
                     ),
                     z,
                     Between::Spline,
@@ -3370,7 +3370,7 @@ mod tests {
                 .is_some_and(|d| d > 0.0)
             })
             .count();
-        inside as f64 / n as f64
+        inside as f64 / f64::from(n)
     }
 
     /// Ring gear and pinion teeth as thick as their spaces are wide, give or take (the ring

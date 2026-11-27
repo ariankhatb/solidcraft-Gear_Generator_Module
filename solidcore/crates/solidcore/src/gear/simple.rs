@@ -1171,18 +1171,15 @@ fn fit_one(
 ) -> Option<(f64, u32)> {
     let mut best: Option<(f64, f64, u32)> = None;
     for &(m, second) in mods {
-        let zs: Vec<u32> = match pin_z {
-            Some(z) => vec![z],
-            None => {
-                // The size grows with z: the counts either side of the target.
-                let per = (size(m, 101) - size(m, 100)).max(1e-12);
-                let z0 = ((target - size(m, 0)) / per).floor();
-                [z0, z0 + 1.0]
-                    .into_iter()
-                    .filter(|z| *z >= f64::from(zr.0) && *z <= f64::from(zr.1))
-                    .map(|z| z as u32)
-                    .collect()
-            }
+        let zs: Vec<u32> = if let Some(z) = pin_z { vec![z] } else {
+            // The size grows with z: the counts either side of the target.
+            let per = (size(m, 101) - size(m, 100)).max(1e-12);
+            let z0 = ((target - size(m, 0)) / per).floor();
+            [z0, z0 + 1.0]
+                .into_iter()
+                .filter(|z| *z >= f64::from(zr.0) && *z <= f64::from(zr.1))
+                .map(|z| z as u32)
+                .collect()
         };
         for z in zs {
             let got = size(m, z);
@@ -1676,8 +1673,8 @@ fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
     c.notes.extend(out.notes);
     let (placement, origin) = (c.spec.placement, c.spec.origin);
     c.spec = Spec {
-        placement,
         origin,
+        placement,
         ..out.spec
     };
     Ok(())
@@ -3036,16 +3033,13 @@ fn spline(c: &mut Ctx) -> Result<(), String> {
             };
             let mut best: Option<(f64, f64, u32)> = None;
             for m in mods {
-                let zs: Vec<u32> = match s.teeth {
-                    Some(z) => vec![z],
-                    None => {
-                        let zc = (d - 1.1 * m) / m;
-                        [zc.floor(), zc.ceil()]
-                            .into_iter()
-                            .filter(|z| *z >= 6.0)
-                            .map(|z| z as u32)
-                            .collect()
-                    }
+                let zs: Vec<u32> = if let Some(z) = s.teeth { vec![z] } else {
+                    let zc = (d - 1.1 * m) / m;
+                    [zc.floor(), zc.ceil()]
+                        .into_iter()
+                        .filter(|z| *z >= 6.0)
+                        .map(|z| z as u32)
+                        .collect()
                 };
                 for z in zs {
                     let x = (d - m * f64::from(z) - 1.1 * m) / (2.0 * m);

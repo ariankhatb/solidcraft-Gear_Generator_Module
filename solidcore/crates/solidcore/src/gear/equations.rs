@@ -554,11 +554,11 @@ fn common(v: &mut Vars, src: &TeethSource, g: &Involute) -> Result<Common, Strin
     let p = format!("g{}_", src.member);
     v.input("module", g.module, Quantity::Length, "normal module");
     v.input("pressure_angle", g.pressure_angle, Quantity::Angle, "normal pressure angle");
-    let helix = if g.helix != 0.0 {
+    let helix = if g.helix == 0.0 {
+        None
+    } else {
         v.input("helix", g.helix.abs(), Quantity::Angle, "helix angle at the pitch circle");
         Some("helix".to_string())
-    } else {
-        None
     };
     let (teeth, shift) = member_keys(src.member);
     v.input(teeth, f64::from(g.teeth), Quantity::Number, &format!("{}: number of teeth", src.who));
@@ -1005,13 +1005,13 @@ fn rack(src: &TeethSource, g: &Involute, count: u32, below: f64) -> Result<Tooth
     v.input(&src.face_key, src.face, Quantity::Length, "face width");
     v.input("rack_height", below, Quantity::Length, "rack: height below the pitch line");
     let p = "rack_";
-    let (mt, at) = if g.helix != 0.0 {
+    let (mt, at) = if g.helix == 0.0 {
+        ("{module}".to_string(), "{pressure_angle}".to_string())
+    } else {
         v.input("helix", g.helix.abs(), Quantity::Angle, "helix angle");
         v.derived("rack_mt", "{module} / cos({helix})".into(), Quantity::Length, "transverse module")?;
         v.derived("rack_at", "atan(tan({pressure_angle}) / cos({helix}))".into(), Quantity::Angle, "transverse pressure angle")?;
         ("{rack_mt}".to_string(), "{rack_at}".to_string())
-    } else {
-        ("{module}".to_string(), "{pressure_angle}".to_string())
     };
     let extra = g.backlash - src.backlash;
     let bl = if extra.abs() > 1e-12 { format!("({{backlash}} + {})", literal(extra, Quantity::Length)) } else { "{backlash}".to_string() };
@@ -1058,7 +1058,7 @@ fn rack(src: &TeethSource, g: &Involute, count: u32, below: f64) -> Result<Tooth
         edges.push(Edge::Line(End::Point(4), End::Point(5)));
     }
     // The back: from the end of the last tooth down, along and up to the start.
-    let first = if flat_root { 0 } else { 1 };
+    let first = usize::from(!flat_root);
     points.push(["{rack_p} * {rack_teeth}".into(), "-{rack_hf}".into()]);
     points.push(["{rack_p} * {rack_teeth}".into(), "-{rack_height}".into()]);
     points.push(["0 mm".into(), "-{rack_height}".into()]);

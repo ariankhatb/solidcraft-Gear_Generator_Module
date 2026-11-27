@@ -21,7 +21,7 @@ use std::f64::consts::{PI, TAU};
 use crate::error::teeth::{TeethFailure, Why};
 use crate::gear::geom::{inv, inv_inv, Outline, Seg, V2};
 use crate::teeth::involute::{External, Internal as Spaces, Tips, Tooth};
-use crate::teeth::{Piece, Point, Role};
+use crate::teeth::{in_range, zero_up_to, Piece, Point, Role};
 
 /// The basic rack: tooth proportions in multiples of the normal module.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,8 +44,35 @@ impl Default for BasicRack {
     }
 }
 
+/// The largest addendum or dedendum coefficient a basic rack may have, as the tooth module
+/// accepts it.
+pub const MOST_RACK_HEIGHT: f64 = 5.0;
+
+/// The largest root radius coefficient a basic rack may have. A radius larger than the rack's
+/// tooth has room for is cut as the full round ([`Involute::external`]).
+pub const MOST_RACK_ROOT_RADIUS: f64 = 10.0;
+
 impl BasicRack {
-    /// ISO 53 profiles, AGMA full depth and stub: (name, rack).
+    /// The basic rack of addendum coefficient `addendum`, dedendum coefficient `dedendum` and
+    /// root radius coefficient `root_radius` (all in normal modules), every number checked: the
+    /// addendum and the dedendum above 0 and at most [`MOST_RACK_HEIGHT`], the root radius from 0
+    /// to [`MOST_RACK_ROOT_RADIUS`].
+    pub fn new(addendum: f64, dedendum: f64, root_radius: f64) -> crate::Result<BasicRack> {
+        let refuse = |f| crate::SolidError::teeth("gear::involute::BasicRack::new", f);
+        let addendum = in_range("addendum", addendum, 0.0, MOST_RACK_HEIGHT).map_err(refuse)?;
+        let dedendum = in_range("dedendum", dedendum, 0.0, MOST_RACK_HEIGHT).map_err(refuse)?;
+        let root_radius =
+            zero_up_to("root radius", root_radius, MOST_RACK_ROOT_RADIUS).map_err(refuse)?;
+        Ok(BasicRack {
+            addendum,
+            dedendum,
+            root_radius,
+        })
+    }
+
+    /// ISO 53 profiles, AGMA full depth and stub: (name, rack). Name lookup kept for the app PR;
+    /// presets move to the app (its `gear_presets.rs` cites where each number comes from).
+    #[doc(hidden)]
     pub const STANDARDS: &'static [(&'static str, BasicRack)] = &[
         (
             "iso53_a",
@@ -107,7 +134,9 @@ impl BasicRack {
         ),
     ];
 
-    /// The rack of [`Self::STANDARDS`] called `name`.
+    /// The rack of [`Self::STANDARDS`] called `name`. Name lookup kept for the app PR; presets
+    /// move to the app.
+    #[doc(hidden)]
     pub fn standard(name: &str) -> Option<BasicRack> {
         Self::STANDARDS
             .iter()

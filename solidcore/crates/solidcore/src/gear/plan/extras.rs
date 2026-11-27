@@ -3,42 +3,74 @@
 
 use std::f64::consts::{PI, TAU};
 
-use super::{Body, Frame, Op, Plan, PreviewGear, Spec, Step, Unit, hub_steps, hub_steps_tip, name, tooth_warnings, wanted, with_bore};
+use super::{
+    hub_steps, hub_steps_tip, name, tooth_warnings, wanted, with_bore, Body, Frame, Op, Plan,
+    PreviewGear, Spec, Step, Unit,
+};
 use crate::gear::axes::num;
 use crate::gear::face_gear::FaceGear;
 use crate::gear::geom::{Outline, Region, V2};
-use crate::gear::involute::{BasicRack, Involute, PROFILE_TOLERANCE, ToothFlank, external_outline};
-use crate::gear::pulley::{BELTS, Belt, Pulley, belt_by_id};
-use crate::gear::sprocket::{Sprocket, chain_by_id, chamfer_profile, tooth_width};
+use crate::gear::involute::{external_outline, BasicRack, Involute, ToothFlank, PROFILE_TOLERANCE};
+use crate::gear::pulley::{belt_by_id, belt_preset, Belt, BeltPreset, Pulley, BELTS};
+use crate::gear::sprocket::{chain_by_id, chain_preset, chamfer_profile, tooth_width, Sprocket};
 use crate::gear::wrap::{belt_length, belt_path, chain_center, chain_links, wrap_angle};
 
 /// A spec whose module stands in for a pitch (`hub_steps` sizes its margins by the module).
 fn with_module(s: &Spec, module: f64) -> Spec {
-    Spec { module, ..s.clone() }
-}
-
-/// The chain the spec names: (label, pitch, roller Ø, inner width, transverse pitch).
-pub(crate) fn chain_of(s: &Spec) -> (String, f64, f64, f64, f64) {
-    match chain_by_id(s.chain) {
-        Some(c) => (c.label.to_string(), c.pitch, c.roller, c.inner_width, c.strand_pitch),
-        None => (format!("custom {} mm pitch", num(s.chain_pitch)), s.chain_pitch, s.roller_diameter, s.roller_width, s.strand_pitch),
+    Spec {
+        module,
+        ..s.clone()
     }
 }
 
+/// The chain the spec names: (label, pitch, roller Ø, inner width, transverse pitch). Name
+/// lookup kept for the app PR; presets move to the app.
+pub(crate) fn chain_of(s: &Spec) -> (String, f64, f64, f64, f64) {
+    match chain_preset(s.chain) {
+        Some(c) => (
+            c.label.to_string(),
+            c.chain.pitch,
+            c.chain.roller,
+            c.chain.inner_width,
+            c.chain.strand_pitch,
+        ),
+        None => (
+            format!("custom {} mm pitch", num(s.chain_pitch)),
+            s.chain_pitch,
+            s.roller_diameter,
+            s.roller_width,
+            s.strand_pitch,
+        ),
+    }
+}
+
+/// The belt the spec names (the first one offered when it names none). Name lookup kept for the
+/// app PR; presets move to the app.
+fn named_belt(s: &Spec) -> Option<&'static BeltPreset> {
+    belt_preset(s.belt).or(BELTS.first())
+}
+
+/// The numbers of the belt the spec names. Name lookup kept for the app PR; presets move to the
+/// app.
 pub(crate) fn belt_of(s: &Spec) -> Belt {
-    belt_by_id(s.belt).or(BELTS.first()).copied().unwrap_or(Belt {
-        id: "gt2_2",
-        label: "GT2 2 mm",
+    named_belt(s).map(|b| b.belt).unwrap_or(Belt {
         pitch: 2.0,
         pld: 0.254,
-        groove: crate::gear::pulley::Groove::Curvilinear { depth: 0.75, tip_r: 0.555, flank_r: 1.0, fillet_r: 0.15 },
-        widths: &[6.0],
+        groove: crate::gear::pulley::Groove::Curvilinear {
+            depth: 0.75,
+            tip_r: 0.555,
+            flank_r: 1.0,
+            fillet_r: 0.15,
+        },
     })
 }
 
 /// The nearest point of an outline to its centre (an elliptical gear's root at the minor axis).
 fn min_radius(o: &Outline) -> f64 {
-    o.polyline(0.01).iter().map(|q| q.len()).fold(f64::INFINITY, f64::min)
+    o.polyline(0.01)
+        .iter()
+        .map(|q| q.len())
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Validates the fields only these types use.
@@ -50,7 +82,11 @@ pub(super) fn check(s: &Spec) -> Result<(), String> {
                 if s.chain != crate::gear::sprocket::CUSTOM {
                     return Err(format!("unknown chain `{}`", s.chain));
                 }
-                for (v, what) in [(s.chain_pitch, "chain pitch"), (s.roller_diameter, "roller diameter"), (s.roller_width, "chain inner width")] {
+                for (v, what) in [
+                    (s.chain_pitch, "chain pitch"),
+                    (s.roller_diameter, "roller diameter"),
+                    (s.roller_width, "chain inner width"),
+                ] {
                     if !(v.is_finite() && v > 0.0) {
                         return Err(format!("{what} must be greater than 0"));
                     }
@@ -59,7 +95,9 @@ pub(super) fn check(s: &Spec) -> Result<(), String> {
                     return Err("the roller diameter must be smaller than the pitch".into());
                 }
                 if s.strands > 1 && s.strand_pitch <= s.roller_width {
-                    return Err("the strand pitch must be larger than the chain's inner width".into());
+                    return Err(
+                        "the strand pitch must be larger than the chain's inner width".into(),
+                    );
                 }
             }
             if !(1..=4).contains(&s.strands) {
@@ -88,7 +126,10 @@ pub(super) fn check(s: &Spec) -> Result<(), String> {
                 return Err("a spline's pressure angle must be between 20° and 45° (30° is standard; ANSI B92.1 also has 37.5° and 45°)".into());
             }
             if s.backlash >= PI * s.module / 8.0 {
-                return Err(format!("the clearance must be under an eighth of the pitch ({} mm)", num(PI * s.module / 8.0)));
+                return Err(format!(
+                    "the clearance must be under an eighth of the pitch ({} mm)",
+                    num(PI * s.module / 8.0)
+                ));
             }
             let sp = spline_of(s);
             let x = sp.shift();
@@ -139,7 +180,11 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
     let bf1 = tooth_width(pitch, b1, strands);
     let width = f64::from(strands - 1) * pt + bf1;
     let sm = with_module(s, pitch / PI);
-    p.preview_note = format!("{label} chain, {} strand{}", strands, if strands > 1 { "s" } else { "" });
+    p.preview_note = format!(
+        "{label} chain, {} strand{}",
+        strands,
+        if strands > 1 { "s" } else { "" }
+    );
     p.fact("chain pitch", pitch, Unit::Mm);
     p.fact("roller diameter", roller, Unit::Mm);
     p.fact("tooth width (one strand)", bf1, Unit::Mm);
@@ -148,60 +193,150 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
     }
     p.fact("width over the teeth", width, Unit::Mm);
     let (z1, z2) = (s.teeth, s.teeth2);
-    let build = |z: u32, who: &str, bore: &crate::gear::hub::Bore, phase: f64, p: &mut Plan| -> (Vec<Step>, Outline, f64) {
-        let sp = Sprocket { teeth: z, pitch, roller };
+    let build = |z: u32,
+                 who: &str,
+                 bore: &crate::gear::hub::Bore,
+                 phase: f64,
+                 p: &mut Plan|
+     -> (Vec<Step>, Outline, f64) {
+        let sp = Sprocket {
+            teeth: z,
+            pitch,
+            roller,
+        };
         let t = sp.outline(phase, sp.tip_diameter() / 2.0);
-        let pre = if z2 == 0 { String::new() } else { format!("{who} ") };
+        let pre = if z2 == 0 {
+            String::new()
+        } else {
+            format!("{who} ")
+        };
         let (lo, hi) = sp.tip_diameter_range();
-        p.fact(format!("{pre}pitch diameter"), sp.pitch_diameter(), Unit::Mm);
-        p.fact(format!("{pre}tip diameter (middle of {}…{})", num(lo), num(hi)), 2.0 * t.ra, Unit::Mm);
+        p.fact(
+            format!("{pre}pitch diameter"),
+            sp.pitch_diameter(),
+            Unit::Mm,
+        );
+        p.fact(
+            format!("{pre}tip diameter (middle of {}…{})", num(lo), num(hi)),
+            2.0 * t.ra,
+            Unit::Mm,
+        );
         p.fact(format!("{pre}root diameter"), sp.root_diameter(), Unit::Mm);
-        let how = if z.is_multiple_of(2) { "over opposite roots" } else { "odd teeth: over the nearest opposite roots" };
-        p.fact(format!("{pre}caliper diameter ({how})"), sp.caliper_diameter(), Unit::Mm);
-        p.fact(format!("{pre}roller seating radius"), sp.seating_radius(), Unit::Mm);
-        p.fact(format!("{pre}roller seating angle"), sp.seating_angle().to_degrees(), Unit::Deg);
-        p.fact(format!("{pre}tooth flank radius"), sp.flank_radius(), Unit::Mm);
-        p.fact(format!("{pre}largest hub (shroud) diameter"), sp.shroud_diameter(), Unit::Mm);
+        let how = if z.is_multiple_of(2) {
+            "over opposite roots"
+        } else {
+            "odd teeth: over the nearest opposite roots"
+        };
+        p.fact(
+            format!("{pre}caliper diameter ({how})"),
+            sp.caliper_diameter(),
+            Unit::Mm,
+        );
+        p.fact(
+            format!("{pre}roller seating radius"),
+            sp.seating_radius(),
+            Unit::Mm,
+        );
+        p.fact(
+            format!("{pre}roller seating angle"),
+            sp.seating_angle().to_degrees(),
+            Unit::Deg,
+        );
+        p.fact(
+            format!("{pre}tooth flank radius"),
+            sp.flank_radius(),
+            Unit::Mm,
+        );
+        p.fact(
+            format!("{pre}largest hub (shroud) diameter"),
+            sp.shroud_diameter(),
+            Unit::Mm,
+        );
         if t.pointed {
-            p.warn(format!("{who}: the teeth come to a point; the tip is lowered to Ø{}", num(2.0 * t.ra)));
+            p.warn(format!(
+                "{who}: the teeth come to a point; the tip is lowered to Ø{}",
+                num(2.0 * t.ra)
+            ));
         }
         if z < 9 {
-            p.warn(format!("{who}: under 9 teeth the chain runs roughly (chordal action); 17 or more is usual"));
+            p.warn(format!(
+                "{who}: under 9 teeth the chain runs roughly (chordal action); 17 or more is usual"
+            ));
         } else if z > 150 {
-            p.warn(format!("{who}: over 150 teeth a worn chain rides up the teeth"));
+            p.warn(format!(
+                "{who}: over 150 teeth a worn chain rides up the teeth"
+            ));
         }
         let dg = sp.shroud_diameter().min(2.0 * t.r_min - 0.1 * pitch);
         if s.hub_diameter > dg && s.hub_length > 0.0 {
-            p.warn(format!("{who}: a hub over Ø{} fouls the chain's plates", num(dg)));
+            p.warn(format!(
+                "{who}: a hub over Ø{} fouls the chain's plates",
+                num(dg)
+            ));
         }
         // One toothed disc a strand, joined by a core that clears the chain's plates.
-        let teeth = Region { outer: vec![t.outline.clone()], holes: vec![] };
+        let teeth = Region {
+            outer: vec![t.outline.clone()],
+            holes: vec![],
+        };
         let gap = pt - bf1;
         let core = (dg / 2.0).max(0.35 * t.r_min);
         if strands > 1 && gap > 1e-6 && core > dg / 2.0 + 1e-9 {
             p.warn(format!("{who}: too few teeth to leave a core between the strands that clears the chain's plates"));
         }
-        let mut steps = vec![Step::Prism { region: teeth.clone(), z0: 0.0, height: if gap > 1e-6 { bf1 } else { width }, twist: 0.0, op: Op::New }];
+        let mut steps = vec![Step::Prism {
+            region: teeth.clone(),
+            z0: 0.0,
+            height: if gap > 1e-6 { bf1 } else { width },
+            twist: 0.0,
+            op: Op::New,
+        }];
         if gap > 1e-6 {
             for i in 1..strands {
                 let z0 = f64::from(i) * pt;
-                let disc = Region { outer: vec![Outline::circle(V2::ZERO, core)], holes: vec![] };
-                steps.push(Step::Prism { region: disc, z0: z0 - gap, height: gap, twist: 0.0, op: Op::Join });
-                steps.push(Step::Prism { region: teeth.clone(), z0, height: bf1, twist: 0.0, op: Op::Join });
+                let disc = Region {
+                    outer: vec![Outline::circle(V2::ZERO, core)],
+                    holes: vec![],
+                };
+                steps.push(Step::Prism {
+                    region: disc,
+                    z0: z0 - gap,
+                    height: gap,
+                    twist: 0.0,
+                    op: Op::Join,
+                });
+                steps.push(Step::Prism {
+                    region: teeth.clone(),
+                    z0,
+                    height: bf1,
+                    twist: 0.0,
+                    op: Op::Join,
+                });
             }
         }
         if s.side_chamfer {
-            steps.push(Step::Revolve { profile: chamfer_profile(pitch, t.ra, bf1, strands, pt, core), op: Op::Intersect });
+            steps.push(Step::Revolve {
+                profile: chamfer_profile(pitch, t.ra, bf1, strands, pt, core),
+                op: Op::Intersect,
+            });
         }
         // (`sm` is a copy: hand over its own bore, so gear 2 still gets gear 2's shafts and hardware.)
-        let bore = if std::ptr::eq(bore, &s.bore2) { &sm.bore2 } else { &sm.bore };
+        let bore = if std::ptr::eq(bore, &s.bore2) {
+            &sm.bore2
+        } else {
+            &sm.bore
+        };
         hub_steps(&sm, bore, t.r_min, width, &mut steps, p, who);
         (steps, t.outline, sp.pitch_diameter() / 2.0)
     };
     let (st1, o1, r1) = build(z1, "sprocket 1", &s.bore, 0.0, p);
     if z2 == 0 {
         if wanted(s, 1) {
-            p.bodies.push(Body { name: name(s, &format!("Sprocket {label} z{z1}")), frame: Frame::at(s.origin), steps: st1 });
+            p.bodies.push(Body {
+                name: name(s, &format!("Sprocket {label} z{z1}")),
+                frame: Frame::at(s.origin),
+                steps: st1,
+            });
         }
         // A strand of chain lying on the upper half, turning with the sprocket.
         let rollers: Vec<Outline> = (0..z1)
@@ -209,15 +344,46 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
             .filter(|a| a.sin() > 0.05)
             .map(|a| Outline::circle(V2::polar(r1, a), roller / 2.0))
             .collect();
-        p.preview.push(PreviewGear::turning("sprocket", with_bore(Region { outer: vec![o1], holes: vec![] }, &s.bore), V2::ZERO, 1.0, r1));
+        p.preview.push(PreviewGear::turning(
+            "sprocket",
+            with_bore(
+                Region {
+                    outer: vec![o1],
+                    holes: vec![],
+                },
+                &s.bore,
+            ),
+            V2::ZERO,
+            1.0,
+            r1,
+        ));
         if !rollers.is_empty() {
-            p.preview.push(PreviewGear::turning("chain", Region { outer: rollers, holes: vec![] }, V2::ZERO, 1.0, 0.0));
+            p.preview.push(PreviewGear::turning(
+                "chain",
+                Region {
+                    outer: rollers,
+                    holes: vec![],
+                },
+                V2::ZERO,
+                1.0,
+                0.0,
+            ));
         }
         return;
     }
     // A pair joined by the chain.
-    let r2 = Sprocket { teeth: z2, pitch, roller }.pitch_diameter() / 2.0;
-    let a_in = if s.center_distance > 0.0 { s.center_distance } else { 40.0 * pitch };
+    let r2 = Sprocket {
+        teeth: z2,
+        pitch,
+        roller,
+    }
+    .pitch_diameter()
+        / 2.0;
+    let a_in = if s.center_distance > 0.0 {
+        s.center_distance
+    } else {
+        40.0 * pitch
+    };
     let (zf1, zf2) = (f64::from(z1), f64::from(z2));
     let x0 = chain_links(zf1, zf2, a_in, pitch);
     let mut links = x0.ceil();
@@ -226,36 +392,95 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
     }
     let a = chain_center(zf1, zf2, links, pitch).unwrap_or(a_in);
     p.fact("speed ratio", zf2 / zf1, Unit::None);
-    p.fact("chain links (even, for the centre distance asked)", links, Unit::None);
+    p.fact(
+        "chain links (even, for the centre distance asked)",
+        links,
+        Unit::None,
+    );
     p.fact("chain length", links * pitch, Unit::Mm);
     p.fact("centre distance (taut chain)", a, Unit::Mm);
     let wrap = wrap_angle(r1.min(r2), r1.max(r2), a).to_degrees();
     p.fact("wrap on the smaller sprocket", wrap, Unit::Deg);
     if wrap < 120.0 {
-        p.warn(format!("the chain wraps only {wrap:.0}° of the smaller sprocket (120° or more is usual)"));
+        p.warn(format!(
+            "the chain wraps only {wrap:.0}° of the smaller sprocket (120° or more is usual)"
+        ));
     }
     if a < 30.0 * pitch || a > 80.0 * pitch {
-        p.warn(format!("centre distance {} pitches: 30 to 50 is usual (80 at most without a guide)", num(a / pitch)));
+        p.warn(format!(
+            "centre distance {} pitches: 30 to 50 is usual (80 at most without a guide)",
+            num(a / pitch)
+        ));
     }
     let (st2, o2, _) = build(z2, "sprocket 2", &s.bore2, PI, p);
-    let tip2 = Sprocket { teeth: z2, pitch, roller }.tip_diameter() / 2.0;
-    let tip1 = Sprocket { teeth: z1, pitch, roller }.tip_diameter() / 2.0;
+    let tip2 = Sprocket {
+        teeth: z2,
+        pitch,
+        roller,
+    }
+    .tip_diameter()
+        / 2.0;
+    let tip1 = Sprocket {
+        teeth: z1,
+        pitch,
+        roller,
+    }
+    .tip_diameter()
+        / 2.0;
     if a <= tip1 + tip2 {
         p.warn("the sprockets overlap: lengthen the chain");
     }
     if wanted(s, 1) {
-        p.bodies.push(Body { name: name(s, &format!("Sprocket {label} z{z1}")), frame: Frame::at(s.origin), steps: st1 });
+        p.bodies.push(Body {
+            name: name(s, &format!("Sprocket {label} z{z1}")),
+            frame: Frame::at(s.origin),
+            steps: st1,
+        });
     }
     if wanted(s, 2) {
-        p.bodies.push(Body { name: name(s, &format!("Sprocket {label} z{z2}")), frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]), steps: st2 });
+        p.bodies.push(Body {
+            name: name(s, &format!("Sprocket {label} z{z2}")),
+            frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]),
+            steps: st2,
+        });
     }
-    if let (Some(outer), Some(inner)) = (belt_path(r1, r2, a, roller / 2.0), belt_path(r1, r2, a, -roller / 2.0)) {
-        p.preview.push(PreviewGear::turning("chain", Region { outer: vec![outer], holes: vec![inner] }, V2::ZERO, 0.0, 0.0));
+    if let (Some(outer), Some(inner)) = (
+        belt_path(r1, r2, a, roller / 2.0),
+        belt_path(r1, r2, a, -roller / 2.0),
+    ) {
+        p.preview.push(PreviewGear::turning(
+            "chain",
+            Region {
+                outer: vec![outer],
+                holes: vec![inner],
+            },
+            V2::ZERO,
+            0.0,
+            0.0,
+        ));
     }
-    p.preview.push(PreviewGear::turning("sprocket 1", with_bore(Region { outer: vec![o1], holes: vec![] }, &s.bore), V2::ZERO, 1.0, r1));
+    p.preview.push(PreviewGear::turning(
+        "sprocket 1",
+        with_bore(
+            Region {
+                outer: vec![o1],
+                holes: vec![],
+            },
+            &s.bore,
+        ),
+        V2::ZERO,
+        1.0,
+        r1,
+    ));
     p.preview.push(PreviewGear::turning(
         "sprocket 2",
-        with_bore(Region { outer: vec![o2], holes: vec![] }, &s.bore2),
+        with_bore(
+            Region {
+                outer: vec![o2],
+                holes: vec![],
+            },
+            &s.bore2,
+        ),
         V2::new(a, 0.0),
         zf1 / zf2,
         r2,
@@ -281,7 +506,11 @@ pub(crate) fn belt_center(r1: f64, r2: f64, length: f64) -> Option<f64> {
     let mut lo = lo;
     for _ in 0..100 {
         let mid = 0.5 * (lo + hi);
-        if belt_length(r1, r2, mid) < length { lo = mid } else { hi = mid }
+        if belt_length(r1, r2, mid) < length {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     Some(0.5 * (lo + hi))
 }
@@ -290,7 +519,11 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
     let belt = belt_of(s);
     let depth = belt.groove.depth();
     let tooth_len = s.face_width + (0.1 * s.face_width).max(0.5);
-    let tf = if s.flanges { (0.4 * belt.pitch).max(1.0) } else { 0.0 };
+    let tf = if s.flanges {
+        (0.4 * belt.pitch).max(1.0)
+    } else {
+        0.0
+    };
     let total = tooth_len + 2.0 * tf;
     let sm = with_module(s, belt.pitch / PI);
     p.fact("belt pitch", belt.pitch, Unit::Mm);
@@ -298,33 +531,62 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
     p.fact("groove depth", depth, Unit::Mm);
     p.fact("belt width", s.face_width, Unit::Mm);
     p.fact("toothed length", tooth_len, Unit::Mm);
-    p.preview_note = format!("{} groove approximated from published belt dimensions", belt.label);
-    if belt.id.starts_with("gt2") || belt.id.starts_with("htd") {
-        p.warn(format!("{}: the groove form is proprietary; this one is approximated from published belt tooth dimensions", belt.label));
+    let (id, label) = named_belt(s).map_or(("gt2_2", "GT2 2 mm"), |b| (b.id, b.label));
+    p.preview_note = format!("{label} groove approximated from published belt dimensions");
+    if id.starts_with("gt2") || id.starts_with("htd") {
+        p.warn(format!("{label}: the groove form is proprietary; this one is approximated from published belt tooth dimensions"));
     } else {
-        p.warn(format!("{}: the groove is approximated from the belt's standard tooth dimensions, not the standard's pulley gauge; check the fit on a test piece", belt.label));
+        p.warn(format!("{label}: the groove is approximated from the belt's standard tooth dimensions, not the standard's pulley gauge; check the fit on a test piece"));
     }
     let (z1, z2) = (s.teeth, s.teeth2);
-    let build = |z: u32, who: &str, bore: &crate::gear::hub::Bore, phase: f64, p: &mut Plan| -> (Vec<Step>, Outline, f64, f64) {
+    let build = |z: u32,
+                 who: &str,
+                 bore: &crate::gear::hub::Bore,
+                 phase: f64,
+                 p: &mut Plan|
+     -> (Vec<Step>, Outline, f64, f64) {
         let pu = Pulley { belt, teeth: z };
-        let pre = if z2 == 0 { String::new() } else { format!("{who} ") };
+        let pre = if z2 == 0 {
+            String::new()
+        } else {
+            format!("{who} ")
+        };
         let (dp, od) = (pu.pitch_diameter(), pu.outside_diameter());
         p.fact(format!("{pre}pitch diameter"), dp, Unit::Mm);
-        p.fact(format!("{pre}outside diameter (pitch Ø − 2·PLD)"), od, Unit::Mm);
+        p.fact(
+            format!("{pre}outside diameter (pitch Ø − 2·PLD)"),
+            od,
+            Unit::Mm,
+        );
         if pu.land() <= 0.05 * belt.pitch {
-            p.warn(format!("{who}: the grooves leave no land between them: too few teeth for this belt"));
+            p.warn(format!(
+                "{who}: the grooves leave no land between them: too few teeth for this belt"
+            ));
         } else if z < 12 {
-            p.warn(format!("{who}: under 12 teeth bend the belt hard (makers advise 12 to 16 at least)"));
+            p.warn(format!(
+                "{who}: under 12 teeth bend the belt hard (makers advise 12 to 16 at least)"
+            ));
         }
         let o = pu.outline(phase);
-        let mut steps =
-            vec![Step::Prism { region: Region { outer: vec![o.clone()], holes: vec![] }, z0: 0.0, height: total, twist: 0.0, op: Op::New }];
+        let mut steps = vec![Step::Prism {
+            region: Region {
+                outer: vec![o.clone()],
+                holes: vec![],
+            },
+            z0: 0.0,
+            height: total,
+            twist: 0.0,
+            op: Op::New,
+        }];
         if s.flanges {
             let rf = od / 2.0 + 1.5 * (depth + belt.pld) + 0.5;
             p.fact(format!("{pre}flange diameter"), 2.0 * rf, Unit::Mm);
             for z0 in [0.0, tf + tooth_len] {
                 steps.push(Step::Prism {
-                    region: Region { outer: vec![Outline::circle(V2::ZERO, rf)], holes: vec![] },
+                    region: Region {
+                        outer: vec![Outline::circle(V2::ZERO, rf)],
+                        holes: vec![],
+                    },
                     z0,
                     height: tf,
                     twist: 0.0,
@@ -333,26 +595,57 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
             }
         }
         // (`sm` is a copy: hand over its own bore, so gear 2 still gets gear 2's shafts and hardware.)
-        let bore = if std::ptr::eq(bore, &s.bore2) { &sm.bore2 } else { &sm.bore };
+        let bore = if std::ptr::eq(bore, &s.bore2) {
+            &sm.bore2
+        } else {
+            &sm.bore
+        };
         hub_steps(&sm, bore, od / 2.0 - depth, total, &mut steps, p, who);
         (steps, o, dp / 2.0, od / 2.0)
     };
     let (st1, o1, r1, _) = build(z1, "pulley 1", &s.bore, 0.0, p);
-    let label = belt.label;
     if z2 == 0 {
         if wanted(s, 1) {
-            p.bodies.push(Body { name: name(s, &format!("Pulley {label} z{z1}")), frame: Frame::at(s.origin), steps: st1 });
+            p.bodies.push(Body {
+                name: name(s, &format!("Pulley {label} z{z1}")),
+                frame: Frame::at(s.origin),
+                steps: st1,
+            });
         }
-        p.preview.push(PreviewGear::turning("pulley", with_bore(Region { outer: vec![o1], holes: vec![] }, &s.bore), V2::ZERO, 1.0, r1));
+        p.preview.push(PreviewGear::turning(
+            "pulley",
+            with_bore(
+                Region {
+                    outer: vec![o1],
+                    holes: vec![],
+                },
+                &s.bore,
+            ),
+            V2::ZERO,
+            1.0,
+            r1,
+        ));
         return;
     }
     let r2 = Pulley { belt, teeth: z2 }.pitch_diameter() / 2.0;
-    let a_in = if s.center_distance > 0.0 { s.center_distance } else { 1.5 * (r1 + r2) * 2.0 };
+    let a_in = if s.center_distance > 0.0 {
+        s.center_distance
+    } else {
+        1.5 * (r1 + r2) * 2.0
+    };
     let teeth_belt = (belt_length(r1, r2, a_in) / belt.pitch).round().max(1.0);
     let a = belt_center(r1, r2, teeth_belt * belt.pitch).unwrap_or(a_in);
     p.fact("speed ratio", f64::from(z2) / f64::from(z1), Unit::None);
-    p.fact("belt teeth (nearest the centre distance asked)", teeth_belt, Unit::None);
-    p.fact("belt length (pitch line)", teeth_belt * belt.pitch, Unit::Mm);
+    p.fact(
+        "belt teeth (nearest the centre distance asked)",
+        teeth_belt,
+        Unit::None,
+    );
+    p.fact(
+        "belt length (pitch line)",
+        teeth_belt * belt.pitch,
+        Unit::Mm,
+    );
     p.fact("centre distance (taut belt)", a, Unit::Mm);
     let (rs, rl) = (r1.min(r2), r1.max(r2));
     let wrap = wrap_angle(rs, rl, a);
@@ -360,22 +653,62 @@ pub(super) fn pulley(s: &Spec, p: &mut Plan) {
     let in_mesh = (zs * wrap / TAU).floor();
     p.fact("teeth in mesh on the smaller pulley", in_mesh, Unit::None);
     if in_mesh < 6.0 {
-        p.warn(format!("only {in_mesh} teeth in mesh on the smaller pulley (6 or more is usual)"));
+        p.warn(format!(
+            "only {in_mesh} teeth in mesh on the smaller pulley (6 or more is usual)"
+        ));
     }
     let (st2, o2, _, _) = build(z2, "pulley 2", &s.bore2, PI, p);
     if wanted(s, 1) {
-        p.bodies.push(Body { name: name(s, &format!("Pulley {label} z{z1}")), frame: Frame::at(s.origin), steps: st1 });
+        p.bodies.push(Body {
+            name: name(s, &format!("Pulley {label} z{z1}")),
+            frame: Frame::at(s.origin),
+            steps: st1,
+        });
     }
     if wanted(s, 2) {
-        p.bodies.push(Body { name: name(s, &format!("Pulley {label} z{z2}")), frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]), steps: st2 });
+        p.bodies.push(Body {
+            name: name(s, &format!("Pulley {label} z{z2}")),
+            frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]),
+            steps: st2,
+        });
     }
-    if let (Some(outer), Some(inner)) = (belt_path(r1, r2, a, 1.5 * belt.pld), belt_path(r1, r2, a, -belt.pld - depth)) {
-        p.preview.push(PreviewGear::turning("belt", Region { outer: vec![outer], holes: vec![inner] }, V2::ZERO, 0.0, 0.0));
+    if let (Some(outer), Some(inner)) = (
+        belt_path(r1, r2, a, 1.5 * belt.pld),
+        belt_path(r1, r2, a, -belt.pld - depth),
+    ) {
+        p.preview.push(PreviewGear::turning(
+            "belt",
+            Region {
+                outer: vec![outer],
+                holes: vec![inner],
+            },
+            V2::ZERO,
+            0.0,
+            0.0,
+        ));
     }
-    p.preview.push(PreviewGear::turning("pulley 1", with_bore(Region { outer: vec![o1], holes: vec![] }, &s.bore), V2::ZERO, 1.0, r1));
+    p.preview.push(PreviewGear::turning(
+        "pulley 1",
+        with_bore(
+            Region {
+                outer: vec![o1],
+                holes: vec![],
+            },
+            &s.bore,
+        ),
+        V2::ZERO,
+        1.0,
+        r1,
+    ));
     p.preview.push(PreviewGear::turning(
         "pulley 2",
-        with_bore(Region { outer: vec![o2], holes: vec![] }, &s.bore2),
+        with_bore(
+            Region {
+                outer: vec![o2],
+                holes: vec![],
+            },
+            &s.bore2,
+        ),
         V2::new(a, 0.0),
         f64::from(z1) / f64::from(z2),
         r2,
@@ -397,19 +730,160 @@ pub enum SplineStandard {
 
 impl SplineStandard {
     /// Every standard with its name and label.
-    pub const ALL: [(SplineStandard, &'static str, &'static str); 2] =
-        [(SplineStandard::Din5480, "din5480", "DIN 5480"), (SplineStandard::AnsiB92, "ansi_b92", "ANSI B92.1 (flat root side fit)")];
+    pub const ALL: [(SplineStandard, &'static str, &'static str); 2] = [
+        (SplineStandard::Din5480, "din5480", "DIN 5480"),
+        (
+            SplineStandard::AnsiB92,
+            "ansi_b92",
+            "ANSI B92.1 (flat root side fit)",
+        ),
+    ];
     /// The standard's name in [`Self::ALL`].
     pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(k, _, _)| *k == self).map(|(_, n, _)| *n).unwrap_or("din5480")
+        Self::ALL
+            .iter()
+            .find(|(k, _, _)| *k == self)
+            .map(|(_, n, _)| *n)
+            .unwrap_or("din5480")
     }
     /// The standard's label in [`Self::ALL`].
     pub fn label(self) -> &'static str {
-        Self::ALL.iter().find(|(k, _, _)| *k == self).map(|(_, _, l)| *l).unwrap_or("DIN 5480")
+        Self::ALL
+            .iter()
+            .find(|(k, _, _)| *k == self)
+            .map(|(_, _, l)| *l)
+            .unwrap_or("DIN 5480")
     }
     /// The standard called `s`.
     pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.iter().find(|(_, n, _)| *n == s).map(|(k, _, _)| *k)
+        Self::ALL
+            .iter()
+            .find(|(_, n, _)| *n == s)
+            .map(|(k, _, _)| *k)
+    }
+    /// The proportions of the standard's flat root or fillet root splines. Name lookup kept for
+    /// the app PR; presets move to the app (its `gear_presets.rs` cites where each number comes
+    /// from).
+    #[doc(hidden)]
+    pub fn form(self, fillet_root: bool) -> SplineForm {
+        let (shaft_dedendum, hub_dedendum, root_radius) = match (self, fillet_root) {
+            (SplineStandard::Din5480, false) => (0.6, 0.55, 0.16),
+            (SplineStandard::Din5480, true) => (0.84, 0.65, 0.54),
+            (SplineStandard::AnsiB92, false) => (0.675, 0.675, 0.16),
+            // The full round the cutter's tip allows (`Involute::external` caps it).
+            (SplineStandard::AnsiB92, true) => (0.9, 0.9, 10.0),
+        };
+        let (reference_offset, addendum) = match self {
+            SplineStandard::Din5480 => (1.1, 0.45),
+            SplineStandard::AnsiB92 => (1.0, 0.5),
+        };
+        SplineForm {
+            reference_offset,
+            shaft_addendum: addendum,
+            shaft_dedendum,
+            hub_addendum: addendum,
+            hub_dedendum,
+            root_radius,
+        }
+    }
+}
+
+/// An involute spline's proportions as plain numbers, in modules: what the shaft's and the hub's
+/// diameters and the shaft's basic rack are made from.
+///
+/// The heights are measured from the pitch circle moved out by the profile shift x·m. The shift
+/// follows from a reference diameter d_ref when one is given, x = (d_ref − m·z −
+/// `reference_offset`·m) / 2m, and is 0 when none is: the reference diameter is then m·(z +
+/// `reference_offset`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SplineForm {
+    /// The reference diameter of an unshifted spline, past the pitch diameter, in modules.
+    pub reference_offset: f64,
+    /// The shaft's addendum: its tip radius is r + x·m + `shaft_addendum`·m.
+    pub shaft_addendum: f64,
+    /// The shaft's dedendum: its root radius is r + x·m − `shaft_dedendum`·m.
+    pub shaft_dedendum: f64,
+    /// The hub's addendum: its tip (minor) radius is r + x·m − `hub_addendum`·m.
+    pub hub_addendum: f64,
+    /// The hub's dedendum: its root (major) radius is r + x·m + `hub_dedendum`·m.
+    pub hub_dedendum: f64,
+    /// The root radius of the shaft's cutter (a radius larger than its tip has room for is cut as
+    /// the full round).
+    pub root_radius: f64,
+}
+
+impl SplineForm {
+    /// The proportions given, every number checked: the reference offset from 0 to
+    /// [`crate::gear::involute::MOST_RACK_HEIGHT`], the heights above 0 and at most that, the
+    /// root radius from 0 to [`crate::gear::involute::MOST_RACK_ROOT_RADIUS`].
+    pub fn new(
+        reference_offset: f64,
+        shaft_addendum: f64,
+        shaft_dedendum: f64,
+        hub_addendum: f64,
+        hub_dedendum: f64,
+        root_radius: f64,
+    ) -> crate::Result<SplineForm> {
+        use crate::gear::involute::{MOST_RACK_HEIGHT, MOST_RACK_ROOT_RADIUS};
+        use crate::teeth::{in_range, zero_up_to};
+        let refuse = |f| crate::SolidError::teeth("gear::plan::extras::SplineForm::new", f);
+        let height = |what, v| in_range(what, v, 0.0, MOST_RACK_HEIGHT).map_err(refuse);
+        Ok(SplineForm {
+            reference_offset: zero_up_to("reference offset", reference_offset, MOST_RACK_HEIGHT)
+                .map_err(refuse)?,
+            shaft_addendum: height("shaft addendum", shaft_addendum)?,
+            shaft_dedendum: height("shaft dedendum", shaft_dedendum)?,
+            hub_addendum: height("hub addendum", hub_addendum)?,
+            hub_dedendum: height("hub dedendum", hub_dedendum)?,
+            root_radius: zero_up_to("root radius", root_radius, MOST_RACK_ROOT_RADIUS)
+                .map_err(refuse)?,
+        })
+    }
+    /// The reference diameter of `teeth` teeth of `module`: `reference_diameter` when it is above
+    /// 0, else m·(z + `reference_offset`).
+    pub fn reference_diameter(&self, module: f64, teeth: u32, reference_diameter: f64) -> f64 {
+        if reference_diameter > 0.0 {
+            reference_diameter
+        } else {
+            module * (f64::from(teeth) + self.reference_offset)
+        }
+    }
+    /// The profile shift coefficient the reference diameter sets (0 for none).
+    pub fn shift(&self, module: f64, teeth: u32, reference_diameter: f64) -> f64 {
+        if reference_diameter > 0.0 {
+            (reference_diameter - module * f64::from(teeth) - self.reference_offset * module)
+                / (2.0 * module)
+        } else {
+            0.0
+        }
+    }
+    /// The pitch diameter moved out by the shift: the diameter the heights are measured from.
+    fn shifted(&self, module: f64, teeth: u32, reference_diameter: f64) -> f64 {
+        module * f64::from(teeth) + 2.0 * self.shift(module, teeth, reference_diameter) * module
+    }
+    /// The shaft's tip and root diameters.
+    pub fn shaft_diameters(&self, module: f64, teeth: u32, reference_diameter: f64) -> (f64, f64) {
+        let d = self.shifted(module, teeth, reference_diameter);
+        (
+            d + 2.0 * self.shaft_addendum * module,
+            d - 2.0 * self.shaft_dedendum * module,
+        )
+    }
+    /// The hub's tip (minor) and root (major) diameters.
+    pub fn hub_diameters(&self, module: f64, teeth: u32, reference_diameter: f64) -> (f64, f64) {
+        let d = self.shifted(module, teeth, reference_diameter);
+        (
+            d - 2.0 * self.hub_addendum * module,
+            d + 2.0 * self.hub_dedendum * module,
+        )
+    }
+    /// The basic rack whose cutter makes the shaft's tip and root diameters.
+    pub fn rack(&self) -> BasicRack {
+        BasicRack {
+            addendum: self.shaft_addendum,
+            dedendum: self.shaft_dedendum,
+            root_radius: self.root_radius,
+        }
     }
 }
 
@@ -471,54 +945,43 @@ impl Spline {
     pub fn pitch_diameter(&self) -> f64 {
         self.m() * self.z()
     }
-    /// DIN 5480's reference diameter d_B (ANSI: the major diameter).
-    pub fn reference_diameter(&self) -> f64 {
-        match self.standard {
-            SplineStandard::Din5480 if self.reference_diameter > 0.0 => self.reference_diameter,
-            SplineStandard::Din5480 => self.m() * (self.z() + 1.1),
-            SplineStandard::AnsiB92 => self.m() * (self.z() + 1.0),
-        }
+    /// The proportions the spline is made with ([`SplineForm`]). Name lookup kept for the app
+    /// PR; presets move to the app.
+    #[doc(hidden)]
+    pub fn form(&self) -> SplineForm {
+        self.standard.form(self.fillet_root)
     }
-    /// Profile shift coefficient: DIN 5480's x = (d_B − m·z − 1.1·m) / 2m; ANSI none.
-    pub fn shift(&self) -> f64 {
+    /// The reference diameter the spline gives its form (an ANSI spline's is never given: it has
+    /// no shift).
+    fn given_reference(&self) -> f64 {
         match self.standard {
-            SplineStandard::Din5480 => (self.reference_diameter() - self.pitch_diameter() - 1.1 * self.m()) / (2.0 * self.m()),
+            SplineStandard::Din5480 => self.reference_diameter,
             SplineStandard::AnsiB92 => 0.0,
         }
     }
+    /// DIN 5480's reference diameter d_B (ANSI: the major diameter).
+    pub fn reference_diameter(&self) -> f64 {
+        self.form()
+            .reference_diameter(self.m(), self.teeth, self.given_reference())
+    }
+    /// Profile shift coefficient: DIN 5480's x = (d_B − m·z − 1.1·m) / 2m; ANSI none.
+    pub fn shift(&self) -> f64 {
+        self.form()
+            .shift(self.m(), self.teeth, self.given_reference())
+    }
     /// The shaft's tip and root diameters.
     pub fn shaft_diameters(&self) -> (f64, f64) {
-        let (m, d) = (self.m(), self.pitch_diameter());
-        match self.standard {
-            SplineStandard::Din5480 => {
-                let db = self.reference_diameter();
-                (db - 0.2 * m, if self.fillet_root { db - 2.78 * m } else { db - 2.3 * m })
-            }
-            SplineStandard::AnsiB92 => (d + m, if self.fillet_root { d - 1.8 * m } else { d - 1.35 * m }),
-        }
+        self.form()
+            .shaft_diameters(self.m(), self.teeth, self.given_reference())
     }
     /// The hub's tip (minor) and root (major) diameters.
     pub fn hub_diameters(&self) -> (f64, f64) {
-        let (m, d) = (self.m(), self.pitch_diameter());
-        match self.standard {
-            SplineStandard::Din5480 => {
-                let db = self.reference_diameter();
-                (db - 2.0 * m, if self.fillet_root { db + 0.2 * m } else { db })
-            }
-            SplineStandard::AnsiB92 => (d - m, if self.fillet_root { d + 1.8 * m } else { d + 1.35 * m }),
-        }
+        self.form()
+            .hub_diameters(self.m(), self.teeth, self.given_reference())
     }
     /// The basic rack whose cutter makes the shaft's tip and root diameters.
     pub fn rack(&self) -> BasicRack {
-        let (m, r, x) = (self.m(), self.pitch_diameter() / 2.0, self.shift());
-        let (da, df) = self.shaft_diameters();
-        let root_radius = match (self.fillet_root, self.standard) {
-            (false, _) => 0.16,
-            (true, SplineStandard::Din5480) => 0.54,
-            // The full round the cutter's tip allows (`Involute::external` caps it).
-            (true, SplineStandard::AnsiB92) => 10.0,
-        };
-        BasicRack { addendum: (da / 2.0 - r) / m - x, dedendum: (r - df / 2.0) / m + x, root_radius }
+        self.form().rack()
     }
     /// The shaft as a gear.
     pub fn shaft(&self) -> Involute {
@@ -549,8 +1012,15 @@ impl Spline {
         // A nanometre per metre more than the clearance, for the rounding of the minor radius as
         // an addendum in modules.
         let clear = form + SPLINE_FORM_CLEARANCE * m + 1e-9 * r;
-        let (minor, raised) = if clear > minor { (clear, true) } else { (minor, false) };
-        let hub = Involute { backlash: -self.clearance / 2.0, ..shaft };
+        let (minor, raised) = if clear > minor {
+            (clear, true)
+        } else {
+            (minor, false)
+        };
+        let hub = Involute {
+            backlash: -self.clearance / 2.0,
+            ..shaft
+        };
         let open = |rr: f64| hub.half_angle_at(rr) * rr > SPLINE_SPACE_LAND * m;
         let (major, pointed) = if open(major) || major <= minor {
             (major, false)
@@ -566,7 +1036,11 @@ impl Spline {
             }
             (lo, true)
         };
-        let round = if self.fillet_root { 0.5 * hub.half_angle_at(major).max(0.0) * major } else { 0.0 };
+        let round = if self.fillet_root {
+            0.5 * hub.half_angle_at(major).max(0.0) * major
+        } else {
+            0.0
+        };
         let fit = crate::teeth::involute::Fit {
             side_clearance: self.clearance,
             hub_addendum: (r - minor) / m,
@@ -575,7 +1049,11 @@ impl Spline {
             form_clearance: SPLINE_FORM_CLEARANCE * m,
         };
         let spaces = crate::teeth::involute::hub_for(&shaft.cut_external(), &fit)?;
-        Ok(SplineHub { spaces, raised, pointed })
+        Ok(SplineHub {
+            spaces,
+            raised,
+            pointed,
+        })
     }
 }
 
@@ -614,7 +1092,11 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
     let shaft = sp.shaft();
     let (o_shaft, f) = external_outline(&shaft, 0.0);
     if let Some(d) = f.defect() {
-        p.refuse(format!("shaft: {d} ({} teeth, profile shift {}): use more teeth or another reference diameter", s.teeth, num(sp.shift())));
+        p.refuse(format!(
+            "shaft: {d} ({} teeth, profile shift {}): use more teeth or another reference diameter",
+            s.teeth,
+            num(sp.shift())
+        ));
         return;
     }
     let hub = match sp.hub(&f) {
@@ -624,7 +1106,12 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
             return;
         }
     };
-    let Some(hub_teeth) = hub.spaces.outline(PROFILE_TOLERANCE * m).ok().and_then(|o| Outline::from_teeth(&o, 0.0)) else {
+    let Some(hub_teeth) = hub
+        .spaces
+        .outline(PROFILE_TOLERANCE * m)
+        .ok()
+        .and_then(|o| Outline::from_teeth(&o, 0.0))
+    else {
         p.refuse("hub: its tooth spaces don't work out for these numbers: check the diameters");
         return;
     };
@@ -638,7 +1125,10 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
         ));
     }
     if hub.pointed {
-        p.warn(format!("hub: the spaces come to a point; the major diameter is lowered to Ø{}", num(df2)));
+        p.warn(format!(
+            "hub: the spaces come to a point; the major diameter is lowered to Ø{}",
+            num(df2)
+        ));
     }
     let db = sp.reference_diameter();
     match s.spline_standard {
@@ -657,9 +1147,18 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
             }
         }
         SplineStandard::AnsiB92 => {
-            p.preview_note = format!("ANSI B92.1 – {} teeth, {}/{} pitch, {}°", s.teeth, num(25.4 / m), num(50.8 / m), num(s.pressure_angle));
+            p.preview_note = format!(
+                "ANSI B92.1 – {} teeth, {}/{} pitch, {}°",
+                s.teeth,
+                num(25.4 / m),
+                num(50.8 / m),
+                num(s.pressure_angle)
+            );
             p.fact("diametral pitch P", 25.4 / m, Unit::None);
-            if ![30.0, 37.5, 45.0].iter().any(|a| (s.pressure_angle - a).abs() < 1e-6) {
+            if ![30.0, 37.5, 45.0]
+                .iter()
+                .any(|a| (s.pressure_angle - a).abs() < 1e-6)
+            {
                 p.warn("ANSI B92.1 uses 30°, 37.5° or 45° pressure angles");
             } else if (s.pressure_angle - 30.0).abs() > 1e-6 {
                 p.warn("the 30° tooth proportions are used at this pressure angle (the standard's 37.5° and 45° teeth are shorter)");
@@ -677,12 +1176,24 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
     let (mp, dp) = shaft.over_pins(None);
     p.fact(format!("shaft over two Ø{} pins", num(dp)), mp, Unit::Mm);
     if f.pointed {
-        p.warn(format!("shaft: the teeth come to a point; the tip is lowered to Ø{}", num(2.0 * f.ra)));
+        p.warn(format!(
+            "shaft: the teeth come to a point; the tip is lowered to Ø{}",
+            num(2.0 * f.ra)
+        ));
     }
     if da2 / 2.0 <= f.rf + 0.02 * m || df2 / 2.0 <= f.ra {
         p.warn("the hub's teeth touch the shaft's roots or tips: check the diameters");
     }
-    let r_out = if s.hub_diameter > 0.0 { s.hub_diameter / 2.0 } else { df2 / 2.0 + if s.rim > 0.0 { s.rim } else { (3.0 * m).max(0.25 * db) } };
+    let r_out = if s.hub_diameter > 0.0 {
+        s.hub_diameter / 2.0
+    } else {
+        df2 / 2.0
+            + if s.rim > 0.0 {
+                s.rim
+            } else {
+                (3.0 * m).max(0.25 * db)
+            }
+    };
     if r_out < df2 / 2.0 + 0.1 * m {
         p.refuse(format!(
             "the hub's outside diameter must be over Ø{} (its major diameter and a wall); it is Ø{}",
@@ -704,10 +1215,16 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
     }
     p.fact("hub outside diameter", 2.0 * r_out, Unit::Mm);
     let face = s.face_width;
-    let hub_region = Region { outer: vec![Outline::circle(V2::ZERO, r_out)], holes: vec![hub_teeth] };
+    let hub_region = Region {
+        outer: vec![Outline::circle(V2::ZERO, r_out)],
+        holes: vec![hub_teeth],
+    };
     if wanted(s, 1) {
         let mut steps = vec![Step::Prism {
-            region: Region { outer: vec![o_shaft.clone()], holes: vec![] },
+            region: Region {
+                outer: vec![o_shaft.clone()],
+                holes: vec![],
+            },
             z0: -face / 2.0,
             height: 2.0 * face,
             twist: 0.0,
@@ -718,21 +1235,51 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
                 p.warn("shaft: under one module of material between the bore and the tooth roots");
             }
             steps.push(Step::Prism {
-                region: Region { outer: vec![b], holes: vec![] },
+                region: Region {
+                    outer: vec![b],
+                    holes: vec![],
+                },
                 z0: -face / 2.0 - 1.0,
                 height: 2.0 * face + 2.0,
                 twist: 0.0,
                 op: Op::Cut,
             });
         }
-        p.bodies.push(Body { name: name(s, &format!("Spline shaft z{}", s.teeth)), frame: Frame::at(s.origin), steps });
+        p.bodies.push(Body {
+            name: name(s, &format!("Spline shaft z{}", s.teeth)),
+            frame: Frame::at(s.origin),
+            steps,
+        });
     }
     if wanted(s, 2) {
-        let steps = vec![Step::Prism { region: hub_region.clone(), z0: 0.0, height: face, twist: 0.0, op: Op::New }];
-        p.bodies.push(Body { name: name(s, &format!("Spline hub z{}", s.teeth)), frame: Frame::at(s.origin), steps });
+        let steps = vec![Step::Prism {
+            region: hub_region.clone(),
+            z0: 0.0,
+            height: face,
+            twist: 0.0,
+            op: Op::New,
+        }];
+        p.bodies.push(Body {
+            name: name(s, &format!("Spline hub z{}", s.teeth)),
+            frame: Frame::at(s.origin),
+            steps,
+        });
     }
-    p.preview.push(PreviewGear::turning("hub", hub_region, V2::ZERO, 1.0, 0.0));
-    p.preview.push(PreviewGear::turning("shaft", with_bore(Region { outer: vec![o_shaft], holes: vec![] }, &s.bore), V2::ZERO, 1.0, shaft.r()));
+    p.preview
+        .push(PreviewGear::turning("hub", hub_region, V2::ZERO, 1.0, 0.0));
+    p.preview.push(PreviewGear::turning(
+        "shaft",
+        with_bore(
+            Region {
+                outer: vec![o_shaft],
+                holes: vec![],
+            },
+            &s.bore,
+        ),
+        V2::ZERO,
+        1.0,
+        shaft.r(),
+    ));
 }
 
 // ------------------------------------------------------------------------------------------
@@ -741,19 +1288,34 @@ pub(super) fn spline(s: &Spec, p: &mut Plan) {
 pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
     let m = s.module;
     // (The plain rack: the tooth tuning doesn't apply to a face gear, see `left_out`.)
-    let plain = Spec { clearance: 0.0, xy_compensation: 0.0, tip_shortening: 0.0, ..s.clone() };
+    let plain = Spec {
+        clearance: 0.0,
+        xy_compensation: 0.0,
+        tip_shortening: 0.0,
+        ..s.clone()
+    };
     let pinion = plain.involute(s.teeth, 0.0, 0.0);
     let fg = FaceGear::new(pinion, s.teeth2, s.backlash);
     let (r_min, r_max) = (fg.undercut_radius(), fg.pointed_radius());
-    let asked = if s.inner_diameter > 0.0 { s.inner_diameter / 2.0 } else { r_min };
+    let asked = if s.inner_diameter > 0.0 {
+        s.inner_diameter / 2.0
+    } else {
+        r_min
+    };
     let mut ri = asked;
     if ri < r_min - 1e-9 {
-        p.warn(format!("the teeth's inner end is raised to Ø{}: inside it the pinion undercuts them", num(2.0 * r_min)));
+        p.warn(format!(
+            "the teeth's inner end is raised to Ø{}: inside it the pinion undercuts them",
+            num(2.0 * r_min)
+        ));
         ri = r_min;
     }
     let mut ro = ri + s.face_width;
     if ro > r_max + 1e-9 {
-        p.warn(format!("the teeth's outer end is held to Ø{}: past it they come to a point", num(2.0 * r_max)));
+        p.warn(format!(
+            "the teeth's outer end is held to Ø{}: past it they come to a point",
+            num(2.0 * r_max)
+        ));
         ro = r_max;
     }
     if ro - ri < m {
@@ -768,14 +1330,23 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
     let r1 = pinion.r();
     p.fact("ratio", fg.z2() / fg.z1(), Unit::None);
     p.fact("pinion pitch diameter", 2.0 * r1, Unit::Mm);
-    p.fact("face gear pitch diameter (m·z₂)", 2.0 * fg.pitch_radius(), Unit::Mm);
+    p.fact(
+        "face gear pitch diameter (m·z₂)",
+        2.0 * fg.pitch_radius(),
+        Unit::Mm,
+    );
     p.fact("undercut limit diameter", 2.0 * r_min, Unit::Mm);
     p.fact("pointing limit diameter", 2.0 * r_max, Unit::Mm);
     p.fact("teeth inner diameter", 2.0 * ri, Unit::Mm);
     p.fact("teeth outer diameter", 2.0 * ro, Unit::Mm);
     p.fact("tooth length", ro - ri, Unit::Mm);
     p.fact("pinion axis above the pitch plane", r1, Unit::Mm);
-    let aw = |r: f64| (pinion.rb() / (r * fg.z1() / fg.z2())).clamp(-1.0, 1.0).acos().to_degrees();
+    let aw = |r: f64| {
+        (pinion.rb() / (r * fg.z1() / fg.z2()))
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees()
+    };
     p.fact("pressure angle at the inner end", aw(ri), Unit::Deg);
     p.fact("pressure angle at the outer end", aw(ro), Unit::Deg);
     let (o1, f1) = external_outline(&pinion, PI / fg.z1());
@@ -795,14 +1366,24 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
         // The teeth, cut at a few heights and lofted; their lowest section again below the
         // spaces' bottom, to stand in the base.
         let heights = fg.heights();
-        let mut sections: Vec<(Outline, f64)> = fg.sections(&heights, ri, ro).into_iter().zip(heights).collect();
+        let mut sections: Vec<(Outline, f64)> = fg
+            .sections(&heights, ri, ro)
+            .into_iter()
+            .zip(heights)
+            .collect();
         if let Some(first) = sections.first().cloned() {
             sections.insert(0, (first.0, below));
         }
         let mut steps = vec![
-            Step::Loft { sections, op: Op::New },
+            Step::Loft {
+                sections,
+                op: Op::New,
+            },
             Step::Prism {
-                region: Region { outer: vec![Outline::circle(V2::ZERO, ro + m)], holes: vec![] },
+                region: Region {
+                    outer: vec![Outline::circle(V2::ZERO, ro + m)],
+                    holes: vec![],
+                },
                 z0: bottom - rim,
                 height: rim,
                 twist: 0.0,
@@ -811,23 +1392,46 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
         ];
         if let Some(b) = s.bore.outline() {
             steps.push(Step::Prism {
-                region: Region { outer: vec![b], holes: vec![] },
+                region: Region {
+                    outer: vec![b],
+                    holes: vec![],
+                },
                 z0: bottom - rim - 1.0,
                 height: top - bottom + rim + 2.0,
                 twist: 0.0,
                 op: Op::Cut,
             });
         }
-        p.bodies.push(Body { name: name(s, &format!("Face gear z{}", s.teeth2)), frame: Frame::at(s.origin), steps });
+        p.bodies.push(Body {
+            name: name(s, &format!("Face gear z{}", s.teeth2)),
+            frame: Frame::at(s.origin),
+            steps,
+        });
     }
     if wanted(s, 2) {
         let len = ro - ri;
-        let mut steps =
-            vec![Step::Prism { region: Region { outer: vec![o1.clone()], holes: vec![] }, z0: 0.0, height: len, twist: 0.0, op: Op::New }];
+        let mut steps = vec![Step::Prism {
+            region: Region {
+                outer: vec![o1.clone()],
+                holes: vec![],
+            },
+            z0: 0.0,
+            height: len,
+            twist: 0.0,
+            op: Op::New,
+        }];
         hub_steps(s, &s.bore2, f1.rf, len, &mut steps, p, "pinion");
         let o = s.origin;
-        let frame = Frame { origin: [o[0] + ri, o[1], o[2] + r1], x: [0.0, 0.0, -1.0], z: [1.0, 0.0, 0.0] };
-        p.bodies.push(Body { name: name(s, &format!("Face gear pinion z{}", s.teeth)), frame, steps });
+        let frame = Frame {
+            origin: [o[0] + ri, o[1], o[2] + r1],
+            x: [0.0, 0.0, -1.0],
+            z: [1.0, 0.0, 0.0],
+        };
+        p.bodies.push(Body {
+            name: name(s, &format!("Face gear pinion z{}", s.teeth)),
+            frame,
+            steps,
+        });
     }
     // The preview: the pinion's transverse section and the face gear's section at the middle of
     // the teeth, a rack there, sliding as the pinion turns.
@@ -837,12 +1441,25 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
     // member half a pitch back, which puts a tooth under the pinion's space.
     let rack = fg.unrolled(rm, 10, rim);
     let rw = rm * fg.z1() / fg.z2();
-    p.preview_note = "pinion section, and the face gear's teeth at mid length unrolled as a rack".into();
+    p.preview_note =
+        "pinion section, and the face gear's teeth at mid length unrolled as a rack".into();
     let pv = external_outline(&pinion, -PI / 2.0 + PI / fg.z1()).0;
-    p.preview.push(PreviewGear::turning("pinion", Region { outer: vec![pv], holes: vec![] }, V2::ZERO, 1.0, rw));
+    p.preview.push(PreviewGear::turning(
+        "pinion",
+        Region {
+            outer: vec![pv],
+            holes: vec![],
+        },
+        V2::ZERO,
+        1.0,
+        rw,
+    ));
     p.preview.push(PreviewGear {
         name: "face gear".into(),
-        region: Region { outer: vec![rack], holes: vec![] },
+        region: Region {
+            outer: vec![rack],
+            holes: vec![],
+        },
         center: V2::ZERO,
         speed: 0.0,
         slide: rw,
@@ -882,24 +1499,94 @@ pub(super) fn elliptical(s: &Spec, p: &mut Plan) {
     // Where the ellipse bends most (the ends of its major axis) the teeth are like a small gear's.
     let rho = pitch.b * pitch.b / pitch.a;
     let z_local = 2.0 * rho / m;
-    p.fact("teeth of the equivalent gear at the sharpest bend", z_local, Unit::None);
+    p.fact(
+        "teeth of the equivalent gear at the sharpest bend",
+        z_local,
+        Unit::None,
+    );
     if z_local < 17.0 * s.rack.addendum {
         p.warn(format!("the ends of the major axis bend like a {z_local:.0}-tooth gear: their teeth are undercut (less eccentricity or more teeth)"));
     }
     if wanted(s, 1) {
-        let mut steps =
-            vec![Step::Prism { region: Region { outer: vec![o1.clone()], holes: vec![] }, z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }];
+        let mut steps = vec![Step::Prism {
+            region: Region {
+                outer: vec![o1.clone()],
+                holes: vec![],
+            },
+            z0: 0.0,
+            height: s.face_width,
+            twist: 0.0,
+            op: Op::New,
+        }];
         // Hub, bore, holes, shafts and hardware; no tooth chamfers (tip 0: the tips are no circle).
-        hub_steps_tip(s, &s.bore, min_radius(&o1), 0.0, s.face_width, &mut steps, p, "gear 1");
-        p.bodies.push(Body { name: name(s, &format!("Elliptical gear z{}", s.teeth)), frame: Frame::at(s.origin), steps });
+        hub_steps_tip(
+            s,
+            &s.bore,
+            min_radius(&o1),
+            0.0,
+            s.face_width,
+            &mut steps,
+            p,
+            "gear 1",
+        );
+        p.bodies.push(Body {
+            name: name(s, &format!("Elliptical gear z{}", s.teeth)),
+            frame: Frame::at(s.origin),
+            steps,
+        });
     }
     if wanted(s, 2) {
-        let mut steps =
-            vec![Step::Prism { region: Region { outer: vec![o2.clone()], holes: vec![] }, z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }];
-        hub_steps_tip(s, &s.bore2, min_radius(&o2), 0.0, s.face_width, &mut steps, p, "gear 2");
-        p.bodies.push(Body { name: name(s, &format!("Conjugate gear z{}", s.teeth)), frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]), steps });
+        let mut steps = vec![Step::Prism {
+            region: Region {
+                outer: vec![o2.clone()],
+                holes: vec![],
+            },
+            z0: 0.0,
+            height: s.face_width,
+            twist: 0.0,
+            op: Op::New,
+        }];
+        hub_steps_tip(
+            s,
+            &s.bore2,
+            min_radius(&o2),
+            0.0,
+            s.face_width,
+            &mut steps,
+            p,
+            "gear 2",
+        );
+        p.bodies.push(Body {
+            name: name(s, &format!("Conjugate gear z{}", s.teeth)),
+            frame: Frame::at(s.origin).shifted([a, 0.0, 0.0]),
+            steps,
+        });
     }
     p.preview_note = "shown still: the speed ratio changes through the turn".into();
-    p.preview.push(PreviewGear::turning("gear 1", with_bore(Region { outer: vec![o1], holes: vec![] }, &s.bore), V2::ZERO, 0.0, 0.0));
-    p.preview.push(PreviewGear::turning("gear 2", with_bore(Region { outer: vec![o2], holes: vec![] }, &s.bore2), V2::new(a, 0.0), 0.0, 0.0));
+    p.preview.push(PreviewGear::turning(
+        "gear 1",
+        with_bore(
+            Region {
+                outer: vec![o1],
+                holes: vec![],
+            },
+            &s.bore,
+        ),
+        V2::ZERO,
+        0.0,
+        0.0,
+    ));
+    p.preview.push(PreviewGear::turning(
+        "gear 2",
+        with_bore(
+            Region {
+                outer: vec![o2],
+                holes: vec![],
+            },
+            &s.bore2,
+        ),
+        V2::new(a, 0.0),
+        0.0,
+        0.0,
+    ));
 }

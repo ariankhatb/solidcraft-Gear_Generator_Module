@@ -8,11 +8,15 @@
 //! profile is worked out as directions from the apex and handed back on the plane through the
 //! large end's pitch circle (a direction at polar angle θ from the axis meets it at radius
 //! h·tan θ, `h` the apex's height over that plane).
+//!
+//! Not upstream: SolidCraft's gear library. No recursion.
 
 use std::f64::consts::PI;
 
 use crate::gear::axes::{cross, dot};
-use crate::gear::involute::{FILLET_TOLERANCE, PROFILE_TOLERANCE, ToothFlank, ToothSides, side_points};
+use crate::gear::involute::{
+    side_points, ToothFlank, ToothSides, FILLET_TOLERANCE, PROFILE_TOLERANCE,
+};
 
 type P3 = [f64; 3];
 
@@ -21,7 +25,8 @@ fn unit(a: P3) -> P3 {
     a.map(|v| v / l)
 }
 fn mix(a: P3, ka: f64, b: P3, kb: f64) -> P3 {
-    [0, 1, 2].map(|i| a[i] * ka + b[i] * kb)
+    let ([a0, a1, a2], [b0, b1, b2]) = (a, b);
+    [a0 * ka + b0 * kb, a1 * ka + b1 * kb, a2 * ka + b2 * kb]
 }
 
 /// The crown gear tooth that cuts one tooth space of a bevel gear, and the gear's cone.
@@ -33,8 +38,9 @@ pub struct Crown {
     pub cone_distance: f64,
     /// The flanks' pressure angle in the transverse section (radians).
     pub pressure_angle: f64,
-    /// The gear's addendum and dedendum (the crown tooth is as tall as the dedendum).
+    /// The gear's addendum (mm).
     pub addendum: f64,
+    /// The gear's dedendum (mm; the crown tooth is as tall as it).
     pub dedendum: f64,
     /// The crown tooth's tip rounding (the gear's root fillet).
     pub tip_radius: f64,
@@ -78,20 +84,31 @@ impl Cutter {
         // further across than the tooth's middle.
         let centre = |rho: f64| -> (f64, f64) {
             let eps_c = eps_tip - rho;
-            (eps_c, psi0 + (-(rho.sin() + a.sin() * eps_c.sin()) / (eps_c.cos() * a.cos())).clamp(-1.0, 1.0).asin())
+            (
+                eps_c,
+                psi0 + (-(rho.sin() + a.sin() * eps_c.sin()) / (eps_c.cos() * a.cos()))
+                    .clamp(-1.0, 1.0)
+                    .asin(),
+            )
         };
         let mut rho = (c.tip_radius / re).max(1e-9);
         if centre(rho).1 < 0.0 {
             let (mut lo, mut hi) = (1e-9, rho);
             for _ in 0..60 {
                 let mid = 0.5 * (lo + hi);
-                if centre(mid).1 >= 0.0 { lo = mid } else { hi = mid }
+                if centre(mid).1 >= 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
             }
             rho = lo * 0.999;
         }
         let (eps_c, psi_c) = centre(rho);
         let psi_c = psi_c.max(0.0);
-        let at = |eps: f64, psi: f64| -> P3 { [eps.cos() * psi.cos(), eps.cos() * psi.sin(), -eps.sin()] };
+        let at = |eps: f64, psi: f64| -> P3 {
+            [eps.cos() * psi.cos(), eps.cos() * psi.sin(), -eps.sin()]
+        };
         let q = at(eps_c, psi_c);
         let touch = unit(mix(q, 1.0, n, -dot(q, n)));
         let s_fillet = dot(touch, w).atan2(dot(touch, g0));
@@ -105,23 +122,50 @@ impl Cutter {
         }
         // The flank runs on past the pitch plane to beyond where the gear's tip can touch it.
         let s_top = -2.5 * (c.addendum / re).atan().max(0.2 * eps_tip) / a.cos();
-        Cutter { delta: c.delta, h: re * c.delta.cos(), eps_tip, psi_c, rho, q, b1, b2, t_end, g0, w, s_fillet, s_top }
+        Cutter {
+            delta: c.delta,
+            h: re * c.delta.cos(),
+            eps_tip,
+            psi_c,
+            rho,
+            q,
+            b1,
+            b2,
+            t_end,
+            g0,
+            w,
+            s_fillet,
+            s_top,
+        }
     }
     /// The cutter point at `t` along curve `k`, and the curve's direction there.
     fn point(&self, k: usize, t: f64) -> (P3, P3) {
         match k {
             0 => {
                 let psi = self.psi_c * t;
-                ([self.eps_tip.cos() * psi.cos(), self.eps_tip.cos() * psi.sin(), -self.eps_tip.sin()], [-psi.sin(), psi.cos(), 0.0])
+                (
+                    [
+                        self.eps_tip.cos() * psi.cos(),
+                        self.eps_tip.cos() * psi.sin(),
+                        -self.eps_tip.sin(),
+                    ],
+                    [-psi.sin(), psi.cos(), 0.0],
+                )
             }
             1 => {
                 let a = self.t_end * t;
                 let round = mix(self.b1, a.cos(), self.b2, a.sin());
-                (mix(self.q, self.rho.cos(), round, self.rho.sin()), mix(self.b1, -a.sin(), self.b2, a.cos()))
+                (
+                    mix(self.q, self.rho.cos(), round, self.rho.sin()),
+                    mix(self.b1, -a.sin(), self.b2, a.cos()),
+                )
             }
             _ => {
                 let s = self.s_fillet + (self.s_top - self.s_fillet) * t;
-                (mix(self.g0, s.cos(), self.w, s.sin()), mix(self.g0, -s.sin(), self.w, s.cos()))
+                (
+                    mix(self.g0, s.cos(), self.w, s.sin()),
+                    mix(self.g0, -s.sin(), self.w, s.cos()),
+                )
             }
         }
     }
@@ -130,7 +174,11 @@ impl Cutter {
     /// along the curve there, and the gear turned with it.
     fn gear(&self, k: usize, t: f64) -> (f64, f64) {
         let (v, d) = self.point(k, t);
-        let psi = if d[1].abs() > 1e-300 { (d[0] / d[1]).atan() } else { 0.0 };
+        let psi = if d[1].abs() > 1e-300 {
+            (d[0] / d[1]).atan()
+        } else {
+            0.0
+        };
         let (s, c) = psi.sin_cos();
         let w = [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
         let (sd, cd) = self.delta.sin_cos();
@@ -147,7 +195,12 @@ struct Generated {
 impl Generated {
     fn new(c: &Crown) -> Generated {
         let cutter = Cutter::new(c);
-        let curves = [0, 1, 2].map(|k| (0..=SAMPLES[k]).map(|i| cutter.gear(k, i as f64 / SAMPLES[k] as f64)).collect());
+        let [n0, n1, n2] = SAMPLES;
+        let curves = [(0, n0), (1, n1), (2, n2)].map(|(k, n)| {
+            (0..=n)
+                .map(|i| cutter.gear(k, i as f64 / n as f64))
+                .collect()
+        });
         Generated { cutter, curves }
     }
     /// The space's half angle at radius `rr` (the furthest any generated curve reaches there,
@@ -155,22 +208,22 @@ impl Generated {
     fn space_half(&self, rr: f64) -> Option<(f64, usize)> {
         let mut best: Option<(f64, usize)> = None;
         for (k, c) in self.curves.iter().enumerate() {
-            let n = c.len() - 1;
-            for i in 0..n {
-                let (ra, rb) = (c[i].0, c[i + 1].0);
+            let n = c.len().saturating_sub(1);
+            for (i, (&a, &b)) in c.iter().zip(c.iter().skip(1)).enumerate() {
+                let (ra, rb) = (a.0, b.0);
                 if (ra - rr) * (rb - rr) > 0.0 || (ra - rb).abs() <= 1e-12 * rr {
                     continue;
                 }
                 let up = rb > ra;
                 let (mut lo, mut hi) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
-                let mut p = c[i];
+                let mut p = a;
                 for _ in 0..48 {
                     let mid = 0.5 * (lo + hi);
                     p = self.cutter.gear(k, mid);
                     if (p.0 < rr) == up {
-                        lo = mid
+                        lo = mid;
                     } else {
-                        hi = mid
+                        hi = mid;
                     }
                     if hi - lo < 1e-15 {
                         break;
@@ -194,7 +247,10 @@ impl Crown {
     /// The radii of the root and tip cones on the large end's plane.
     pub fn radii(&self) -> (f64, f64) {
         let h = self.cone_distance * self.delta.cos();
-        (h * (self.delta - (self.dedendum / self.cone_distance).atan()).tan(), h * (self.delta + (self.addendum / self.cone_distance).atan()).tan())
+        (
+            h * (self.delta - (self.dedendum / self.cone_distance).atan()).tan(),
+            h * (self.delta + (self.addendum / self.cone_distance).atan()).tan(),
+        )
     }
     /// One of the gear's `teeth` teeth on the large end's plane: its two sides, each turned by
     /// `skew` (radians at a radius; 0 for straight teeth, the spiral otherwise), as fit points
@@ -206,11 +262,19 @@ impl Crown {
     /// [`Crown::tooth`] with its fit points `coarse` times as far from the curves (fewer of them:
     /// a long spiral taper's loft needs fewer per section to stay lined up within the kernel's
     /// limit).
-    pub fn tooth_with(&self, teeth: u32, m: f64, skew: &dyn Fn(f64) -> f64, coarse: f64) -> (ToothSides, ToothFlank) {
+    pub fn tooth_with(
+        &self,
+        teeth: u32,
+        m: f64,
+        skew: &dyn Fn(f64) -> f64,
+        coarse: f64,
+    ) -> (ToothSides, ToothFlank) {
         let g = Generated::new(self);
         let pitch_half = PI / f64::from(teeth);
         let (rf, ra_full) = self.radii();
-        let half = |rr: f64| -> Option<(f64, usize)> { g.space_half(rr).map(|(s, k)| (pitch_half - s, k)) };
+        let half = |rr: f64| -> Option<(f64, usize)> {
+            g.space_half(rr).map(|(s, k)| (pitch_half - s, k))
+        };
         let root_half = pitch_half - g.curves[0].last().map_or(0.0, |p| p.1);
         let land = 0.02 * m;
         let thick = |rr: f64| half(rr).is_some_and(|(h, _)| h * rr > land / 2.0);
@@ -237,8 +301,15 @@ impl Crown {
         }
         let handover = handover.filter(|h| *h < ra).unwrap_or(ra);
         let has_flank = handover < ra;
-        let on = |rr: f64| -> f64 { half(rr.clamp(rf, ra)).map_or(root_half, |x| x.0) };
-        let fillet_half = |rr: f64| -> f64 { if rr <= rf { root_half } else { on(rr.min(handover)) } };
+        // (The tip cone is outside the root cone, so max then min is the clamp to them.)
+        let on = |rr: f64| -> f64 { half(rr.max(rf).min(ra)).map_or(root_half, |x| x.0) };
+        let fillet_half = |rr: f64| -> f64 {
+            if rr <= rf {
+                root_half
+            } else {
+                on(rr.min(handover))
+            }
+        };
         let flank_half = |rr: f64| -> f64 { on(rr.max(handover)) };
         let min_gap = 5e-6 * ra.abs().max(m);
         let span = handover - rf;
@@ -246,7 +317,13 @@ impl Crown {
             let mut fillet = if span > 0.0 {
                 side_points(
                     &|rr| sign * fillet_half(rr) + skew(rr),
-                    &|s| if s >= 1.0 { handover } else { rf + span * s * s },
+                    &|s| {
+                        if s >= 1.0 {
+                            handover
+                        } else {
+                            rf + span * s * s
+                        }
+                    },
                     coarse * FILLET_TOLERANCE * m,
                     min_gap,
                 )
@@ -256,7 +333,13 @@ impl Crown {
             let flank = if has_flank {
                 side_points(
                     &|rr| sign * flank_half(rr) + skew(rr),
-                    &|s| if s >= 1.0 { ra } else { handover + (ra - handover) * s },
+                    &|s| {
+                        if s >= 1.0 {
+                            ra
+                        } else {
+                            handover + (ra - handover) * s
+                        }
+                    },
                     coarse * PROFILE_TOLERANCE * m,
                     min_gap,
                 )
@@ -266,17 +349,33 @@ impl Crown {
             if let (Some(a), Some(b)) = (fillet.last_mut(), flank.first()) {
                 *a = *b;
             }
-            [fillet, flank].into_iter().filter(|p| p.len() >= 2).collect()
+            [fillet, flank]
+                .into_iter()
+                .filter(|p| p.len() >= 2)
+                .collect()
         };
-        let sides = ToothSides { rf, ra, lower: side(-1.0), upper: side(1.0) };
+        let sides = ToothSides {
+            rf,
+            ra,
+            lower: side(-1.0),
+            upper: side(1.0),
+        };
         let tip_half = on(ra);
         let plain = ToothFlank {
             rf,
             ra,
             root_half: root_half.max(0.0),
             tip_half,
-            fillet: if span > 0.0 { vec![(rf, root_half), (handover, on(handover))] } else { Vec::new() },
-            flank: if has_flank { vec![(handover, on(handover)), (ra, tip_half)] } else { Vec::new() },
+            fillet: if span > 0.0 {
+                vec![(rf, root_half), (handover, on(handover))]
+            } else {
+                Vec::new()
+            },
+            flank: if has_flank {
+                vec![(handover, on(handover)), (ra, tip_half)]
+            } else {
+                Vec::new()
+            },
             undercut: false,
             pointed,
             refusal: None,
@@ -289,7 +388,11 @@ impl Crown {
 fn bisect(mut lo: f64, mut hi: f64, inside: &dyn Fn(f64) -> bool) -> f64 {
     for _ in 0..60 {
         let mid = 0.5 * (lo + hi);
-        if inside(mid) { lo = mid } else { hi = mid }
+        if inside(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
     }
     lo
 }

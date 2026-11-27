@@ -1,11 +1,19 @@
-//! Bores (round, keyed to DIN 6885, D flat, hex, square), hubs and lightening holes; integral
-//! shafts, chamfers, hub hardware and the standard bearings.
+//! Bores (round, keyed, D flat, hex, square), hubs and lightening holes; integral shafts,
+//! chamfers and hub hardware.
+//!
+//! A key seat comes from its width and its depth ([`key_seat`]), a bearing pocket from the
+//! bearing's outside diameter and width ([`Hardware::set_bearing_size`]): plain numbers, never a
+//! table of a standard. An application keeps its key and bearing sizes as names for the numbers
+//! and hands the numbers in.
 //!
 //! Not upstream: SolidCraft's gear library.
 
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
+use crate::geom::certified::next_down;
+use crate::teeth::{in_range, MAX_LENGTH};
+use crate::SolidError;
 
 /// The shape of a bore.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -67,6 +75,44 @@ pub struct Bore {
     pub on_shaft: bool,
 }
 
+/// The outline of a round bore of `diameter` with a parallel key seat `width` wide cut `depth`
+/// into the hub beyond the bore, centred at the origin, the seat towards +y, every number
+/// checked: the diameter above 0, the width above 0 and smaller than the diameter, the depth
+/// above 0.
+pub fn key_seat(diameter: f64, width: f64, depth: f64) -> crate::Result<Outline> {
+    let refuse = |f| SolidError::teeth("gear::hub::key_seat", f);
+    let diameter = in_range("bore diameter", diameter, 0.0, MAX_LENGTH).map_err(refuse)?;
+    let width = in_range("key width", width, 0.0, next_down(diameter)).map_err(refuse)?;
+    let depth = in_range("key depth", depth, 0.0, MAX_LENGTH).map_err(refuse)?;
+    Ok(key_seat_outline(diameter / 2.0, width, depth))
+}
+
+/// The bore of radius `r` with a key seat `w` wide and `t` deep (unchecked: [`key_seat`] and
+/// [`Bore::outline`] check or bound the numbers).
+fn key_seat_outline(r: f64, w: f64, t: f64) -> Outline {
+    let yb = (r * r - w * w / 4.0).max(0.0).sqrt();
+    let top = r + t;
+    let (p1, p2, p3, p4) = (
+        V2::new(w / 2.0, yb),
+        V2::new(w / 2.0, top),
+        V2::new(-w / 2.0, top),
+        V2::new(-w / 2.0, yb),
+    );
+    Outline {
+        segs: vec![
+            Seg::Line(p1, p2),
+            Seg::Line(p2, p3),
+            Seg::Line(p3, p4),
+            Seg::Arc {
+                c: V2::ZERO,
+                a: p4,
+                b: p1,
+                ccw: true,
+            },
+        ],
+    }
+}
+
 /// DIN 6885 A: (bore over, bore up to, key width b, hub groove depth t2).
 const DIN6885: &[(f64, f64, f64, f64)] = &[
     (6.0, 8.0, 2.0, 1.0),
@@ -90,7 +136,10 @@ const DIN6885: &[(f64, f64, f64, f64)] = &[
     (170.0, 200.0, 45.0, 10.4),
 ];
 
-/// The DIN 6885 key width and hub groove depth for a bore, if the table covers it.
+/// The DIN 6885 key width and hub groove depth for a bore, if the table covers it: what a
+/// [`Bore`] with no key width or depth takes. Name lookup kept for the app PR; presets move to
+/// the app (its `gear_presets.rs` cites where each number comes from).
+#[doc(hidden)]
 pub fn din6885(d: f64) -> Option<(f64, f64)> {
     DIN6885
         .iter()
@@ -126,27 +175,7 @@ impl Bore {
                 } else {
                     t0
                 };
-                let yb = (r * r - w * w / 4.0).max(0.0).sqrt();
-                let top = r + t;
-                let (p1, p2, p3, p4) = (
-                    V2::new(w / 2.0, yb),
-                    V2::new(w / 2.0, top),
-                    V2::new(-w / 2.0, top),
-                    V2::new(-w / 2.0, yb),
-                );
-                Outline {
-                    segs: vec![
-                        Seg::Line(p1, p2),
-                        Seg::Line(p2, p3),
-                        Seg::Line(p3, p4),
-                        Seg::Arc {
-                            c: V2::ZERO,
-                            a: p4,
-                            b: p1,
-                            ccw: true,
-                        },
-                    ],
-                }
+                key_seat_outline(r, w, t)
             }
             BoreKind::DFlat => {
                 let across = if self.flat > 0.0 {
@@ -436,23 +465,38 @@ impl Default for Hardware {
 }
 
 impl Hardware {
+    /// Sets the bearing pocket for a bearing of outside diameter `outside_diameter` and width
+    /// `width`, both checked above 0; nothing is set when one is refused.
+    pub fn set_bearing_size(&mut self, outside_diameter: f64, width: f64) -> crate::Result<()> {
+        let refuse = |f| SolidError::teeth("gear::hub::Hardware::set_bearing_size", f);
+        let od = in_range(
+            "bearing outside diameter",
+            outside_diameter,
+            0.0,
+            MAX_LENGTH,
+        )
+        .map_err(refuse)?;
+        let w = in_range("bearing width", width, 0.0, MAX_LENGTH).map_err(refuse)?;
+        self.bearing_od = od;
+        self.bearing_width = w;
+        Ok(())
+    }
+
     /// Sets the bearing pocket from a standard bearing's name; false when the name is unknown.
+    /// Name lookup kept for the app PR; presets move to the app.
+    #[doc(hidden)]
     pub fn set_bearing(&mut self, name: &str) -> bool {
-        match bearing(name) {
-            Some((_, od, w)) => {
-                self.bearing_od = od;
-                self.bearing_width = w;
-                true
-            }
-            None => false,
-        }
+        bearing(name).is_some_and(|(_, od, w)| self.set_bearing_size(od, w).is_ok())
     }
 }
 
 /// Common deep-groove ball bearings (ISO 15 boundary dimensions): (name, bore, outside diameter,
 /// width) in mm. Series: MR (miniature, metric), 6xx (60 / 62 miniature), 68xx and 69xx (thin
 /// section), 60xx (extra light), 62xx (light), 63xx (medium). The first ones in each series are
-/// the ones the Gear Generator's lists showed before the table grew, in their old order.
+/// the ones the Gear Generator's lists showed before the table grew, in their old order. Name
+/// lookup kept for the app PR; presets move to the app (its `gear_presets.rs` cites where each
+/// number comes from).
+#[doc(hidden)]
 pub const BEARINGS: &[(&str, f64, f64, f64)] = &[
     ("MR63", 3.0, 6.0, 2.5),
     ("MR84", 4.0, 8.0, 3.0),
@@ -537,7 +581,9 @@ pub const BEARINGS: &[(&str, f64, f64, f64)] = &[
 ];
 
 /// The bearing series a name from [`BEARINGS`] belongs to, for grouping a picker: "MR",
-/// "6xx", "68xx", "69xx", "60xx", "62xx" or "63xx".
+/// "6xx", "68xx", "69xx", "60xx", "62xx" or "63xx". Name lookup kept for the app PR; presets
+/// move to the app.
+#[doc(hidden)]
 pub fn bearing_series(name: &str) -> &'static str {
     let n = name.trim();
     if n.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("MR")) {
@@ -561,6 +607,8 @@ pub fn bearing_series(name: &str) -> &'static str {
 }
 
 /// A standard bearing's (bore, outside diameter, width) by name ("608", "6001", "MR105", ...).
+/// Name lookup kept for the app PR; presets move to the app.
+#[doc(hidden)]
 pub fn bearing(name: &str) -> Option<(f64, f64, f64)> {
     let name = name.trim();
     BEARINGS

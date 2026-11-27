@@ -40,6 +40,8 @@
 //! carrier out; a cycloidal drive's pins − 1; cycloidal clock gears wheel over pinion; a bevel
 //! planetary set's planet teeth over the sun's (carrier fixed; its reductions are in `chosen`).
 
+#![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
+
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -1760,10 +1762,10 @@ fn internal(c: &mut Ctx) -> Result<(), String> {
     };
     if let Some(zp) = zp.filter(|z| *z >= 3 && z.saturating_add(3) <= c.spec.teeth) {
         let pin = Spec {
-            kind: if c.spec.helix != 0.0 {
-                Kind::Helical
-            } else {
+            kind: if c.spec.helix == 0.0 {
                 Kind::Spur
+            } else {
+                Kind::Helical
             },
             teeth: zp,
             helix: c.spec.helix,
@@ -2021,10 +2023,10 @@ fn rack(c: &mut Ctx) -> Result<(), String> {
         0.0
     };
     c.companion = Some(Spec {
-        kind: if helix != 0.0 {
-            Kind::Helical
-        } else {
+        kind: if helix == 0.0 {
             Kind::Spur
+        } else {
+            Kind::Helical
         },
         helix: -helix,
         shift,
@@ -5527,10 +5529,6 @@ pub fn shafts_only(simple: &Simple, note: Option<String>) -> Schematic {
 }
 
 #[cfg(test)]
-#[path = "simple_tests.rs"]
-mod tests;
-
-#[cfg(test)]
 mod bad_input_tests {
     use super::*;
 
@@ -5568,3 +5566,7 @@ mod bad_input_tests {
         assert_eq!(gcd(0, 5), 5);
     }
 }
+
+#[cfg(test)]
+#[path = "simple_tests.rs"]
+mod tests;

@@ -38,7 +38,10 @@
 
 use std::f64::consts::PI;
 
-use crate::gear::involute::{Internal, Involute, Mesh, mesh_external, mesh_internal, shift_sum_for_center, tooth_half_sampler};
+use crate::gear::involute::{
+    mesh_external, mesh_internal, shift_sum_for_center, tooth_half_sampler, Internal, Involute,
+    Mesh,
+};
 use crate::gear::plan::{Kind, Plan, Spec, Unit};
 
 /// Gear materials with representative allowable stresses.
@@ -70,20 +73,26 @@ pub enum Material {
 /// A material's data for the rating.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaterialData {
+    /// The material's name in parameters.
     pub name: &'static str,
+    /// What people call it.
     pub label: &'static str,
     /// Allowable contact stress (endurance limit for pitting) σHlim, MPa.
     pub sigma_h_lim: f64,
     /// Nominal bending endurance σFE = YST·σFlim (one-directional load), MPa.
     pub sigma_fe: f64,
-    /// Young's modulus (MPa) and Poisson's ratio.
+    /// Young's modulus (MPa).
     pub e: f64,
+    /// Poisson's ratio.
     pub nu: f64,
-    /// Life factor curves (static cycles, static factor, endurance cycles) for pitting (ZNT) and
-    /// bending (YNT); None: no life factor (taken as 1).
+    /// The life factor curve (static cycles, static factor, endurance cycles) for pitting (ZNT);
+    /// None: no life factor (taken as 1).
     pub zn: Option<(f64, f64, f64)>,
+    /// The life factor curve for bending (YNT), as [`Self::zn`].
     pub yn: Option<(f64, f64, f64)>,
+    /// A plastic (no life factors, a note on the rating).
     pub plastic: bool,
+    /// Where the values come from.
     pub source: &'static str,
 }
 
@@ -248,16 +257,39 @@ pub const MATERIALS: &[(Material, MaterialData)] = &[
 ];
 
 /// Stands in for a material missing from the table (none is), so that looking one up can't
-/// panic. Worked out when compiling, so it can't fail at run time either.
-const FALLBACK: &MaterialData = &MATERIALS[0].1;
+/// panic: the table's first entry, worked out when compiling.
+const FALLBACK: &MaterialData = match MATERIALS.first() {
+    Some((_, d)) => d,
+    None => &NO_MATERIAL,
+};
+
+/// What [`FALLBACK`] would be if the table were empty (it is not).
+const NO_MATERIAL: MaterialData = MaterialData {
+    name: "",
+    label: "",
+    sigma_h_lim: 0.0,
+    sigma_fe: 0.0,
+    e: 0.0,
+    nu: 0.0,
+    zn: None,
+    yn: None,
+    plastic: false,
+    source: "",
+};
 
 impl Material {
+    /// The material's data in [`MATERIALS`].
     pub fn data(self) -> &'static MaterialData {
-        MATERIALS.iter().find(|(m, _)| *m == self).map_or(FALLBACK, |(_, d)| d)
+        MATERIALS
+            .iter()
+            .find(|(m, _)| *m == self)
+            .map_or(FALLBACK, |(_, d)| d)
     }
+    /// The material's name in parameters.
     pub fn name(self) -> &'static str {
         self.data().name
     }
+    /// The material called `s`.
     pub fn parse(s: &str) -> Option<Material> {
         MATERIALS.iter().find(|(_, d)| d.name == s).map(|(m, _)| *m)
     }
@@ -325,7 +357,12 @@ impl Load {
 
 /// Validates the load fields.
 pub fn check(l: &Load) -> Result<(), String> {
-    for (v, what) in [(l.power, "power"), (l.torque, "torque"), (l.speed, "speed"), (l.life_hours, "life")] {
+    for (v, what) in [
+        (l.power, "power"),
+        (l.torque, "torque"),
+        (l.speed, "speed"),
+        (l.life_hours, "life"),
+    ] {
         if !v.is_finite() || v < 0.0 {
             return Err(format!("{what} must not be negative"));
         }
@@ -344,7 +381,9 @@ pub fn check(l: &Load) -> Result<(), String> {
 
 /// Life factor from a curve (static N, static factor, endurance N) at `cycles` (0: endurance).
 pub fn life_factor(curve: Option<(f64, f64, f64)>, cycles: f64) -> f64 {
-    let Some((n0, f0, n1)) = curve else { return 1.0 };
+    let Some((n0, f0, n1)) = curve else {
+        return 1.0;
+    };
     if cycles <= 0.0 || cycles >= n1 {
         1.0
     } else if cycles <= n0 {
@@ -358,7 +397,9 @@ pub fn life_factor(curve: Option<(f64, f64, f64)>, cycles: f64) -> f64 {
 pub fn zone_factor(g: &Involute, working_pressure_angle: f64) -> f64 {
     let bb = (g.helix.sin() * g.pressure_angle.cos()).asin();
     let at = g.alpha_t();
-    (2.0 * bb.cos() * working_pressure_angle.cos() / (at.cos().powi(2) * working_pressure_angle.sin())).sqrt()
+    (2.0 * bb.cos() * working_pressure_angle.cos()
+        / (at.cos().powi(2) * working_pressure_angle.sin()))
+    .sqrt()
 }
 
 /// Elasticity factor ZE (√MPa, ISO 6336-2).
@@ -370,7 +411,11 @@ pub fn elasticity_factor(a: Material, b: Material) -> f64 {
 /// Contact ratio factor Zε (ISO 6336-2).
 pub fn contact_ratio_factor(eps_a: f64, eps_b: f64) -> f64 {
     let ea = eps_a.max(1.0);
-    if eps_b >= 1.0 { (1.0 / ea).sqrt() } else { ((4.0 - ea) / 3.0 * (1.0 - eps_b) + eps_b / ea).sqrt() }
+    if eps_b >= 1.0 {
+        (1.0 / ea).sqrt()
+    } else {
+        ((4.0 - ea) / 3.0 * (1.0 - eps_b) + eps_b / ea).sqrt()
+    }
 }
 
 /// Helix factor for pitting Zβ = 1/√cos β (ISO 6336-2:2006).
@@ -386,12 +431,30 @@ pub fn helix_factor_root(helix: f64, eps_b: f64) -> f64 {
 }
 
 /// K1 (spur, helical) per ISO 1328 grade 5..12 for KV Method C (ISO 6336-1:1996 / DIN 3990-1).
-const KV_K1: [(f64, f64); 8] = [(7.5, 6.7), (14.9, 13.3), (26.8, 23.9), (39.1, 34.8), (52.8, 47.0), (76.6, 68.2), (102.6, 91.4), (146.3, 130.3)];
+const KV_K1: [(f64, f64); 8] = [
+    (7.5, 6.7),
+    (14.9, 13.3),
+    (26.8, 23.9),
+    (39.1, 34.8),
+    (52.8, 47.0),
+    (76.6, 68.2),
+    (102.6, 91.4),
+    (146.3, 130.3),
+];
 
 /// Dynamic factor KV (ISO 6336-1 Method C). `z1` the pinion's teeth, `u` ≥ 1, `v` pitch line
 /// velocity (m/s), `load` = KA·Ft/b (N/mm), `eps_b` the overlap ratio, `helical` a helix at all.
-pub fn dynamic_factor(quality: u8, z1: f64, u: f64, v: f64, load: f64, helical: bool, eps_b: f64) -> f64 {
-    let (k1s, k1h) = KV_K1[usize::from(quality.clamp(5, 12) - 5)];
+pub fn dynamic_factor(
+    quality: u8,
+    z1: f64,
+    u: f64,
+    v: f64,
+    load: f64,
+    helical: bool,
+    eps_b: f64,
+) -> f64 {
+    let grade = usize::from(quality.max(5).min(12) - 5);
+    let (k1s, k1h) = KV_K1.get(grade).copied().unwrap_or((146.3, 130.3));
     let w = load.max(100.0);
     let base = z1 * v / 100.0 * (u * u / (1.0 + u * u)).sqrt();
     let spur = 1.0 + (k1s / w + 0.0193) * base;
@@ -408,12 +471,15 @@ pub fn dynamic_factor(quality: u8, z1: f64, u: f64, v: f64, load: f64, helical: 
 /// The root of a tooth measured for ISO 6336-3 Method B.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RootForm {
-    /// Form factor YF and stress correction factor YS.
+    /// Form factor YF.
     pub yf: f64,
+    /// Stress correction factor YS.
     pub ys: f64,
-    /// Root chord at the 30° tangents, bending arm, fillet radius there (mm).
+    /// Root chord at the 30° tangents (mm).
     pub s_fn: f64,
+    /// Bending arm (mm).
     pub h_fe: f64,
+    /// Fillet radius at the 30° tangents (mm).
     pub rho_f: f64,
     /// Load direction angle at the outer point of single pair contact (radians).
     pub alpha_fen: f64,
@@ -422,8 +488,17 @@ pub struct RootForm {
 /// The virtual spur gear of a helical gear (normal section), or a near-rack for internal teeth.
 pub fn virtual_spur(g: &Involute, internal: bool) -> Involute {
     let bb = (g.helix.sin() * g.pressure_angle.cos()).asin();
-    let zn = if internal { 500.0 } else { g.z() / (bb.cos().powi(2) * g.helix.cos()) };
-    Involute { teeth: g.teeth.max(1), helix: 0.0, virtual_teeth: zn, ..*g }
+    let zn = if internal {
+        500.0
+    } else {
+        g.z() / (bb.cos().powi(2) * g.helix.cos())
+    };
+    Involute {
+        teeth: g.teeth.max(1),
+        helix: 0.0,
+        virtual_teeth: zn,
+        ..*g
+    }
 }
 
 /// YF and YS by ISO 6336-3 Method B measured on the generated tooth: `eps_a` is the set's
@@ -488,13 +563,24 @@ pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
     let l = s_fn / h_fe;
     let qs = s_fn / (2.0 * rho);
     let ys = (1.2 + 0.13 * l) * qs.powf(1.0 / (1.21 + 2.3 / l));
-    RootForm { yf, ys, s_fn, h_fe, rho_f: rho, alpha_fen: afen }
+    RootForm {
+        yf,
+        ys,
+        s_fn,
+        h_fe,
+        rho_f: rho,
+        alpha_fen: afen,
+    }
 }
 
 fn circumradius(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
     let d = |p: (f64, f64), q: (f64, f64)| ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt();
     let area2 = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();
-    if area2 < 1e-15 { f64::INFINITY } else { d(a, b) * d(b, c) * d(c, a) / (2.0 * area2) }
+    if area2 < 1e-15 {
+        f64::INFINITY
+    } else {
+        d(a, b) * d(b, c) * d(c, a) / (2.0 * area2)
+    }
 }
 
 /// Lewis form factor Y (load at the tip along the line of action, Lewis's parabola of uniform
@@ -531,9 +617,13 @@ pub fn lewis_stress(ft: f64, face: f64, module: f64, y: f64, k: f64) -> f64 {
 /// One member of a mesh to rate.
 #[derive(Clone, Debug)]
 pub struct Member {
+    /// The member's name in facts and warnings.
     pub name: String,
+    /// Its teeth.
     pub gear: Involute,
+    /// Internal (ring) teeth.
     pub internal: bool,
+    /// Its material.
     pub material: Material,
     /// Load cycles over the required life (0: endurance).
     pub cycles: f64,
@@ -544,47 +634,73 @@ pub struct Member {
 /// A mesh to rate: gear 1 must be external.
 #[derive(Clone, Debug)]
 pub struct MeshLoad {
+    /// The two members.
     pub members: [Member; 2],
+    /// Their mesh.
     pub mesh: Mesh,
     /// Face width carrying load (mm).
     pub face: f64,
     /// Overlap ratio used (herringbone: one half's).
     pub overlap: f64,
-    /// Nominal tangential force at the reference circle (N), pitch line velocity (m/s).
+    /// Nominal tangential force at the reference circle (N).
     pub ft: f64,
+    /// Pitch line velocity (m/s).
     pub v: f64,
+    /// Application factor KA.
     pub ka: f64,
+    /// ISO 1328 accuracy grade.
     pub quality: u8,
     /// Face load factor KHβ = KFβ.
     pub k_beta: f64,
 }
 
+/// One member's rating.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct MemberRating {
+    /// Single pair contact factor ZB (or ZD).
     pub z_b: f64,
+    /// Contact stress σH (MPa).
     pub sigma_h: f64,
+    /// Life factor for pitting ZNT.
     pub z_nt: f64,
+    /// Contact safety SH.
     pub s_h: f64,
+    /// Form factor YF.
     pub y_f: f64,
+    /// Stress correction factor YS.
     pub y_s: f64,
+    /// Helix factor for the root Yβ.
     pub y_beta: f64,
+    /// Life factor for bending YNT.
     pub y_nt: f64,
+    /// Mean stress factor YM.
     pub y_m: f64,
+    /// Root stress σF (MPa).
     pub sigma_f: f64,
+    /// Bending safety SF.
     pub s_f: f64,
-    /// Lewis (external gears only).
+    /// Lewis form factor Y (external gears only).
     pub lewis_y: f64,
+    /// Lewis bending stress (MPa; external gears only).
     pub lewis_sigma: f64,
 }
 
+/// A mesh's rating.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct MeshRating {
+    /// Dynamic factor KV.
     pub kv: f64,
+    /// Zone factor ZH.
     pub z_h: f64,
+    /// Elasticity factor ZE (√MPa).
     pub z_e: f64,
+    /// Contact ratio factor Zε.
     pub z_eps: f64,
+    /// Helix factor for pitting Zβ.
     pub z_beta: f64,
+    /// Nominal contact stress σH0 (MPa).
     pub sigma_h0: f64,
+    /// Each member's rating.
     pub members: [MemberRating; 2],
 }
 
@@ -603,10 +719,26 @@ pub fn rate_mesh(l: &MeshLoad) -> MeshRating {
     let z_eps = contact_ratio_factor(ea, eb);
     let z_beta = helix_factor_contact(g1.helix);
     let d1 = 2.0 * g1.r();
-    let uf = if internal { (u - 1.0) / u } else { (u + 1.0) / u };
+    let uf = if internal {
+        (u - 1.0) / u
+    } else {
+        (u + 1.0) / u
+    };
     let sigma_h0 = z_h * z_e * z_eps * z_beta * (l.ft / (d1 * l.face) * uf.max(0.0)).sqrt();
-    let (zp, uk) = if internal || z1 <= z2 { (z1, u) } else { (z2, 1.0 / u) };
-    let kv = dynamic_factor(l.quality, zp, uk, l.v, l.ka * l.ft / l.face, g1.helix != 0.0, eb);
+    let (zp, uk) = if internal || z1 <= z2 {
+        (z1, u)
+    } else {
+        (z2, 1.0 / u)
+    };
+    let kv = dynamic_factor(
+        l.quality,
+        zp,
+        uk,
+        l.v,
+        l.ka * l.ft / l.face,
+        g1.helix != 0.0,
+        eb,
+    );
     let k = l.ka * kv * l.k_beta;
     // Single pair contact factors ZB (gear 1) and ZD (gear 2), ISO 6336-2 (external only).
     let zbd = |ga: &Involute, gb: &Involute| -> f64 {
@@ -624,14 +756,22 @@ pub fn rate_mesh(l: &MeshLoad) -> MeshRating {
     };
     let zb = [zbd(g1, g2), zbd(g2, g1)];
     let mut members = [MemberRating::default(); 2];
-    for (i, mem) in l.members.iter().enumerate() {
+    for ((mem, z_b), out) in l.members.iter().zip(zb).zip(members.iter_mut()) {
         let d = mem.material.data();
-        let sigma_h = zb[i] * sigma_h0 * k.sqrt();
-        let z_nt = if d.plastic { 1.0 } else { life_factor(d.zn, mem.cycles) };
+        let sigma_h = z_b * sigma_h0 * k.sqrt();
+        let z_nt = if d.plastic {
+            1.0
+        } else {
+            life_factor(d.zn, mem.cycles)
+        };
         let rf = root_form(&mem.gear, ea, mem.internal);
         let y_beta = helix_factor_root(mem.gear.helix, eb);
         let sigma_f = l.ft / (l.face * mem.gear.module) * rf.yf * rf.ys * y_beta * k;
-        let y_nt = if d.plastic { 1.0 } else { life_factor(d.yn, mem.cycles) };
+        let y_nt = if d.plastic {
+            1.0
+        } else {
+            life_factor(d.yn, mem.cycles)
+        };
         let y_m = if mem.idler { 0.7 } else { 1.0 };
         let (lewis_y, lewis_sigma) = if mem.internal {
             (0.0, 0.0)
@@ -639,8 +779,8 @@ pub fn rate_mesh(l: &MeshLoad) -> MeshRating {
             let y = lewis_form_factor(&mem.gear);
             (y, lewis_stress(l.ft, l.face, mem.gear.module, y, l.ka * kv))
         };
-        members[i] = MemberRating {
-            z_b: zb[i],
+        *out = MemberRating {
+            z_b,
             sigma_h,
             z_nt,
             s_h: d.sigma_h_lim * z_nt / sigma_h,
@@ -655,11 +795,20 @@ pub fn rate_mesh(l: &MeshLoad) -> MeshRating {
             lewis_sigma,
         };
     }
-    MeshRating { kv, z_h, z_e, z_eps, z_beta, sigma_h0, members }
+    MeshRating {
+        kv,
+        z_h,
+        z_e,
+        z_eps,
+        z_beta,
+        sigma_h0,
+        members,
+    }
 }
 
-/// Minimum safeties below which a warning is given.
+/// The bending safety below which a warning is given.
 pub const SF_MIN: f64 = 1.4;
+/// The contact safety below which a warning is given.
 pub const SH_MIN: f64 = 1.0;
 
 fn f(p: &mut Plan, label: impl Into<String>, value: f64) {
@@ -671,7 +820,10 @@ fn warn_member(p: &mut Plan, name: &str, mat: Material, r: &MemberRating) {
     if r.s_f < 1.0 {
         p.warn(format!("{name}: root stress {:.0} MPa is over what {label} takes (SF {:.2}): the teeth will break; use a bigger module, wider face or stronger material", r.sigma_f, r.s_f));
     } else if r.s_f < SF_MIN {
-        p.warn(format!("{name}: bending safety SF {:.2} is under {SF_MIN} (root stress {:.0} MPa, {label})", r.s_f, r.sigma_f));
+        p.warn(format!(
+            "{name}: bending safety SF {:.2} is under {SF_MIN} (root stress {:.0} MPa, {label})",
+            r.s_f, r.sigma_f
+        ));
     }
     if r.s_h < SH_MIN {
         p.warn(format!("{name}: contact safety SH {:.2} is under {SH_MIN} (contact stress {:.0} MPa, {label}): the flanks will pit or wear; use a wider face, bigger gears or harder material", r.s_h, r.sigma_h));
@@ -680,13 +832,25 @@ fn warn_member(p: &mut Plan, name: &str, mat: Material, r: &MemberRating) {
 
 /// Facts and warnings for one rated mesh; `pre` names the mesh in a set with several.
 fn mesh_facts(p: &mut Plan, pre: &str, l: &MeshLoad, r: &MeshRating) {
-    let pre = if pre.is_empty() { String::new() } else { format!("{pre}: ") };
+    let pre = if pre.is_empty() {
+        String::new()
+    } else {
+        format!("{pre}: ")
+    };
     f(p, format!("{pre}pitch line velocity (m/s)"), l.v);
     f(p, format!("{pre}tangential force Ft (N)"), l.ft);
     let g1 = &l.members[0].gear;
-    f(p, format!("{pre}radial force Fr (N)"), l.ft * l.mesh.working_pressure_angle.tan());
+    f(
+        p,
+        format!("{pre}radial force Fr (N)"),
+        l.ft * l.mesh.working_pressure_angle.tan(),
+    );
     if g1.helix != 0.0 {
-        f(p, format!("{pre}axial force Fa (N)"), l.ft * g1.helix.tan().abs());
+        f(
+            p,
+            format!("{pre}axial force Fa (N)"),
+            l.ft * g1.helix.tan().abs(),
+        );
     }
     f(p, format!("{pre}dynamic factor KV"), r.kv);
     f(p, format!("{pre}zone factor ZH"), r.z_h);
@@ -705,7 +869,11 @@ fn mesh_facts(p: &mut Plan, pre: &str, l: &MeshLoad, r: &MeshRating) {
         f(p, format!("{pre}{n} bending safety SF"), mr.s_f);
         if mr.lewis_y > 0.0 {
             f(p, format!("{pre}{n} Lewis form factor Y"), mr.lewis_y);
-            f(p, format!("{pre}{n} Lewis bending stress (MPa)"), mr.lewis_sigma);
+            f(
+                p,
+                format!("{pre}{n} Lewis bending stress (MPa)"),
+                mr.lewis_sigma,
+            );
         }
         warn_member(p, n, m.material, mr);
     }
@@ -723,8 +891,14 @@ fn load_facts(p: &mut Plan, l: &Load, who: &str) {
 }
 
 fn summary(p: &mut Plan, ratings: &[MeshRating], materials: &[Material]) {
-    let sf = ratings.iter().flat_map(|r| r.members.iter().map(|m| m.s_f)).fold(f64::INFINITY, f64::min);
-    let sh = ratings.iter().flat_map(|r| r.members.iter().map(|m| m.s_h)).fold(f64::INFINITY, f64::min);
+    let sf = ratings
+        .iter()
+        .flat_map(|r| r.members.iter().map(|m| m.s_f))
+        .fold(f64::INFINITY, f64::min);
+    let sh = ratings
+        .iter()
+        .flat_map(|r| r.members.iter().map(|m| m.s_h))
+        .fold(f64::INFINITY, f64::min);
     if sf.is_finite() {
         f(p, "minimum bending safety SF", sf);
     }
@@ -741,11 +915,29 @@ fn plastic_note(p: &mut Plan, materials: &[Material]) {
 }
 
 fn cycles(l: &Load, rpm: f64, per_rev: f64) -> f64 {
-    if l.life_hours > 0.0 { 60.0 * rpm.abs() * l.life_hours * per_rev } else { 0.0 }
+    if l.life_hours > 0.0 {
+        60.0 * rpm.abs() * l.life_hours * per_rev
+    } else {
+        0.0
+    }
 }
 
-fn member(name: &str, gear: Involute, internal: bool, material: Material, cycles: f64, idler: bool) -> Member {
-    Member { name: name.into(), gear, internal, material, cycles, idler }
+fn member(
+    name: &str,
+    gear: Involute,
+    internal: bool,
+    material: Material,
+    cycles: f64,
+    idler: bool,
+) -> Member {
+    Member {
+        name: name.into(),
+        gear,
+        internal,
+        material,
+        cycles,
+        idler,
+    }
 }
 
 /// Adds the load rating to a plan (the spec's load is given).
@@ -760,25 +952,48 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
             let helix = if s.kind == Kind::Spur { 0.0 } else { s.helix };
             let g1 = s.involute(s.teeth, s.shift, helix);
             let mut x2 = s.shift2;
-            if s.kind == Kind::Pair
-                && s.center_distance > 0.0
-            {
-                if let Some(sum) = shift_sum_for_center(&g1, &s.involute(s.teeth2, 0.0, -helix), s.center_distance) {
+            if s.kind == Kind::Pair && s.center_distance > 0.0 {
+                if let Some(sum) =
+                    shift_sum_for_center(&g1, &s.involute(s.teeth2, 0.0, -helix), s.center_distance)
+                {
                     x2 = sum - s.shift;
                 }
             }
             let g2 = s.involute(s.teeth2, x2, -helix);
             let herring = s.kind == Kind::Herringbone;
             let mesh = mesh_external(&g1, &g2, face);
-            let overlap = if herring { mesh.overlap_ratio / 2.0 } else { mesh.overlap_ratio };
+            let overlap = if herring {
+                mesh.overlap_ratio / 2.0
+            } else {
+                mesh.overlap_ratio
+            };
             let n2 = n * g1.z() / g2.z();
-            let (a, b) = if s.kind == Kind::Pair { ("gear 1", "gear 2") } else { ("gear", "mate") };
+            let (a, b) = if s.kind == Kind::Pair {
+                ("gear 1", "gear 2")
+            } else {
+                ("gear", "mate")
+            };
             if s.kind != Kind::Pair {
-                f(p, "load: rated against a mate of teeth (teeth 2)", f64::from(s.teeth2));
+                f(
+                    p,
+                    "load: rated against a mate of teeth (teeth 2)",
+                    f64::from(s.teeth2),
+                );
             }
-            load_facts(p, l, if s.kind == Kind::Pair { "gear 1" } else { "the gear" });
+            load_facts(
+                p,
+                l,
+                if s.kind == Kind::Pair {
+                    "gear 1"
+                } else {
+                    "the gear"
+                },
+            );
             let ml = MeshLoad {
-                members: [member(a, g1, false, l.material, cycles(l, n, 1.0), false), member(b, g2, false, l.material2, cycles(l, n2, 1.0), false)],
+                members: [
+                    member(a, g1, false, l.material, cycles(l, n, 1.0), false),
+                    member(b, g2, false, l.material2, cycles(l, n2, 1.0), false),
+                ],
                 mesh,
                 face,
                 overlap,
@@ -791,7 +1006,11 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
             let r = rate_mesh(&ml);
             mesh_facts(p, "", &ml, &r);
             if herring {
-                f(p, "axial force per half, cancelling (N)", ml.ft * g1.helix.tan().abs());
+                f(
+                    p,
+                    "axial force per half, cancelling (N)",
+                    ml.ft * g1.helix.tan().abs(),
+                );
             }
             summary(p, &[r], &[l.material, l.material2]);
         }
@@ -800,12 +1019,23 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
             let ring = s.involute(s.teeth, s.shift, s.helix);
             let pinion = s.involute(s.teeth2, s.shift2, s.helix);
             let mesh = mesh_internal(&pinion, &Internal { gear: ring }, face);
-            f(p, "load: rated against a pinion of teeth (teeth 2)", f64::from(s.teeth2));
+            f(
+                p,
+                "load: rated against a pinion of teeth (teeth 2)",
+                f64::from(s.teeth2),
+            );
             load_facts(p, l, "the ring");
             let np = n * ring.z() / pinion.z();
             let ml = MeshLoad {
                 members: [
-                    member("pinion", pinion, false, l.material2, cycles(l, np, 1.0), false),
+                    member(
+                        "pinion",
+                        pinion,
+                        false,
+                        l.material2,
+                        cycles(l, np, 1.0),
+                        false,
+                    ),
                     member("ring", ring, true, l.material, cycles(l, n, 1.0), false),
                 ],
                 mesh,
@@ -825,13 +1055,12 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
         Kind::Bevel | Kind::SpiralBevel => bevel(s, p),
         Kind::Worm => worm(s, p),
         Kind::CrossedHelical => crossed(s, p),
-        _ => p.warn(format!("load rating isn't available for {}", s.kind.label().to_lowercase())),
+        _ => p.warn(format!(
+            "load rating isn't available for {}",
+            s.kind.label().to_lowercase()
+        )),
     }
 }
-
-#[cfg(test)]
-#[path = "strength_tests.rs"]
-mod tests;
 
 /// Planet mesh load factor Kγ by planet count (typical values, cf. AGMA 6123-B06, no floating
 /// member).
@@ -867,7 +1096,11 @@ fn planetary(s: &Spec, p: &mut Plan) {
     let v = PI * 2.0 * sun.r() * n_sun_rel / 60_000.0;
     load_facts(p, l, "the sun");
     f(p, "load: planet load sharing factor Kγ", kg);
-    f(p, "load: carrier output torque, ring fixed (N·m)", l.torque_nm() * (1.0 + fzr / fzs));
+    f(
+        p,
+        "load: carrier output torque, ring fixed (N·m)",
+        l.torque_nm() * (1.0 + fzr / fzs),
+    );
     let ring_mat = l.material3.unwrap_or(l.material2);
     let common = |members: [Member; 2], mesh: Mesh| MeshLoad {
         members,
@@ -882,15 +1115,43 @@ fn planetary(s: &Spec, p: &mut Plan) {
     };
     let a = common(
         [
-            member("sun", sun, false, l.material, cycles(l, n_sun_rel, f64::from(np)), false),
-            member("planet", planet, false, l.material2, cycles(l, n_planet_rel, 1.0), true),
+            member(
+                "sun",
+                sun,
+                false,
+                l.material,
+                cycles(l, n_sun_rel, f64::from(np)),
+                false,
+            ),
+            member(
+                "planet",
+                planet,
+                false,
+                l.material2,
+                cycles(l, n_planet_rel, 1.0),
+                true,
+            ),
         ],
         m_sp,
     );
     let b = common(
         [
-            member("planet", planet, false, l.material2, cycles(l, n_planet_rel, 1.0), true),
-            member("ring", ring, true, ring_mat, cycles(l, n_carrier, f64::from(np)), false),
+            member(
+                "planet",
+                planet,
+                false,
+                l.material2,
+                cycles(l, n_planet_rel, 1.0),
+                true,
+            ),
+            member(
+                "ring",
+                ring,
+                true,
+                ring_mat,
+                cycles(l, n_carrier, f64::from(np)),
+                false,
+            ),
         ],
         m_pr,
     );
@@ -907,7 +1168,11 @@ fn bevel(s: &Spec, p: &mut Plan) {
     let (z1, z2) = (f64::from(s.teeth), f64::from(s.teeth2));
     let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
     let d2 = sigma - d1;
-    let bm = if s.kind == Kind::SpiralBevel { s.spiral_angle.to_radians() } else { 0.0 };
+    let bm = if s.kind == Kind::SpiralBevel {
+        s.spiral_angle.to_radians()
+    } else {
+        0.0
+    };
     let re = s.module * z1 / 2.0 / d1.sin();
     let b = s.face_width.min(re * 0.45);
     let mt = s.module * (1.0 - 0.5 * b / re);
@@ -938,8 +1203,22 @@ fn bevel(s: &Spec, p: &mut Plan) {
     f(p, "mean pitch diameter gear 1", dm1);
     let ml = MeshLoad {
         members: [
-            member("gear 1", g1, false, l.material, cycles(l, l.speed, 1.0), false),
-            member("gear 2", g2, false, l.material2, cycles(l, l.speed * z1 / z2, 1.0), false),
+            member(
+                "gear 1",
+                g1,
+                false,
+                l.material,
+                cycles(l, l.speed, 1.0),
+                false,
+            ),
+            member(
+                "gear 2",
+                g2,
+                false,
+                l.material2,
+                cycles(l, l.speed * z1 / z2, 1.0),
+                false,
+            ),
         ],
         mesh,
         face: 0.85 * b,
@@ -980,7 +1259,11 @@ fn worm(s: &Spec, p: &mut Plan) {
     let m = s.module;
     let z1 = f64::from(s.starts.max(1));
     let zw = s.teeth;
-    let d1 = if s.worm_diameter > 0.0 { s.worm_diameter } else { 10.0 * m };
+    let d1 = if s.worm_diameter > 0.0 {
+        s.worm_diameter
+    } else {
+        10.0 * m
+    };
     let gamma = (PI * m * z1 / (PI * d1)).atan();
     let an = s.pressure_angle.to_radians();
     let wheel = Involute {
@@ -995,7 +1278,15 @@ fn worm(s: &Spec, p: &mut Plan) {
         virtual_teeth: 0.0,
     };
     let ra1 = d1 / 2.0 + s.rack.addendum * m;
-    let face = s.face_width.min(2.0 * (ra1 * ra1 - (d1 / 2.0 - m) * (d1 / 2.0 - m)).max(0.0).sqrt() + m).max(s.face_width.min(d1));
+    let face = s
+        .face_width
+        .min(
+            2.0 * (ra1 * ra1 - (d1 / 2.0 - m) * (d1 / 2.0 - m))
+                .max(0.0)
+                .sqrt()
+                + m,
+        )
+        .max(s.face_width.min(d1));
     let t1 = l.torque_nm();
     let n1 = l.speed;
     let vs = PI * d1 * n1 / (60_000.0 * gamma.cos());
@@ -1019,15 +1310,24 @@ fn worm(s: &Spec, p: &mut Plan) {
     f(p, "efficiency, wheel driving (≤ 0 locks)", eta_back);
     let rho0 = (0.15 / an.cos()).atan();
     let locks = gamma < rho0;
-    f(p, "self-locking at rest (1 yes, 0 no)", if locks { 1.0 } else { 0.0 });
+    f(
+        p,
+        "self-locking at rest (1 yes, 0 no)",
+        if locks { 1.0 } else { 0.0 },
+    );
     if l.speed > 0.0 {
-        f(p, "heat to remove (kW)", l.power_kw() * (1.0 - eta.max(0.0)));
+        f(
+            p,
+            "heat to remove (kW)",
+            l.power_kw() * (1.0 - eta.max(0.0)),
+        );
     }
     // The wheel as a helical gear meshing a rack (the worm's axial section): approximate.
     let ka = l.application_factor;
     let kv = (1200.0 + v2 * 196.85) / 1200.0;
     let at = wheel.alpha_t();
-    let ea = (((wheel.ra().powi(2) - wheel.rb().powi(2)).max(0.0)).sqrt() - wheel.r() * at.sin() + s.rack.addendum * wheel.module / at.sin())
+    let ea = (((wheel.ra().powi(2) - wheel.rb().powi(2)).max(0.0)).sqrt() - wheel.r() * at.sin()
+        + s.rack.addendum * wheel.module / at.sin())
         / wheel.base_pitch();
     let eb = 0.0;
     let mat_w = l.material;
@@ -1035,13 +1335,31 @@ fn worm(s: &Spec, p: &mut Plan) {
     let z_h = zone_factor(&wheel, at);
     let z_e = elasticity_factor(mat_w, mat_s);
     let z_eps = contact_ratio_factor(ea, eb);
-    let sigma_h = z_h * z_e * z_eps * helix_factor_contact(gamma) * (ft2 / (d2 * face)).sqrt() * (ka * kv).sqrt();
+    let sigma_h = z_h
+        * z_e
+        * z_eps
+        * helix_factor_contact(gamma)
+        * (ft2 / (d2 * face)).sqrt()
+        * (ka * kv).sqrt();
     let dw = mat_w.data();
     let cyc = cycles(l, n2, 1.0);
-    let s_h = dw.sigma_h_lim * if dw.plastic { 1.0 } else { life_factor(dw.zn, cyc) } / sigma_h;
+    let s_h = dw.sigma_h_lim
+        * if dw.plastic {
+            1.0
+        } else {
+            life_factor(dw.zn, cyc)
+        }
+        / sigma_h;
     let rf = root_form(&wheel, ea, false);
-    let sigma_f = ft2 / (face * wheel.module) * rf.yf * rf.ys * helix_factor_root(gamma, eb) * ka * kv;
-    let s_f = dw.sigma_fe * if dw.plastic { 1.0 } else { life_factor(dw.yn, cyc) } / sigma_f;
+    let sigma_f =
+        ft2 / (face * wheel.module) * rf.yf * rf.ys * helix_factor_root(gamma, eb) * ka * kv;
+    let s_f = dw.sigma_fe
+        * if dw.plastic {
+            1.0
+        } else {
+            life_factor(dw.yn, cyc)
+        }
+        / sigma_f;
     f(p, "dynamic factor KV (worm)", kv);
     f(p, "wheel contact stress σH, approximate (MPa)", sigma_h);
     f(p, "wheel contact safety SH, approximate", s_h);
@@ -1051,10 +1369,22 @@ fn worm(s: &Spec, p: &mut Plan) {
     f(p, "wheel bending safety SF", s_f);
     f(p, "minimum bending safety SF", s_f);
     f(p, "minimum contact safety SH", s_h);
-    let mr = MemberRating { sigma_h, s_h, sigma_f, s_f, ..MemberRating::default() };
+    let mr = MemberRating {
+        sigma_h,
+        s_h,
+        sigma_f,
+        s_f,
+        ..MemberRating::default()
+    };
     warn_member(p, "wheel", mat_w, &mr);
     if mat_w != Material::Bronze
-        || !matches!(mat_s, Material::SteelCaseHardened | Material::SteelThroughHardened | Material::SteelNitrided | Material::SteelNormalized)
+        || !matches!(
+            mat_s,
+            Material::SteelCaseHardened
+                | Material::SteelThroughHardened
+                | Material::SteelNitrided
+                | Material::SteelNormalized
+        )
     {
         p.warn("worm friction and efficiency assume a steel worm on a bronze wheel; other pairs run with more friction");
     }
@@ -1074,12 +1404,24 @@ fn crossed(s: &Spec, p: &mut Plan) {
     load_facts(p, l, "gear 1");
     f(p, "gear 1 tangential force Ft (N)", ft1);
     f(p, "gear 1 axial force Fa (N)", ft1 * b1.tan().abs());
-    f(p, "gear 2 tangential force (N)", fnn * an.cos() * b2.cos().abs());
+    f(
+        p,
+        "gear 2 tangential force (N)",
+        fnn * an.cos() * b2.cos().abs(),
+    );
     f(p, "radial force Fr (N)", fnn * an.sin());
     let v1 = PI * 2.0 * g1.r() * l.speed / 60_000.0;
     if l.speed > 0.0 {
-        f(p, "sliding velocity (m/s)", v1 * sigma.sin().abs() / b2.cos().abs().max(1e-6));
+        f(
+            p,
+            "sliding velocity (m/s)",
+            v1 * sigma.sin().abs() / b2.cos().abs().max(1e-6),
+        );
     }
     p.warn("crossed helical gears touch at a point: no stress rating, only forces; they suit light loads");
     plastic_note(p, &[l.material, l.material2]);
 }
+
+#[cfg(test)]
+#[path = "strength_tests.rs"]
+mod tests;

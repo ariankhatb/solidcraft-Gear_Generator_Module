@@ -50,9 +50,7 @@ pub mod blocks;
 pub mod body;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod clearance;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod coupon;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod cycloid;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod design;
@@ -64,7 +62,6 @@ pub mod drivetrain;
 pub mod elliptic;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod equations;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod face_gear;
 pub mod geom;
 pub mod hub;
@@ -77,13 +74,11 @@ pub mod items;
 pub mod mesh2d;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod mesh3d;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod octoid;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 mod par;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod plan;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod pulley;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod select;
@@ -91,11 +86,8 @@ pub mod select;
 pub mod simple;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod sketch_rules;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod sprocket;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod strength;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod worm;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod wrap;
@@ -150,8 +142,9 @@ mod test_util;
 mod tests;
 
 #[cfg(test)]
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 mod coupon_tests;
+#[cfg(test)]
+mod table_parity_tests;
 #[cfg(test)]
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 mod drivetrain_tests;

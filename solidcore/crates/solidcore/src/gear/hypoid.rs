@@ -8,7 +8,7 @@
 //!
 //! - The ring gear's axis is z; the pinion's axis is square to the common perpendicular (y) at
 //!   the shaft angle Σ, `offset` (E) away. The ring gear's outer pitch diameter and face width
-//!   give its mean pitch radius r_m2 = (d_e2 − b2·sin δ2) / 2.
+//!   give its mean pitch radius `r_m2 = (d_e2 − b2·sin δ2) / 2`.
 //! - The two pitch cones touch at the mean point P with a common tangent plane: P is on the
 //!   gear's mean pitch circle, the gear cone's normal there is the pinion cone's (reversed), and
 //!   that normal lies in the pinion's axial plane through P. That fixes the pinion axis' height
@@ -16,20 +16,20 @@
 //! - The two cone generatrices through P make the offset angle ε′ in the pitch plane, so the
 //!   tooth line through P has spiral angle β1 against the pinion's generatrix and β2 = β1 − ε′
 //!   against the gear's: the pinion's spiral angle is the larger one.
-//! - The normal pitches agree at P: r_m1·cos β1 / z1 = r_m2·cos β2 / z2. Solved for P's angular
+//! - The normal pitches agree at P: `r_m1·cos β1 / z1 = r_m2·cos β2 / z2`. Solved for P's angular
 //!   position this makes the pinion larger than a bevel pinion of the same ratio by
 //!   cos β2 / cos β1 (its "enlargement"), and makes the two pitch surfaces slide on each other
 //!   along the tooth line only.
 //! - One more condition is needed to settle the cones. ISO 23509 Method 1 iterates the wheel
-//!   pitch angle until the limit radius of lengthwise curvature ρ_lim equals the tooth line's
+//!   pitch angle until the limit radius of lengthwise curvature `ρ_lim` equals the tooth line's
 //!   curvature (the face-milling cutter's radius). The tooth line here is a logarithmic spiral
 //!   (constant spiral angle), whose curvature radius in the developed pitch cone is
-//!   R_m2 / sin β2, so δ2 is solved for ρ_lim = R_m2 / sin β2, starting from the bevel value
+//!   `R_m2 / sin β2`, so δ2 is solved for `ρ_lim = R_m2 / sin β2`, starting from the bevel value
 //!   tan δ2 = u·sin Σ / (1 + u·cos Σ) (it lands within a degree or two of it; a real face-milled
 //!   set with a small cutter has a flatter wheel cone, e.g. 61° instead of 72° at 15:45).
-//!   Given δ2 and r_m2, the rest follows from the tangent-plane and normal-pitch conditions
+//!   Given δ2 and `r_m2`, the rest follows from the tangent-plane and normal-pitch conditions
 //!   (test `a_chosen_wheel_cone_gives_a_consistent_offset_set`).
-//! - Depths are Gleason's: mean working depth 2·m_mn, gear addendum c·h with
+//! - Depths are Gleason's: mean working depth `2·m_mn`, gear addendum c·h with
 //!   c = 0.21 + 0.29 / u², the pinion's the rest (long addendum pinion), clearance from the basic
 //!   rack. The limit pressure angle (ISO 23509) is taken off one flank's pressure angle and added
 //!   to the other's, so the two sides of the pinion's teeth work alike.
@@ -66,14 +66,18 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::axes::{add, cross, dot, len, mul, num, sub};
-use crate::gear::geom::{Outline, Region, Seg, V2, wrap_period};
+use crate::gear::geom::{wrap_period, Outline, Region, Seg, V2};
 use crate::gear::plan::{Body, Frame, Op, Plan, PreviewGear, Spec, Step, Unit};
 
 type V3 = [f64; 3];
 
 fn unit(a: V3) -> V3 {
     let l = len(a);
-    if l > 1e-300 { mul(a, 1.0 / l) } else { [0.0, 0.0, 1.0] }
+    if l > 1e-300 {
+        mul(a, 1.0 / l)
+    } else {
+        [0.0, 0.0, 1.0]
+    }
 }
 
 /// A hypoid set's pitch cones, spiral angles and proportions, in a frame with the ring gear's
@@ -81,37 +85,54 @@ fn unit(a: V3) -> V3 {
 /// right-hand set is this one mirrored in y).
 #[derive(Clone, Debug)]
 pub struct Design {
+    /// Pinion tooth count.
     pub z1: f64,
+    /// Ring gear tooth count.
     pub z2: f64,
-    /// Shaft angle Σ and offset E.
+    /// Shaft angle Σ (radians).
     pub sigma: f64,
+    /// Offset E between the axes (mm).
     pub offset: f64,
-    /// Pitch cone angles δ1, δ2.
+    /// Pinion pitch cone angle δ1 (radians).
     pub delta1: f64,
+    /// Ring gear pitch cone angle δ2 (radians).
     pub delta2: f64,
-    /// Mean spiral angles (magnitudes) β1 > β2 and the offset angle in the pitch plane ε′.
+    /// Pinion mean spiral angle β1 (magnitude, radians), the larger of the two.
     pub beta1: f64,
+    /// Ring gear mean spiral angle β2 (magnitude, radians).
     pub beta2: f64,
+    /// Offset angle ε′ in the pitch plane: β1 − β2.
     pub eps_pitch: f64,
-    /// Where the mean point lies round each axis: the angle from the plane through the axis
-    /// parallel to the other axis to the axial plane through P (gear, pinion).
+    /// Where the mean point lies round the gear's axis: the angle from the plane through the
+    /// axis parallel to the pinion's axis to the axial plane through P.
     pub eps_gear: f64,
+    /// The same angle round the pinion's axis.
     pub eta_pinion: f64,
-    /// Mean pitch radii, mean cone distances, the gear's outer cone distance and pitch radius,
-    /// its face width.
+    /// Pinion mean pitch radius.
     pub rm1: f64,
+    /// Ring gear mean pitch radius.
     pub rm2: f64,
+    /// Pinion mean cone distance.
     pub cone_m1: f64,
+    /// Ring gear mean cone distance.
     pub cone_m2: f64,
+    /// Ring gear outer cone distance.
     pub cone_e2: f64,
+    /// Ring gear outer pitch radius.
     pub re2: f64,
+    /// Ring gear face width b2.
     pub b2: f64,
-    /// Mean normal module, mean addenda and dedenda, clearance.
+    /// Mean normal module.
     pub mmn: f64,
+    /// Pinion mean addendum.
     pub ha1: f64,
+    /// Pinion mean dedendum.
     pub hf1: f64,
+    /// Ring gear mean addendum.
     pub ha2: f64,
+    /// Ring gear mean dedendum.
     pub hf2: f64,
+    /// Tip to root clearance.
     pub clearance: f64,
     /// The limit pressure angle (ISO 23509), signed.
     pub alpha_lim: f64,
@@ -119,16 +140,21 @@ pub struct Design {
     pub side: f64,
     /// The crossing point's height on the gear axis.
     pub h: f64,
-    /// The mean point, the gear cone's outward normal there, the pinion's axis direction (towards
-    /// its apex), the crossing point on the pinion's axis, the two pitch apexes and the tooth
-    /// line's direction at P (towards the apexes).
+    /// The mean point P.
     pub p: V3,
+    /// The gear cone's outward normal at P.
     pub n2: V3,
+    /// The pinion's axis direction, towards its apex.
     pub a1: V3,
+    /// The crossing point on the pinion's axis.
     pub o1: V3,
+    /// The pinion's pitch apex.
     pub apex1: V3,
+    /// The ring gear's pitch apex.
     pub apex2: V3,
+    /// The tooth line's direction at P, towards the apexes.
     pub tooth: V3,
+    /// Warnings about the proportions, for the plan.
     pub warnings: Vec<String>,
 }
 
@@ -200,7 +226,20 @@ impl Setup {
         }
         let eps = dot(cross(g2, g1), n2).atan2(dot(g2, g1));
         let res = rm1 * self.beta1.cos() * self.z2 - self.rm2 * (self.beta1 - eps).cos() * self.z1;
-        Some(Trial { phi, h, p, n2, g1, g2, a1, o1, sd1, rm1, eps, res })
+        Some(Trial {
+            phi,
+            h,
+            p,
+            n2,
+            g1,
+            g2,
+            a1,
+            o1,
+            sd1,
+            rm1,
+            eps,
+            res,
+        })
     }
     fn at(&self, phi: f64, e: f64) -> Option<Trial> {
         self.trial(phi, self.height(phi, e)?, e)
@@ -221,7 +260,8 @@ impl Setup {
                 let n = 1500;
                 let mut prev: Option<Trial> = None;
                 for i in 0..=n {
-                    let d = 10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * i as f64 / n as f64);
+                    let d =
+                        10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * i as f64 / n as f64);
                     let phi = PI + dir * d;
                     let cur = self.at(phi, es);
                     if let (Some(a), Some(b)) = (prev, cur) {
@@ -240,8 +280,14 @@ impl Setup {
                                 }
                             }
                             let r = if lo.res.abs() < hi.res.abs() { lo } else { hi };
-                            if ok && r.res.abs() < 1e-7 * scale && r.eps > 0.0 && r.eps < self.beta1 + 1.0 {
-                                let better = best.as_ref().is_none_or(|(b, _)| (r.phi - PI).abs() < (b.phi - PI).abs());
+                            if ok
+                                && r.res.abs() < 1e-7 * scale
+                                && r.eps > 0.0
+                                && r.eps < self.beta1 + 1.0
+                            {
+                                let better = best
+                                    .as_ref()
+                                    .is_none_or(|(b, _)| (r.phi - PI).abs() < (b.phi - PI).abs());
                                 if better {
                                     best = Some((r, side));
                                 }
@@ -273,13 +319,24 @@ pub fn design(s: &Spec) -> Result<Design, String> {
     // The ring gear's spiral angle falls as the offset grows: halve towards the largest offset
     // that keeps it, and whose pinion still has teeth (the offset that is named works).
     let fits = |e: f64| {
-        let t = Spec { offset: e, ..s.clone() };
-        design_iso(&t).is_ok_and(|d| d.beta2 >= least && work_out_design(&t, d).map_or_else(|e| e.contains("twist too fast to loft"), |_| true))
+        let t = Spec {
+            offset: e,
+            ..s.clone()
+        };
+        design_iso(&t).is_ok_and(|d| {
+            d.beta2 >= least
+                && work_out_design(&t, d)
+                    .map_or_else(|e| e.contains("twist too fast to loft"), |_| true)
+        })
     };
     let (mut lo, mut hi) = (0.0, s.offset);
     for _ in 0..14 {
         let mid = 0.5 * (lo + hi);
-        if fits(mid) { lo = mid } else { hi = mid }
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
     }
     // (Near the edge the pinion's teeth may give out unevenly: the offset named is one that works.)
     let mut most = (lo * 100.0).floor() / 100.0;
@@ -340,7 +397,9 @@ fn design_iso(s: &Spec) -> Result<Design, String> {
     };
     // From the bevel estimate a degree at a time towards the crossing (the limit radius grows
     // with the wheel pitch angle, the spiral's own falls), then halving.
-    let Some((f0, _)) = miss(first.delta2) else { return Ok(first) };
+    let Some((f0, _)) = miss(first.delta2) else {
+        return Ok(first);
+    };
     let dir = if f0 > 0.0 { -1.0 } else { 1.0 };
     let step = 1f64.to_radians();
     let (mut lo, mut f_lo) = (first.delta2, f0);
@@ -378,15 +437,19 @@ pub(crate) fn rho_lim(d: &Design) -> f64 {
     let a = d.alpha_lim;
     (d.beta1.tan() - d.beta2.tan())
         / a.cos()
-        / (-a.tan() * (1.0 / (r1 * d.delta1.tan()) + 1.0 / (r2 * d.delta2.tan())) + 1.0 / (r1 * d.beta1.cos()) - 1.0 / (r2 * d.beta2.cos()))
+        / (-a.tan() * (1.0 / (r1 * d.delta1.tan()) + 1.0 / (r2 * d.delta2.tan()))
+            + 1.0 / (r1 * d.beta1.cos())
+            - 1.0 / (r2 * d.beta2.cos()))
 }
 
 /// [`design`], with the ring gear's pitch cone angle and mean pitch radius given instead of
-/// worked out (`fix`: δ2 in radians, r_m2 in mm), as when checking against a published set.
+/// worked out (`fix`: δ2 in radians, `r_m2` in mm), as when checking against a published set.
 fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let (z1, z2) = (f64::from(s.teeth), f64::from(s.teeth2));
     if s.teeth > s.teeth2 {
-        return Err("the pinion (teeth) can't have more teeth than the ring gear (mating teeth)".into());
+        return Err(
+            "the pinion (teeth) can't have more teeth than the ring gear (mating teeth)".into(),
+        );
     }
     if !(0.0..=60.0).contains(&s.spiral_angle) {
         return Err("the pinion's spiral angle must be between 0° and 60°".into());
@@ -405,11 +468,18 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
             let (mut lo, mut hi) = (1e-3, PI - 1e-3);
             for _ in 0..60 {
                 let mid = 0.5 * (lo + hi);
-                if cone(mid) < want { lo = mid } else { hi = mid }
+                if cone(mid) < want {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
             }
             lo.to_degrees()
         };
-        let (least, most) = (edge(10f64.to_radians()).ceil(), edge(85f64.to_radians()).floor());
+        let (least, most) = (
+            edge(10f64.to_radians()).ceil(),
+            edge(85f64.to_radians()).floor(),
+        );
         return Err(if d2 > 85f64.to_radians() {
             format!(
                 "shaft angle too large: use at most {most}° with these teeth (the ring gear would be a crown gear, pitch cone {}°)",
@@ -427,7 +497,14 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
         warnings.push(format!("the face width is over a third of the ring gear's cone distance ({} mm), which makes weak toes", num(cone_e2 / 3.0)));
     }
     let rm2 = fix.map_or((de2 - b2 * d2.sin()) / 2.0, |f| f.1);
-    let setup = Setup { z1, z2, sigma, rm2, d2, beta1: s.spiral_angle.to_radians() };
+    let setup = Setup {
+        z1,
+        z2,
+        sigma,
+        rm2,
+        d2,
+        beta1: s.spiral_angle.to_radians(),
+    };
     let e = s.offset;
     let Some((t, side)) = setup.solve(e) else {
         // The largest offset that still works.
@@ -437,7 +514,11 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
         }
         for _ in 0..14 {
             let mid = 0.5 * (lo + hi);
-            if setup.solve(mid).is_some() { lo = mid } else { hi = mid }
+            if setup.solve(mid).is_some() {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
         return Err(format!(
             "offset too large: use at most {} mm here ({} mm asked; a larger ring gear or spiral angle allows more)",
@@ -470,7 +551,9 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let eta_pinion = dot(radial, down).clamp(-1.0, 1.0).acos();
     // ISO 23509's limit pressure angle.
     let (td1, td2) = (delta1.tan(), d2.tan());
-    let alpha_lim = (-(td1 * td2 / t.eps.cos()) * (cone_m1 * beta1.sin() - cone_m2 * beta2.sin()) / (cone_m1 * td1 + cone_m2 * td2)).atan();
+    let alpha_lim = (-(td1 * td2 / t.eps.cos()) * (cone_m1 * beta1.sin() - cone_m2 * beta2.sin())
+        / (cone_m1 * td1 + cone_m2 * td2))
+        .atan();
     // (A ring gear spiral angle under `LEAST_RING_SPIRAL` is refused by `design`.)
     if e > 0.25 * de2 {
         warnings.push("an offset over a quarter of the ring gear's diameter is more than hypoid sets usually use".into());
@@ -522,6 +605,7 @@ impl Design {
     pub fn g1(&self) -> V3 {
         unit(sub(self.apex1, self.p))
     }
+    /// The ring gear's cone generatrix at P, towards its apex.
     pub fn g2(&self) -> V3 {
         unit(sub(self.apex2, self.p))
     }
@@ -532,7 +616,11 @@ fn wanted(s: &Spec, member: u8) -> bool {
 }
 
 fn name(s: &Spec, base: &str) -> String {
-    if s.name.trim().is_empty() { base.to_string() } else { format!("{} {base}", s.name.trim()) }
+    if s.name.trim().is_empty() {
+        base.to_string()
+    } else {
+        format!("{} {base}", s.name.trim())
+    }
 }
 
 /// Where fit points go along a tooth's side (0 to 1): closer together towards both ends, where a
@@ -568,7 +656,7 @@ pub(crate) struct Form {
     half: f64,
     tan_lo: f64,
     tan_hi: f64,
-    /// cos β2 · r_m2: normal lengths at the mean point per radian round the axis.
+    /// `cos β2 · r_m2`: normal lengths at the mean point per radian round the axis.
     lat: f64,
     /// The toe and the heel: the front and back cones, square to the pitch cone, at these
     /// `mu` (the teeth run from one to the other at every depth).
@@ -605,7 +693,11 @@ pub(crate) fn corners(o: &Outline) -> Vec<V2> {
         match s {
             Seg::Line(a, _) => out.push(*a),
             Seg::Arc { a, b, ccw, .. } => out.push(if *ccw { *a } else { *b }),
-            Seg::Spline(p) => out.extend_from_slice(&p[..p.len() - 1]),
+            Seg::Spline(p) => {
+                if let Some((_, rest)) = p.split_last() {
+                    out.extend_from_slice(rest);
+                }
+            }
             Seg::Circle(c, r) => out.push(*c + V2::new(*r, 0.0)),
         }
     }
@@ -619,119 +711,206 @@ pub(crate) fn corners(o: &Outline) -> Vec<V2> {
 /// outlines are only tried within one tooth (a whole tooth further fits the same).
 pub(crate) fn restarts(sections: &[Outline], teeth: usize) -> Vec<usize> {
     let rings: Vec<Vec<V2>> = sections.iter().map(corners).collect();
-    let m = rings[0].len();
-    let per = if teeth > 0 && m.is_multiple_of(teeth) { m / teeth } else { m };
-    let mut dirs: Vec<V2> = rings[rings.len() - 1].clone();
-    let mut out = Vec::with_capacity(rings.len());
+    let (Some(first), Some(last)) = (rings.first(), rings.last()) else {
+        return Vec::new();
+    };
+    let m = first.len();
+    let per = per_tooth(m, teeth);
+    let mut dirs: Vec<V2> = last.clone();
+    let mut out = Vec::new();
     for r in &rings {
         if r.len() != m {
             out.push(usize::MAX);
             continue;
         }
-        let fit = |k: usize| -> f64 { dirs.iter().enumerate().map(|(i, d)| r[(i + k) % m].dot(*d)).sum() };
-        let base = out.last().copied().filter(|k| *k != usize::MAX).unwrap_or(0);
+        // `r` restarted at `k` (< m), against the section before.
+        let fit = |k: usize| -> f64 {
+            r.iter()
+                .cycle()
+                .skip(k)
+                .zip(&dirs)
+                .map(|(p, d)| p.dot(*d))
+                .sum()
+        };
+        let base = out
+            .last()
+            .copied()
+            .filter(|k| *k != usize::MAX)
+            .unwrap_or(0);
         let mut best = (f64::NEG_INFINITY, base);
         for j in 0..per {
             // Round the previous restart, so a tie keeps it.
-            let k = (base + j + m - per / 2) % m;
+            let Some(k) = (base + j + m - per / 2).checked_rem(m) else {
+                break;
+            };
             let v = fit(k);
             if v > best.0 + 1e-9 * v.abs() {
                 best = (v, k);
             }
         }
         out.push(best.1);
-        dirs = (0..m).map(|i| r[(i + best.1) % m]).collect();
+        dirs = r.iter().cycle().skip(best.1).take(m).copied().collect();
     }
     out
+}
+
+/// Corners a tooth of an `m`-corner outline with `teeth`-fold symmetry has: `m` when the
+/// corners don't split evenly among the teeth (or there are none).
+fn per_tooth(m: usize, teeth: usize) -> usize {
+    m.checked_div(teeth)
+        .filter(|_| m.is_multiple_of(teeth))
+        .unwrap_or(m)
 }
 
 /// Whether the kernel would pair a tooth's segments in one section with others than the same
 /// tooth's same segments in the next (in either order of the sections): the loft between them
 /// would then cut across the flanks.
 pub(crate) fn slips(sections: &[Outline], teeth: usize) -> bool {
-    let m = corners(&sections[0]).len();
-    let per = if teeth > 0 && m.is_multiple_of(teeth) { m / teeth } else { m };
-    let bad = |k: &[usize]| k.contains(&usize::MAX) || k.windows(2).any(|w| !(w[1] + m - w[0]).is_multiple_of(per));
+    // No sections, nothing to line up.
+    let Some(first) = sections.first() else {
+        return false;
+    };
+    let m = corners(first).len();
+    let per = per_tooth(m, teeth);
+    let bad = |k: &[usize]| {
+        k.contains(&usize::MAX)
+            || k.windows(2)
+                .any(|w| matches!(w, [a, b] if !(b + m - a).is_multiple_of(per)))
+    };
     let rev: Vec<Outline> = sections.iter().rev().cloned().collect();
     bad(&restarts(sections, teeth)) || bad(&restarts(&rev, teeth))
 }
 
 /// For `n` ≥ 4 evenly spaced stations, the matrix taking values to a cubic spline's second
 /// derivatives (per unit spacing) with not-a-knot ends: rows M[0] − 2 M[1] + M[2] = 0 (and the
-/// same at the far end) and M[i−1] + 4 M[i] + M[i+1] = 6 (y[i−1] − 2 y[i] + y[i+1]).
-// The elimination indexes rows and columns of one matrix at once, which reads plainest as indices.
-#[allow(clippy::needless_range_loop)]
+/// same at the far end) and M[i−1] + 4 M[i] + M[i+1] = 6 (y[i−1] − 2 y[i] + y[i+1]). Empty
+/// for `n` < 3, which has no such ends.
 pub(crate) fn spline_matrix(n: usize) -> Vec<Vec<f64>> {
+    let (Some(n1), Some(n2), Some(n3)) = (n.checked_sub(1), n.checked_sub(2), n.checked_sub(3))
+    else {
+        return Vec::new();
+    };
     let mut out = vec![vec![0.0f64; n]; n];
     for j in 0..n {
         let mut a = vec![vec![0.0f64; n + 1]; n];
-        a[0][0] = 1.0;
-        a[0][1] = -2.0;
-        a[0][2] = 1.0;
-        a[n - 1][n - 3] = 1.0;
-        a[n - 1][n - 2] = -2.0;
-        a[n - 1][n - 1] = 1.0;
         let y = |i: usize| if i == j { 1.0 } else { 0.0 };
-        for i in 1..n - 1 {
-            a[i][i - 1] = 1.0;
-            a[i][i] = 4.0;
-            a[i][i + 1] = 1.0;
-            a[i][n] = 6.0 * (y(i - 1) - 2.0 * y(i) + y(i + 1));
+        for (i, row) in a.iter_mut().enumerate() {
+            let mut set = |k: usize, v: f64| {
+                if let Some(x) = row.get_mut(k) {
+                    *x = v;
+                }
+            };
+            if i == 0 {
+                set(0, 1.0);
+                set(1, -2.0);
+                set(2, 1.0);
+            } else if i == n1 {
+                set(n3, 1.0);
+                set(n2, -2.0);
+                set(n1, 1.0);
+            } else {
+                set(i - 1, 1.0);
+                set(i, 4.0);
+                set(i + 1, 1.0);
+                set(n, 6.0 * (y(i - 1) - 2.0 * y(i) + y(i + 1)));
+            }
         }
         // Gauss-Jordan with partial pivoting.
         for c in 0..n {
-            let p = (c..n).max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs())).unwrap_or(c);
-            a.swap(c, p);
-            for r in 0..n {
-                if r != c && a[r][c] != 0.0 {
-                    let f = a[r][c] / a[c][c];
-                    for k in c..=n {
-                        a[r][k] -= f * a[c][k];
+            let mag = |i: usize| a.get(i).and_then(|row| row.get(c)).map_or(0.0, |v| v.abs());
+            let p = (c..n)
+                .max_by(|x, y| mag(*x).total_cmp(&mag(*y)))
+                .unwrap_or(c);
+            if p != c {
+                if let (Some(rp), Some(rc)) = (a.get(p).cloned(), a.get(c).cloned()) {
+                    if let Some(x) = a.get_mut(c) {
+                        *x = rp;
+                    }
+                    if let Some(x) = a.get_mut(p) {
+                        *x = rc;
+                    }
+                }
+            }
+            let Some(pivot) = a.get(c).cloned() else {
+                continue;
+            };
+            let pc = pivot.get(c).copied().unwrap_or(0.0);
+            for (r, row) in a.iter_mut().enumerate() {
+                let rc = row.get(c).copied().unwrap_or(0.0);
+                if r != c && rc != 0.0 {
+                    let f = rc / pc;
+                    for (x, q) in row.iter_mut().zip(&pivot).skip(c) {
+                        *x -= f * q;
                     }
                 }
             }
         }
-        for i in 0..n {
-            out[i][j] = a[i][n] / a[i][i];
+        for (i, (o, row)) in out.iter_mut().zip(&a).enumerate() {
+            if let (Some(o), Some(rhs), Some(d)) = (o.get_mut(j), row.get(n), row.get(i)) {
+                *o = rhs / d;
+            }
         }
     }
     out
 }
 
 /// The cubic spline (not-a-knot) through `y` at evenly spaced stations, at `u` (0 to
-/// `y.len() − 1`), `m` being [`spline_matrix`] of their number.
-fn spline_at(m: &[Vec<f64>], y: &[f64], u: f64) -> f64 {
-    let n = y.len();
-    let k = (u.floor().max(0.0) as usize).min(n - 2);
+/// `y.len() − 1`), `m` being [`spline_matrix`] of their number. `None` for fewer than two
+/// stations, or a matrix too small for them.
+fn spline_at(m: &[Vec<f64>], y: &[f64], u: f64) -> Option<f64> {
+    let k = (u.floor().max(0.0) as usize).min(y.len().checked_sub(2)?);
     let t = u - k as f64;
     let a = 1.0 - t;
-    let dd = |i: usize| -> f64 { m[i].iter().zip(y).map(|(w, v)| w * v).sum() };
-    a * y[k] + t * y[k + 1] + ((a * a * a - a) * dd(k) + (t * t * t - t) * dd(k + 1)) / 6.0
+    let dd = |i: usize| -> Option<f64> { Some(m.get(i)?.iter().zip(y).map(|(w, v)| w * v).sum()) };
+    let (y0, y1) = (*y.get(k)?, *y.get(k + 1)?);
+    Some(a * y0 + t * y1 + ((a * a * a - a) * dd(k)? + (t * t * t - t) * dd(k + 1)?) / 6.0)
 }
 
 /// `n` sections through the exact ones (evenly spaced along the axis, the ends kept): each fit
-/// point's radius and side angles on a cubic spline through the exact sections'.
+/// point's radius and side angles on a cubic spline through the exact sections'. Empty when
+/// there are no sections, no stations asked, or the sections' fit points don't line up.
 fn dense(zeta: &[f64], teeth: &[Teeth], n: usize) -> (Vec<f64>, Vec<Teeth>) {
+    let none = || (Vec::new(), Vec::new());
+    let (Some(&length), Some(first), Some(n1)) = (zeta.last(), teeth.first(), n.checked_sub(1))
+    else {
+        return none();
+    };
     let e = zeta.len();
-    let length = zeta[e - 1];
     let m = spline_matrix(e.max(4));
-    let mut zs = Vec::with_capacity(n);
-    let mut out = Vec::with_capacity(n);
+    let side = first.r.len();
+    let mut zs = Vec::new();
+    let mut out = Vec::new();
     for j in 0..n {
-        let u = (e - 1) as f64 * j as f64 / (n - 1) as f64;
+        let u = (e - 1) as f64 * j as f64 / n1 as f64;
         let k = u.round() as usize;
-        zs.push(length * j as f64 / (n - 1) as f64);
+        zs.push(length * j as f64 / n1 as f64);
         if (u - k as f64).abs() < 1e-9 {
-            let t = &teeth[k];
-            out.push(Teeth { r: t.r.clone(), lo: t.lo.clone(), hi: t.hi.clone(), pointed: t.pointed, undercut: t.undercut });
+            let Some(t) = teeth.get(k) else { return none() };
+            out.push(Teeth {
+                r: t.r.clone(),
+                lo: t.lo.clone(),
+                hi: t.hi.clone(),
+                pointed: t.pointed,
+                undercut: t.undercut,
+            });
             continue;
         }
-        let at = |f: &dyn Fn(&Teeth) -> &Vec<f64>, i: usize| spline_at(&m, &teeth.iter().map(|t| f(t)[i]).collect::<Vec<_>>(), u);
-        let side = teeth[0].r.len();
+        let at = |f: &dyn Fn(&Teeth) -> &Vec<f64>, i: usize| -> Option<f64> {
+            let ys: Option<Vec<f64>> = teeth.iter().map(|t| f(t).get(i).copied()).collect();
+            spline_at(&m, &ys?, u)
+        };
+        let column = |f: &dyn Fn(&Teeth) -> &Vec<f64>| -> Option<Vec<f64>> {
+            (0..side).map(|i| at(f, i)).collect()
+        };
+        let (Some(r), Some(lo), Some(hi)) =
+            (column(&|t| &t.r), column(&|t| &t.lo), column(&|t| &t.hi))
+        else {
+            return none();
+        };
         out.push(Teeth {
-            r: (0..side).map(|i| at(&|t| &t.r, i)).collect(),
-            lo: (0..side).map(|i| at(&|t| &t.lo, i)).collect(),
-            hi: (0..side).map(|i| at(&|t| &t.hi, i)).collect(),
+            r,
+            lo,
+            hi,
             pointed: false,
             undercut: false,
         });
@@ -754,9 +933,16 @@ impl Form {
         // The limit pressure angle comes off the gear's convex flank (the drive side) and goes on
         // the concave one.
         let alpha = s.pressure_angle.to_radians();
-        let lim = d.alpha_lim.clamp(-alpha + 6f64.to_radians(), alpha - 6f64.to_radians());
+        let lim = d
+            .alpha_lim
+            .max(-alpha + 6f64.to_radians())
+            .min(alpha - 6f64.to_radians());
         let (convex, concave) = ((alpha + lim).tan(), (alpha - lim).tan());
-        let (tan_hi, tan_lo) = if d.beta2 >= 0.0 { (convex, concave) } else { (concave, convex) };
+        let (tan_hi, tan_lo) = if d.beta2 >= 0.0 {
+            (convex, concave)
+        } else {
+            (concave, convex)
+        };
         // Thickness: half the pitch, less where the slot would close at the root (the pinion's
         // top land is about the slot's bottom width), never so little that the gear's own top
         // land goes.
@@ -769,7 +955,7 @@ impl Form {
                 num(s.pressure_angle)
             ));
         }
-        let thick = (pn / 2.0).clamp(least, most) - s.backlash.max(0.0);
+        let thick = (pn / 2.0).max(least).min(most) - s.backlash.max(0.0);
         if thick < 0.6 * least {
             return Err("the backlash leaves no ring gear tooth: use less".into());
         }
@@ -830,7 +1016,10 @@ impl Form {
     }
     /// A tooth's reach round the axis below and above its centre, on the cone `t`.
     fn widths(&self, t: f64) -> (f64, f64) {
-        ((self.half - t * self.tan_lo) / self.lat, (self.half - t * self.tan_hi) / self.lat)
+        (
+            (self.half - t * self.tan_lo) / self.lat,
+            (self.half - t * self.tan_hi) / self.lat,
+        )
     }
     /// The teeth's top on the plane `z`: the face cone (the back cone trims them at the heel).
     fn tip(&self, _z: f64) -> f64 {
@@ -863,7 +1052,12 @@ impl Form {
         let f1 = self.point(under.max(t_at(self.mu_i, toe_least)), self.mu_i);
         let heel_least = 0.3 * self.point(-self.hf, self.mu_e).x;
         let t_low = self.across(self.mu_e, low);
-        let mut out = vec![at(V2::new(0.0, f1.y)), at(f1), at(self.point(above, self.mu_i)), at(self.point(above, self.mu_e))];
+        let mut out = vec![
+            at(V2::new(0.0, f1.y)),
+            at(f1),
+            at(self.point(above, self.mu_i)),
+            at(self.point(above, self.mu_e)),
+        ];
         if self.point(t_low, self.mu_e).x >= heel_least {
             out.push(at(self.point(t_low, self.mu_e)));
         } else {
@@ -906,40 +1100,96 @@ impl Form {
 /// (`rad[i]`, `hi[i]`) in polar coordinates from the root up: like
 /// [`crate::gear::involute::teeth_outline`], but the two sides are their own curves, so teeth may lean
 /// and curl.
+/// Empty when the three lists are empty or of different lengths.
 fn teeth_outline(rad: &[f64], lo: &[f64], hi: &[f64], n: u32) -> Outline {
+    let empty = || Outline { segs: Vec::new() };
+    if lo.len() != rad.len() || hi.len() != rad.len() {
+        return empty();
+    }
+    let (Some(&r0), Some(&rl), Some(&lo0), Some(&lol), Some(&hi0), Some(&hil)) = (
+        rad.first(),
+        rad.last(),
+        lo.first(),
+        lo.last(),
+        hi.first(),
+        hi.last(),
+    ) else {
+        return empty();
+    };
     let pitch = TAU / f64::from(n);
-    let last = rad.len() - 1;
-    let mut segs = Vec::with_capacity(4 * n as usize);
+    let side = |ang: &[f64], a: f64| -> Vec<V2> {
+        rad.iter()
+            .zip(ang)
+            .map(|(&r, &t)| V2::polar(r, t + a))
+            .collect()
+    };
+    let mut segs = Vec::new();
     for k in 0..n {
         let a = pitch * f64::from(k);
-        segs.push(Seg::Spline((0..=last).map(|i| V2::polar(rad[i], lo[i] + a)).collect()));
-        segs.push(Seg::Arc { c: V2::ZERO, a: V2::polar(rad[last], lo[last] + a), b: V2::polar(rad[last], hi[last] + a), ccw: true });
-        segs.push(Seg::Spline((0..=last).rev().map(|i| V2::polar(rad[i], hi[i] + a)).collect()));
-        segs.push(Seg::Arc { c: V2::ZERO, a: V2::polar(rad[0], hi[0] + a), b: V2::polar(rad[0], lo[0] + a + pitch), ccw: true });
+        segs.push(Seg::Spline(side(lo, a)));
+        segs.push(Seg::Arc {
+            c: V2::ZERO,
+            a: V2::polar(rl, lol + a),
+            b: V2::polar(rl, hil + a),
+            ccw: true,
+        });
+        let mut down = side(hi, a);
+        down.reverse();
+        segs.push(Seg::Spline(down));
+        segs.push(Seg::Arc {
+            c: V2::ZERO,
+            a: V2::polar(r0, hi0 + a),
+            b: V2::polar(r0, lo0 + a + pitch),
+            ccw: true,
+        });
     }
     crate::gear::involute::join_ends(&mut segs);
     Outline { segs }
 }
 
 /// Whether the kernel can sketch a tooth's sides: fit points apart, no sharp turn between
-/// chords, the tooth and the space both open.
+/// chords, the tooth and the space both open. Not when the lists are empty or of different
+/// lengths.
 fn sound(rad: &[f64], lo: &[f64], hi: &[f64], pitch: f64) -> bool {
-    let n = rad.len();
-    let scale = rad[n - 1];
+    if lo.len() != rad.len() || hi.len() != rad.len() {
+        return false;
+    }
+    let (Some(&r0), Some(&rl), Some(&lo0), Some(&lol), Some(&hi0), Some(&hil)) = (
+        rad.first(),
+        rad.last(),
+        lo.first(),
+        lo.last(),
+        hi.first(),
+        hi.last(),
+    ) else {
+        return false;
+    };
+    let scale = rl;
     let ok = |ang: &[f64]| -> bool {
-        let p: Vec<V2> = (0..n).map(|i| V2::polar(rad[i], ang[i])).collect();
-        p.windows(2).all(|w| w[0].dist(w[1]) > 2e-5 * scale)
-            && p.windows(3).all(|w| {
-                let (u, v) = (w[1] - w[0], w[2] - w[1]);
-                u.cross(v).atan2(u.dot(v)).abs() < 50f64.to_radians()
+        let p: Vec<V2> = rad
+            .iter()
+            .zip(ang)
+            .map(|(&r, &a)| V2::polar(r, a))
+            .collect();
+        p.windows(2)
+            .all(|w| matches!(w, [a, b] if a.dist(*b) > 2e-5 * scale))
+            && p.windows(3).all(|w| match w {
+                [a, b, c] => {
+                    let (u, v) = (*b - *a, *c - *b);
+                    u.cross(v).atan2(u.dot(v)).abs() < 50f64.to_radians()
+                }
+                _ => true,
             })
     };
     rad.iter().chain(lo).chain(hi).all(|v| v.is_finite())
-        && rad[0] > 0.0
-        && rad.windows(2).all(|w| w[1] > w[0])
-        && (0..n).all(|i| hi[i] - lo[i] > 1e-5 && pitch - (hi[i] - lo[i]) > 1e-5)
-        && rad[n - 1] * (hi[n - 1] - lo[n - 1]) > 1e-5 * scale
-        && rad[0] * (pitch - (hi[0] - lo[0])) > 1e-5 * scale
+        && r0 > 0.0
+        && rad.windows(2).all(|w| matches!(w, [a, b] if b > a))
+        && lo
+            .iter()
+            .zip(hi)
+            .all(|(l, h)| h - l > 1e-5 && pitch - (h - l) > 1e-5)
+        && rl * (hil - lol) > 1e-5 * scale
+        && r0 * (pitch - (hi0 - lo0)) > 1e-5 * scale
         && ok(lo)
         && ok(hi)
 }
@@ -1007,12 +1257,21 @@ struct Carve<'a> {
 impl Carve<'_> {
     fn at(&self, r: f64, a: f64, zeta: f64) -> V3 {
         let (s, c) = a.sin_cos();
-        [0, 1, 2].map(|i| self.op[i] + self.zp[i] * zeta + r * (self.xp[i] * c + self.yp[i] * s))
+        add(
+            add(self.op, mul(self.zp, zeta)),
+            mul(add(mul(self.xp, c), mul(self.yp, s)), r),
+        )
     }
     fn blank(&self, x: V3, which: Blank) -> f64 {
         let rho = x[0].hypot(x[1]);
-        let Some((t, mu)) = self.f.coords(rho, x[2]) else { return -1e9 };
-        let top = if which == Blank::Tips { self.f.ha + self.clearance } else { -self.f.hf + self.clearance };
+        let Some((t, mu)) = self.f.coords(rho, x[2]) else {
+            return -1e9;
+        };
+        let top = if which == Blank::Tips {
+            self.f.ha + self.clearance
+        } else {
+            -self.f.hf + self.clearance
+        };
         (self.r_ext - rho).min((top - t) * mu)
     }
     /// The radius at which the ray at world angle `a` on the plane `zeta` enters a blank.
@@ -1027,7 +1286,11 @@ impl Carve<'_> {
         let (mut lo, mut hi) = (step * (k - 1) as f64, step * k as f64);
         for _ in 0..26 {
             let mid = 0.5 * (lo + hi);
-            if f(mid) >= 0.0 { hi = mid } else { lo = mid }
+            if f(mid) >= 0.0 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
         }
         Some(lo)
     }
@@ -1066,7 +1329,11 @@ impl Carve<'_> {
             }
         }
         let (r, a) = if f1 < f2 { (f1, x1) } else { (f2, x2) };
-        if r < best { Some((r, a)) } else { Some((best, ra)) }
+        if r < best {
+            Some((r, a))
+        } else {
+            Some((best, ra))
+        }
     }
     /// The stretch of the circle (`r`, `zeta`) about `a` that is under the generating gear's tips.
     fn window(&self, r: f64, zeta: f64, a: f64) -> (f64, f64) {
@@ -1090,7 +1357,14 @@ impl Carve<'_> {
                 let x = self.at(r, a, zeta);
                 let rho = x[0].hypot(x[1]);
                 let Some((t, mu)) = self.f.coords(rho, x[2]) else {
-                    return Station { clip: -1e9, root: 0.0, tip: 0.0, scale: 0.0, half: 0.0, base: 0.0 };
+                    return Station {
+                        clip: -1e9,
+                        root: 0.0,
+                        tip: 0.0,
+                        scale: 0.0,
+                        half: 0.0,
+                        base: 0.0,
+                    };
                 };
                 let (w_lo, w_hi) = self.f.widths(t);
                 Station {
@@ -1102,7 +1376,9 @@ impl Carve<'_> {
                     // Pinion point θ passes world angle a at t = a − θ, when the gear has turned
                     // back by t·ratio. (A tooth's middle is off its centre line where its two
                     // flanks have different pressure angles.)
-                    base: x[1].atan2(x[0]) + a * self.ratio - self.f.centre(mu) - 0.5 * (w_hi - w_lo),
+                    base: x[1].atan2(x[0]) + a * self.ratio
+                        - self.f.centre(mu)
+                        - 0.5 * (w_hi - w_lo),
                 }
             })
             .collect()
@@ -1116,17 +1392,16 @@ impl Carve<'_> {
             s.clip.min(s.root.max(s.tip.min(lat)))
         };
         let (mut best, mut kb) = (f64::NEG_INFINITY, 0);
-        let mut v = [0.0f64; 3];
         for (k, s) in st.iter().enumerate() {
             let d = at(s);
             if d > best {
                 (best, kb) = (d, k);
             }
         }
-        if kb > 0 && kb + 1 < st.len() {
-            v[0] = at(&st[kb - 1]);
-            v[1] = best;
-            v[2] = at(&st[kb + 1]);
+        if let (Some(prev), Some(next)) =
+            (kb.checked_sub(1).and_then(|k| st.get(k)), st.get(kb + 1))
+        {
+            let v = [at(prev), best, at(next)];
             // The parabola through the three stations about the deepest.
             let bend = v[0] - 2.0 * v[1] + v[2];
             if bend < -1e-300 {
@@ -1179,7 +1454,10 @@ impl Carve<'_> {
     }
     /// The pinion's teeth on the plane `zeta`: the tooth nearest `near` (any, if `None`).
     fn section(&self, zeta: f64, near: Option<f64>) -> Result<Teeth, String> {
-        let gone = || "no pinion tooth left: use a smaller offset, a larger spiral angle or fewer, larger teeth".to_string();
+        const SCAN: usize = 36;
+        let gone = || {
+            "no pinion tooth left: use a smaller offset, a larger spiral angle or fewer, larger teeth".to_string()
+        };
         let (r_root, a_root) = self.clear(zeta, Blank::Tips).ok_or_else(gone)?;
         let (r_tip, _) = self.clear(zeta, Blank::Roots).ok_or_else(gone)?;
         let depth = r_tip - r_root;
@@ -1194,7 +1472,6 @@ impl Carve<'_> {
         for lift in [0.04, 0.08, 0.14] {
             let r0 = r_root + lift * depth;
             let st = self.stations(r0, zeta, win);
-            const SCAN: usize = 36;
             let (mut worst, mut ts) = (f64::NEG_INFINITY, 0.0);
             for k in 0..SCAN {
                 let th = self.pitch * k as f64 / SCAN as f64;
@@ -1224,16 +1501,30 @@ impl Carve<'_> {
         }
         let (lo0, hi0) = self.tooth(&st0, centre).ok_or_else(gone)?;
         // The same tooth as the last section's.
-        let turn = near.map_or(0.0, |n| ((n - 0.5 * (lo0 + hi0)) / self.pitch).round() * self.pitch);
+        let turn = near.map_or(0.0, |n| {
+            ((n - 0.5 * (lo0 + hi0)) / self.pitch).round() * self.pitch
+        });
         let (lo0, hi0) = (lo0 + turn, hi0 + turn);
         let mut pointed = false;
         for _ in 0..3 {
-            let mut t = Teeth { r: vec![r0], lo: vec![lo0], hi: vec![hi0], pointed, undercut: false };
+            let mut t = Teeth {
+                r: vec![r0],
+                lo: vec![lo0],
+                hi: vec![hi0],
+                pointed,
+                undercut: false,
+            };
             let mut short = None;
             for i in 1..PINION_SIDE {
                 let x = i as f64 / (PINION_SIDE - 1) as f64;
                 let r = r0 + (top - r0) * spread(x);
-                let c = 0.5 * (t.lo[i - 1] + t.hi[i - 1]);
+                // The side before (the tooth has `i` of them so far).
+                let (Some(&r_prev), Some(&lo_prev), Some(&hi_prev)) =
+                    (t.r.last(), t.lo.last(), t.hi.last())
+                else {
+                    return Err(gone());
+                };
+                let c = 0.5 * (lo_prev + hi_prev);
                 match self.tooth(&self.stations(r, zeta, win), c) {
                     Some((lo, hi)) if r * (hi - lo) >= self.land => {
                         t.r.push(r);
@@ -1241,14 +1532,21 @@ impl Carve<'_> {
                         t.hi.push(hi);
                     }
                     _ => {
-                        short = Some((t.r[i - 1], r, c));
+                        short = Some((r_prev, r, c));
                         break;
                     }
                 }
             }
             let Some((mut ok, mut bad, c)) = short else {
-                let thick: Vec<f64> = (0..PINION_SIDE).map(|i| t.r[i] * (t.hi[i] - t.lo[i])).collect();
-                t.undercut = thick.windows(2).any(|w| w[1] > w[0] + 1e-4 * depth);
+                let thick: Vec<f64> =
+                    t.r.iter()
+                        .zip(&t.lo)
+                        .zip(&t.hi)
+                        .map(|((r, lo), hi)| r * (hi - lo))
+                        .collect();
+                t.undercut = thick
+                    .windows(2)
+                    .any(|w| matches!(w, [a, b] if *b > a + 1e-4 * depth));
                 return Ok(t);
             };
             // Pointed: the tip comes down to where the top land is still wide enough.
@@ -1273,7 +1571,11 @@ impl Carve<'_> {
 fn pinion_x(a1: V3) -> V3 {
     let z = [0.0, 0.0, 1.0];
     let x = sub(z, mul(a1, dot(z, a1)));
-    if len(x) > 1e-6 { unit(x) } else { [1.0, 0.0, 0.0] }
+    if len(x) > 1e-6 {
+        unit(x)
+    } else {
+        [1.0, 0.0, 0.0]
+    }
 }
 
 /// The pinion's toe and heel: the cones square to its pitch cone at the cone distances `toe`
@@ -1287,7 +1589,9 @@ fn pinion_x(a1: V3) -> V3 {
 /// along the cone (towards the heel).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PinionFace {
+    /// The toe's cone distance from the pitch apex.
     pub toe: f64,
+    /// The heel's cone distance from the pitch apex.
     pub heel: f64,
     s_apex: f64,
     sd: f64,
@@ -1312,7 +1616,11 @@ impl PinionFace {
             return Err("the pinion's face width must not be negative".into());
         }
         let mid = 0.5 * (toe0 + heel0) + s.face_offset2;
-        let half = if s.face_width2 > 0.0 { 0.5 * s.face_width2 } else { 0.5 * (heel0 - toe0) + 0.1 * d.b2 };
+        let half = if s.face_width2 > 0.0 {
+            0.5 * s.face_width2
+        } else {
+            0.5 * (heel0 - toe0) + 0.1 * d.b2
+        };
         let (toe, heel) = (mid - half, mid + half);
         if toe < 0.25 * d.cone_m1 {
             return Err(format!(
@@ -1344,7 +1652,10 @@ impl PinionFace {
     }
     /// The point `h` over the pitch cone at cone distance `cone`.
     pub(crate) fn at(&self, cone: f64, h: f64) -> V2 {
-        V2::new(cone * self.sd + h * self.cd, self.s_apex - cone * self.cd + h * self.sd)
+        V2::new(
+            cone * self.sd + h * self.cd,
+            self.s_apex - cone * self.cd + h * self.sd,
+        )
     }
     /// Where the cone square to the pitch cone at `cone` is at radius `r`.
     pub(crate) fn s_on(&self, cone: f64, r: f64) -> f64 {
@@ -1357,19 +1668,30 @@ impl PinionFace {
     /// The stretch of the axis the toothed loft takes (heel side first): from behind the heel's
     /// flat back to past the toe cone at the tips, so the cones cut through whole teeth.
     fn span(&self) -> (f64, f64) {
-        (self.back().y - self.margin, self.at(self.toe, self.toe_tip).y + self.margin)
+        (
+            self.back().y - self.margin,
+            self.at(self.toe, self.toe_tip).y + self.margin,
+        )
     }
     /// The pinion's blank (radius, s): flat from the axis to under the roots at the heel, the
     /// heel cone to above the tips, a line over the tips, the toe cone down to under the roots,
     /// then flat to the axis.
     fn blank(&self) -> Vec<V2> {
         let (high, low) = (self.back(), self.at(self.toe, self.under));
-        vec![V2::new(0.0, high.y), high, self.at(self.heel, self.above), self.at(self.toe, self.above), low, V2::new(0.0, low.y)]
+        vec![
+            V2::new(0.0, high.y),
+            high,
+            self.at(self.heel, self.above),
+            self.at(self.toe, self.above),
+            low,
+            V2::new(0.0, low.y),
+        ]
     }
 }
 
 /// The set, worked out: the ring gear's form, the pinion's frame and both members' sections.
 pub(crate) struct Set {
+    /// The pitch cones and proportions.
     pub d: Design,
     form: Form,
     /// The pinion's frame (design frame) and whether its heel is at its z = 0; its toe and heel
@@ -1395,16 +1717,35 @@ pub(crate) struct Set {
 impl Set {
     /// The pinion frame's z of the axial position `s`, and back.
     fn z_of(&self, s: f64) -> f64 {
-        if self.forward { s - self.s_min } else { self.s_max - s }
+        if self.forward {
+            s - self.s_min
+        } else {
+            self.s_max - s
+        }
     }
     /// A pinion radius along the axis (the tips' or the roots', `pick`), straight between the
     /// exact sections.
+    /// 0 with fewer than two sections.
     fn pinion_radius(&self, s: f64, pick: &dyn Fn(&Teeth) -> f64) -> f64 {
-        let n = self.zeta.len();
-        let z = self.z_of(s).clamp(self.zeta[0], self.zeta[n - 1]);
-        let k = (0..n - 1).rfind(|k| self.zeta[*k] <= z).unwrap_or(0);
-        let u = (z - self.zeta[k]) / (self.zeta[k + 1] - self.zeta[k]);
-        pick(&self.teeth[k]) * (1.0 - u) + pick(&self.teeth[k + 1]) * u
+        let (Some(&first), Some(&last)) = (self.zeta.first(), self.zeta.last()) else {
+            return 0.0;
+        };
+        let z = self.z_of(s).max(first).min(last);
+        let k = self
+            .zeta
+            .windows(2)
+            .rposition(|w| w.first().is_some_and(|a| *a <= z))
+            .unwrap_or(0);
+        let (Some(&za), Some(&zb), Some(ta), Some(tb)) = (
+            self.zeta.get(k),
+            self.zeta.get(k + 1),
+            self.teeth.get(k),
+            self.teeth.get(k + 1),
+        ) else {
+            return 0.0;
+        };
+        let u = (z - za) / (zb - za);
+        pick(ta) * (1.0 - u) + pick(tb) * u
     }
     /// Where the pinion's tips (or roots) meet the cone square to its pitch cone at `cone`: the
     /// radius there.
@@ -1418,15 +1759,23 @@ impl Set {
         let mut best: Option<(f64, f64, f64)> = None;
         for k in 0..n {
             let (a, b) = (at(k), at(k + 1));
-            if f(a).signum() != f(b).signum() && best.is_none_or(|x| (a - r0).abs() < (x.0 - r0).abs()) {
+            if f(a).signum() != f(b).signum()
+                && best.is_none_or(|x| (a - r0).abs() < (x.0 - r0).abs())
+            {
                 best = Some((a, a, b));
             }
         }
-        let Some((_, mut lo, mut hi)) = best else { return self.pinion_radius(self.face.at(cone, 0.0).y, pick) };
+        let Some((_, mut lo, mut hi)) = best else {
+            return self.pinion_radius(self.face.at(cone, 0.0).y, pick);
+        };
         let flo = f(lo).signum();
         for _ in 0..50 {
             let mid = 0.5 * (lo + hi);
-            if f(mid).signum() == flo { lo = mid } else { hi = mid }
+            if f(mid).signum() == flo {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
         0.5 * (lo + hi)
     }
@@ -1444,7 +1793,10 @@ pub(crate) fn work_out(s: &Spec) -> Result<Set, String> {
     for _ in 0..8 {
         t.face_width *= 0.8;
         if let Ok(mut set) = work_out_at(&t) {
-            set.d.warnings.push(format!("face width cut to {} mm: wider teeth twist too fast to loft", num(set.d.b2)));
+            set.d.warnings.push(format!(
+                "face width cut to {} mm: wider teeth twist too fast to loft",
+                num(set.d.b2)
+            ));
             return Ok(set);
         }
     }
@@ -1460,7 +1812,17 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     let form = Form::new(s, &d)?;
     // The pinion is cut by the ring gear without its backlash, so the backlash stays between
     // the two (cut by the thinned gear, the pinion would grow into it).
-    let cutter = if s.backlash > 0.0 { Form::new(&Spec { backlash: 0.0, ..s.clone() }, &d)? } else { form.clone() };
+    let cutter = if s.backlash > 0.0 {
+        Form::new(
+            &Spec {
+                backlash: 0.0,
+                ..s.clone()
+            },
+            &d,
+        )?
+    } else {
+        form.clone()
+    };
     // The pinion's toothed loft: through its face and past its toe and heel cones, which trim it.
     let face = PinionFace::new(s, &d)?;
     let (s_heel, s_toe) = face.span();
@@ -1504,19 +1866,46 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     let radial = unit(sub(rel, mul(zp, dot(rel, zp))));
     let round = cross(zp, radial);
     let lead = dot(d.tooth, zp);
-    let slope = if lead.abs() > 1e-9 { dot(d.tooth, round) / (d.rm1 * lead) } else { 0.0 };
-    let zeta: Vec<f64> = (0..PINION_SECTIONS).map(|j| length * j as f64 / (PINION_SECTIONS - 1) as f64).collect();
+    let slope = if lead.abs() > 1e-9 {
+        dot(d.tooth, round) / (d.rm1 * lead)
+    } else {
+        0.0
+    };
+    let zeta: Vec<f64> = (0..PINION_SECTIONS)
+        .map(|j| length * j as f64 / (PINION_SECTIONS - 1) as f64)
+        .collect();
+    let undrawn = || {
+        "pinion tooth can't be drawn: use a smaller offset or face width, or fewer, larger teeth"
+            .to_string()
+    };
     let mut teeth: Vec<Teeth> = Vec::new();
     for (j, z) in zeta.iter().enumerate() {
-        let mid = |t: &Teeth| 0.5 * (t.lo[0] + t.hi[0]);
+        let mid = |t: &Teeth| -> Option<f64> { Some(0.5 * (t.lo.first()? + t.hi.first()?)) };
+        // Where the tooth followed from the sections before should be.
         let near = match j {
             0 => None,
-            1 => Some(mid(&teeth[0]) + slope * (zeta[1] - zeta[0])),
-            _ => Some(2.0 * mid(&teeth[j - 1]) - mid(&teeth[j - 2])),
+            1 => {
+                let guess = teeth
+                    .first()
+                    .and_then(mid)
+                    .zip(zeta.first().zip(zeta.get(1)));
+                Some(
+                    guess
+                        .map(|(m, (z0, z1))| m + slope * (z1 - z0))
+                        .ok_or_else(undrawn)?,
+                )
+            }
+            _ => {
+                let guess = teeth
+                    .get(j - 1)
+                    .and_then(mid)
+                    .zip(teeth.get(j - 2).and_then(mid));
+                Some(guess.map(|(a, b)| 2.0 * a - b).ok_or_else(undrawn)?)
+            }
         };
         let t = carve.section(*z, near)?;
         if !sound(&t.r, &t.lo, &t.hi, carve.pitch) {
-            return Err("pinion tooth can't be drawn: use a smaller offset or face width, or fewer, larger teeth".into());
+            return Err(undrawn());
         }
         teeth.push(t);
     }
@@ -1527,7 +1916,10 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     let mut gear_n = None;
     'sides: for side in [GEAR_SIDE, 5, 4] {
         form.side = side;
-        let most = (KERNEL_CURVES / (s.teeth2 as usize * 2 * side)).min(50);
+        let most = KERNEL_CURVES
+            .checked_div(s.teeth2 as usize * 2 * side)
+            .unwrap_or(0)
+            .min(50);
         let first = GEAR_SECTIONS.min(most);
         if first < 4 {
             continue;
@@ -1554,30 +1946,40 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     // Teeth that turn too far between sections for the kernel's matching to follow still loft:
     // the engine lofts the sections as given, piece for piece (`kernel::loft_as_given`), each wall
     // on its own tooth. They keep the full flank and get as many sections as the kernel takes.
-    let gear_n = match gear_n {
-        Some(n) => n,
-        None => {
-            form.side = GEAR_SIDE;
-            let most = (KERNEL_CURVES / (s.teeth2 as usize * 2 * GEAR_SIDE)).min(50);
-            if most < 4 {
-                return Err(format!("too many ring gear teeth to loft: use at most {}", KERNEL_CURVES / (4 * 2 * GEAR_SIDE)));
-            }
-            most
+    let gear_n = if let Some(n) = gear_n {
+        n
+    } else {
+        form.side = GEAR_SIDE;
+        let most = KERNEL_CURVES
+            .checked_div(s.teeth2 as usize * 2 * GEAR_SIDE)
+            .unwrap_or(0)
+            .min(50);
+        if most < 4 {
+            return Err(format!(
+                "too many ring gear teeth to loft: use at most {}",
+                KERNEL_CURVES / (4 * 2 * GEAR_SIDE)
+            ));
         }
+        most
     };
     // The pinion's teeth turn fast along its axis: the kernel would line its sections up
     // tooth to tooth only when they are close enough, so it gets as many as that takes.
     // (When none lines up, the most sections drawn: lofted as given, as the ring gear's.)
     let mut lofted = None;
     let mut densest = None;
-    let most = KERNEL_CURVES / (s.teeth as usize * 2 * PINION_SIDE);
+    let most = KERNEL_CURVES
+        .checked_div(s.teeth as usize * 2 * PINION_SIDE)
+        .unwrap_or(0);
     for n in LOFT_COUNTS.into_iter().filter(|n| *n <= most) {
         let (z, t) = dense(&zeta, &teeth, n);
-        let drawn = t.iter().all(|t| sound(&t.r, &t.lo, &t.hi, carve.pitch));
+        let drawn = !t.is_empty() && t.iter().all(|t| sound(&t.r, &t.lo, &t.hi, carve.pitch));
         if !drawn {
             continue;
         }
-        let outlines: Vec<Outline> = t.iter().map(|t| teeth_outline(&t.r, &t.lo, &t.hi, s.teeth)).collect();
+        let outlines: Vec<Outline> = t
+            .iter()
+            .map(|t| teeth_outline(&t.r, &t.lo, &t.hi, s.teeth))
+            .collect();
         if !slips(&outlines, s.teeth as usize) {
             lofted = Some((z, t));
             break;
@@ -1587,7 +1989,23 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     let Some((loft_z, loft)) = lofted.or(densest) else {
         return Err("pinion tooth can't be drawn at any number of sections: use a smaller offset or face width".into());
     };
-    Ok(Set { d, form, op, xp, zp, heel_first, face, forward, s_min, s_max, zeta, teeth, loft_z, loft, gear_n })
+    Ok(Set {
+        d,
+        form,
+        op,
+        xp,
+        zp,
+        heel_first,
+        face,
+        forward,
+        s_min,
+        s_max,
+        zeta,
+        teeth,
+        loft_z,
+        loft,
+        gear_n,
+    })
 }
 
 /// A hypoid set's axes and pitch cones without its teeth, for a fast preview
@@ -1596,23 +2014,31 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
 /// outside radius and the pinion's toothed length. The same steps as [`work_out`] up to its
 /// sections, which are what take the time.
 pub(crate) struct Layout {
+    /// The pitch cones and proportions.
     pub d: Design,
-    /// The pinion's body frame (origin, x, z) and the gear's origin, world.
+    /// The pinion's body frame origin, world.
     pub pinion_origin: V3,
+    /// The pinion's body frame x axis.
     pub pinion_x: V3,
+    /// The pinion's body frame z axis.
     pub pinion_z: V3,
+    /// The gear's body frame origin, world.
     pub gear_origin: V3,
-    /// The gear's back face below the design frame's z = 0 (the body frame's z = 0), its teeth's
-    /// top, and its outside radius.
+    /// The gear's back face below the design frame's z = 0 (the body frame's z = 0).
     pub back: f64,
+    /// The top of the gear's teeth, design frame.
     pub z_hi: f64,
+    /// The gear's outside radius.
     pub r_out: f64,
+    /// The pinion's toothed length along its axis.
     pub length: f64,
-    /// The pinion's pitch cone at its heel and toe: (radius, frame z) each.
+    /// The pinion's pitch cone at its heel: (radius, frame z).
     pub pinion_heel: [f64; 2],
+    /// The pinion's pitch cone at its toe: (radius, frame z).
     pub pinion_toe: [f64; 2],
 }
 
+/// The set's [`Layout`]: its axes, frames and pitch cones, without working out its teeth.
 pub(crate) fn layout(s: &Spec) -> Result<Layout, String> {
     let d = design(s)?;
     let form = Form::new(s, &d)?;
@@ -1630,9 +2056,19 @@ pub(crate) fn layout(s: &Spec) -> Result<Layout, String> {
     let zp = if forward { d.a1 } else { mul(d.a1, -1.0) };
     let (s_min, s_max) = (s_heel.min(s_toe), s_heel.max(s_toe));
     let op = add(d.o1, mul(d.a1, if forward { s_min } else { s_max }));
-    let web = if s.rim > 0.0 { s.rim } else { 0.06 * 2.0 * d.re2 };
+    let web = if s.rim > 0.0 {
+        s.rim
+    } else {
+        0.06 * 2.0 * d.re2
+    };
     let back = form.z_lo - web;
-    let world = |q: V3| -> V3 { [q[0] + s.origin[0], q[1] + s.origin[1], q[2] - back + s.origin[2]] };
+    let world = |q: V3| -> V3 {
+        [
+            q[0] + s.origin[0],
+            q[1] + s.origin[1],
+            q[2] - back + s.origin[2],
+        ]
+    };
     let z_of = |q: V2| [q.x, if forward { q.y - s_min } else { s_max - q.y }];
     let (pinion_heel, pinion_toe) = (z_of(face.at(face.heel, 0.0)), z_of(face.at(face.toe, 0.0)));
     Ok(Layout {
@@ -1659,30 +2095,70 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     }
     let hand = if s.left_hand { "left" } else { "right" };
     let other = if s.left_hand { "right" } else { "left" };
+    let empty = || "the pinion's teeth came out empty: no section to build".to_string();
     let n = set.zeta.len();
-    let length = set.zeta[n - 1];
-    // Every section has its teeth (said here, once), so the fallback below is never used.
-    if set.teeth.iter().any(|t| t.r.is_empty()) {
-        return Err("the pinion's teeth came out empty: no section to build".into());
+    let Some(&length) = set.zeta.last() else {
+        return Err(empty());
+    };
+    // Every section has its teeth (said here, once), so the fallbacks below are never used.
+    if set.teeth.is_empty() || set.teeth.iter().any(|t| t.r.is_empty()) {
+        return Err(empty());
     }
     let tip = |t: &Teeth| t.r.last().copied().unwrap_or(0.0);
-    let root = |t: &Teeth| t.r[0];
+    let root = |t: &Teeth| t.r.first().copied().unwrap_or(0.0);
+    let centre_of = |t: &Teeth| {
+        t.lo.first()
+            .zip(t.hi.first())
+            .map_or(0.0, |(a, b)| 0.5 * (a + b))
+    };
     let face = set.face;
     // The gear's back face goes to the origin.
-    let web = if s.rim > 0.0 { s.rim } else { 0.06 * 2.0 * d.re2 };
+    let web = if s.rim > 0.0 {
+        s.rim
+    } else {
+        0.06 * 2.0 * d.re2
+    };
     let back = form.z_lo - web;
     p.fact("ratio", d.z2 / d.z1, Unit::None);
     p.fact("offset", d.offset, Unit::Mm);
     p.fact("shaft angle", d.sigma.to_degrees(), Unit::Deg);
-    p.fact(format!("pinion mean spiral angle ({hand} hand)"), d.beta1.to_degrees(), Unit::Deg);
-    p.fact(format!("gear mean spiral angle ({other} hand)"), d.beta2.to_degrees(), Unit::Deg);
-    p.fact("offset angle in the pitch plane", d.eps_pitch.to_degrees(), Unit::Deg);
-    p.fact("offset angle round the gear axis", d.eps_gear.to_degrees(), Unit::Deg);
-    p.fact("offset angle round the pinion axis", d.eta_pinion.to_degrees(), Unit::Deg);
+    p.fact(
+        format!("pinion mean spiral angle ({hand} hand)"),
+        d.beta1.to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        format!("gear mean spiral angle ({other} hand)"),
+        d.beta2.to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "offset angle in the pitch plane",
+        d.eps_pitch.to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "offset angle round the gear axis",
+        d.eps_gear.to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "offset angle round the pinion axis",
+        d.eta_pinion.to_degrees(),
+        Unit::Deg,
+    );
     p.fact("pinion pitch cone angle", d.delta1.to_degrees(), Unit::Deg);
     p.fact("gear pitch cone angle", d.delta2.to_degrees(), Unit::Deg);
-    p.fact("gear face cone angle", (d.delta2 + (d.ha2 / d.cone_m2).atan()).to_degrees(), Unit::Deg);
-    p.fact("gear root cone angle", (d.delta2 - (d.hf2 / d.cone_m2).atan()).to_degrees(), Unit::Deg);
+    p.fact(
+        "gear face cone angle",
+        (d.delta2 + (d.ha2 / d.cone_m2).atan()).to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "gear root cone angle",
+        (d.delta2 - (d.hf2 / d.cone_m2).atan()).to_degrees(),
+        Unit::Deg,
+    );
     p.fact("pinion mean pitch diameter", 2.0 * d.rm1, Unit::Mm);
     p.fact("gear mean pitch diameter", 2.0 * d.rm2, Unit::Mm);
     p.fact("gear outer pitch diameter", 2.0 * d.re2, Unit::Mm);
@@ -1691,9 +2167,17 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     p.fact("gear inner tip diameter", 2.0 * gear_inner, Unit::Mm);
     let heel_root = set.pinion_on_cone(face.heel, &root);
     let toe_root = set.pinion_on_cone(face.toe, &root);
-    p.fact("pinion heel tip diameter", 2.0 * set.pinion_on_cone(face.heel, &tip), Unit::Mm);
+    p.fact(
+        "pinion heel tip diameter",
+        2.0 * set.pinion_on_cone(face.heel, &tip),
+        Unit::Mm,
+    );
     p.fact("pinion heel root diameter", 2.0 * heel_root, Unit::Mm);
-    p.fact("pinion toe tip diameter", 2.0 * set.pinion_on_cone(face.toe, &tip), Unit::Mm);
+    p.fact(
+        "pinion toe tip diameter",
+        2.0 * set.pinion_on_cone(face.toe, &tip),
+        Unit::Mm,
+    );
     p.fact("pinion toe root diameter", 2.0 * toe_root, Unit::Mm);
     p.fact("pinion mean cone distance", d.cone_m1, Unit::Mm);
     p.fact("gear mean cone distance", d.cone_m2, Unit::Mm);
@@ -1702,7 +2186,11 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     p.fact("pinion face width", face.heel - face.toe, Unit::Mm);
     p.fact("pinion heel cone distance", face.heel, Unit::Mm);
     p.fact("pinion toe cone distance", face.toe, Unit::Mm);
-    p.fact("pinion toothed length", (face.at(face.heel, 0.0).y - face.at(face.toe, 0.0).y).abs(), Unit::Mm);
+    p.fact(
+        "pinion toothed length",
+        (face.at(face.heel, 0.0).y - face.at(face.toe, 0.0).y).abs(),
+        Unit::Mm,
+    );
     p.fact("pinion loft sections", set.loft_z.len() as f64, Unit::None);
     p.fact("mean normal module", d.mmn, Unit::None);
     p.fact("pinion mean addendum", d.ha1, Unit::Mm);
@@ -1713,48 +2201,129 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     if d.offset >= 1e-3 {
         p.fact("limit radius of lengthwise curvature", rho_lim(d), Unit::Mm);
     }
-    let (convex, concave) = if d.beta2 >= 0.0 { (form.tan_hi, form.tan_lo) } else { (form.tan_lo, form.tan_hi) };
-    p.fact("gear convex flank pressure angle", convex.atan().to_degrees(), Unit::Deg);
-    p.fact("gear concave flank pressure angle", concave.atan().to_degrees(), Unit::Deg);
-    p.fact("pinion enlargement over a bevel pinion", d.rm1 * d.z2 / (d.rm2 * d.z1), Unit::None);
-    p.fact("pinion axis above the gear's back face", d.h - back, Unit::Mm);
-    p.fact("gear pitch apex above the gear's back face", d.apex2[2] - back, Unit::Mm);
-    p.fact("pinion pitch apex beyond the crossing point", dot(sub(d.apex1, d.o1), d.a1), Unit::Mm);
-    p.fact("gear pitch apex beyond the crossing point", d.apex2[2] - d.h, Unit::Mm);
+    let (convex, concave) = if d.beta2 >= 0.0 {
+        (form.tan_hi, form.tan_lo)
+    } else {
+        (form.tan_lo, form.tan_hi)
+    };
+    p.fact(
+        "gear convex flank pressure angle",
+        convex.atan().to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "gear concave flank pressure angle",
+        concave.atan().to_degrees(),
+        Unit::Deg,
+    );
+    p.fact(
+        "pinion enlargement over a bevel pinion",
+        d.rm1 * d.z2 / (d.rm2 * d.z1),
+        Unit::None,
+    );
+    p.fact(
+        "pinion axis above the gear's back face",
+        d.h - back,
+        Unit::Mm,
+    );
+    p.fact(
+        "gear pitch apex above the gear's back face",
+        d.apex2[2] - back,
+        Unit::Mm,
+    );
+    p.fact(
+        "pinion pitch apex beyond the crossing point",
+        dot(sub(d.apex1, d.o1), d.a1),
+        Unit::Mm,
+    );
+    p.fact(
+        "gear pitch apex beyond the crossing point",
+        d.apex2[2] - d.h,
+        Unit::Mm,
+    );
     if set.teeth.iter().any(|t| t.pointed) {
         p.warn("pinion: the teeth come to a point; the tips are lowered to keep a top land");
     }
     if set.teeth.iter().any(|t| t.undercut) {
         p.warn("pinion: undercut teeth (the ring gear's tips cut into the flanks near the roots): fewer, larger teeth on the ring gear, a larger pressure angle or a smaller offset avoid it");
     }
-    let twist = (0.5 * (set.teeth[n - 1].lo[0] + set.teeth[n - 1].hi[0]) - 0.5 * (set.teeth[0].lo[0] + set.teeth[0].hi[0])).abs();
+    let (Some(first), Some(last)) = (set.teeth.first(), set.teeth.last()) else {
+        return Err(empty());
+    };
+    let twist = (centre_of(last) - centre_of(first)).abs();
     if twist / (n - 1) as f64 > 0.75 * TAU / d.z1 {
         p.warn(
             "pinion: the teeth wind more than three quarters of a pitch between sections; the solid follows them loosely (use a smaller face width)",
         );
     }
     // World placement.
-    let world = |q: V3| -> V3 { [q[0] + s.origin[0], q[1] + s.origin[1], q[2] - back + s.origin[2]] };
-    let circle = |r: f64| Region { outer: vec![Outline::circle(V2::ZERO, r)], holes: vec![] };
+    let world = |q: V3| -> V3 {
+        [
+            q[0] + s.origin[0],
+            q[1] + s.origin[1],
+            q[2] - back + s.origin[2],
+        ]
+    };
+    let circle = |r: f64| Region {
+        outer: vec![Outline::circle(V2::ZERO, r)],
+        holes: vec![],
+    };
     let mut bodies = Vec::new();
-    let pinion_sections: Vec<(Outline, f64)> =
-        set.loft_z.iter().zip(&set.loft).map(|(z, t)| (teeth_outline(&t.r, &t.lo, &t.hi, s.teeth), *z)).collect();
-    let gear_z: Vec<f64> = (0..set.gear_n).map(|j| form.z_lo + (form.z_hi - form.z_lo) * j as f64 / (set.gear_n - 1) as f64).collect();
-    let gear_sections: Vec<(Outline, f64)> = gear_z.iter().map(|z| (form.section(*z), z - back)).collect();
+    let pinion_sections: Vec<(Outline, f64)> = set
+        .loft_z
+        .iter()
+        .zip(&set.loft)
+        .map(|(z, t)| (teeth_outline(&t.r, &t.lo, &t.hi, s.teeth), *z))
+        .collect();
+    let gear_z: Vec<f64> = (0..set.gear_n)
+        .map(|j| form.z_lo + (form.z_hi - form.z_lo) * j as f64 / (set.gear_n - 1) as f64)
+        .collect();
+    let gear_sections: Vec<(Outline, f64)> = gear_z
+        .iter()
+        .map(|z| (form.section(*z), z - back))
+        .collect();
     if wanted(s, 1) {
         // The teeth trimmed to the toe and heel cones, then a shank out of the heel cone, a
         // little into the body so the two overlap.
-        let blank: Vec<V2> = face.blank().into_iter().map(|q| V2::new(q.x, set.z_of(q.y))).collect();
+        let blank: Vec<V2> = face
+            .blank()
+            .into_iter()
+            .map(|q| V2::new(q.x, set.z_of(q.y)))
+            .collect();
         let heel_r = heel_root.min(face.back().x) * 0.97;
-        let shank_r = if s.hub_diameter > 0.0 { (s.hub_diameter / 2.0).min(heel_r) } else { 0.6 * heel_r };
+        let shank_r = if s.hub_diameter > 0.0 {
+            (s.hub_diameter / 2.0).min(heel_r)
+        } else {
+            0.6 * heel_r
+        };
         let toothed = (face.at(face.heel, 0.0).y - face.at(face.toe, 0.0).y).abs();
-        let shank_l = if s.hub_length > 0.0 { s.hub_length } else { 0.8 * toothed };
+        let shank_l = if s.hub_length > 0.0 {
+            s.hub_length
+        } else {
+            0.8 * toothed
+        };
         let lap = 0.5 * d.mmn;
         let z_sh = set.z_of(face.back().y);
-        let z0 = if set.heel_first { z_sh - shank_l } else { z_sh - lap };
-        let mut steps = vec![Step::Loft { sections: pinion_sections.clone(), op: Op::New }];
-        steps.push(Step::Revolve { profile: blank, op: Op::Intersect });
-        steps.push(Step::Prism { region: circle(shank_r), z0, height: shank_l + lap, twist: 0.0, op: Op::Join });
+        let z0 = if set.heel_first {
+            z_sh - shank_l
+        } else {
+            z_sh - lap
+        };
+        let mut steps = vec![Step::Loft {
+            sections: pinion_sections.clone(),
+            op: Op::New,
+        }];
+        steps.push(Step::Revolve {
+            profile: blank,
+            op: Op::Intersect,
+        });
+        steps.push(Step::Prism {
+            region: circle(shank_r),
+            z0,
+            height: shank_l + lap,
+            twist: 0.0,
+            op: Op::Join,
+        });
         if let Some(b) = s.bore.outline() {
             let nose = face.at(face.toe, face.under).x;
             let most = 0.8 * shank_r.min(toe_root).min(nose);
@@ -1766,24 +2335,49 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
                 ));
             }
             let (lo, hi) = (z0.min(0.0) - 1.0, (z0 + shank_l + lap).max(length) + 1.0);
-            steps.push(Step::Prism { region: Region { outer: vec![b], holes: vec![] }, z0: lo, height: hi - lo, twist: 0.0, op: Op::Cut });
+            steps.push(Step::Prism {
+                region: Region {
+                    outer: vec![b],
+                    holes: vec![],
+                },
+                z0: lo,
+                height: hi - lo,
+                twist: 0.0,
+                op: Op::Cut,
+            });
         }
         bodies.push(Body {
             name: name(s, &format!("Hypoid pinion z{}", s.teeth)),
-            frame: Frame { origin: world(set.op), x: set.xp, z: set.zp },
+            frame: Frame {
+                origin: world(set.op),
+                x: set.xp,
+                z: set.zp,
+            },
             steps,
         });
     }
     if wanted(s, 2) {
-        let mut steps = vec![Step::Loft { sections: gear_sections.clone(), op: Op::New }];
+        let mut steps = vec![Step::Loft {
+            sections: gear_sections.clone(),
+            op: Op::New,
+        }];
         // The back: a disc under the roots, into the loft; then the blank trims the teeth to
         // the toe and heel cones and the disc to the back cone.
         let (web_z, web_r) = form.web();
-        steps.push(Step::Prism { region: circle(web_r), z0: 0.0, height: web_z - back, twist: 0.0, op: Op::Join });
-        steps.push(Step::Revolve { profile: form.blank(back), op: Op::Intersect });
+        steps.push(Step::Prism {
+            region: circle(web_r),
+            z0: 0.0,
+            height: web_z - back,
+            twist: 0.0,
+            op: Op::Join,
+        });
+        steps.push(Step::Revolve {
+            profile: form.blank(back),
+            op: Op::Intersect,
+        });
         if let Some(b) = s.bore2.outline() {
             // Through the flat faces only (inside the front face under the toe).
-            let most = form.blank(back)[1].x * 0.95;
+            let most = form.blank(back).get(1).map_or(0.0, |q| q.x) * 0.95;
             if s.bore2.reach() > most {
                 p.refuse(format!(
                     "gear 2: the bore (reaching Ø{}) cuts into the tooth roots; at most Ø{}",
@@ -1792,7 +2386,10 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
                 ));
             }
             steps.push(Step::Prism {
-                region: Region { outer: vec![b], holes: vec![] },
+                region: Region {
+                    outer: vec![b],
+                    holes: vec![],
+                },
                 z0: -1.0,
                 height: form.z_hi - back + 2.0,
                 twist: 0.0,
@@ -1801,7 +2398,11 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
         }
         bodies.push(Body {
             name: name(s, &format!("Hypoid gear z{}", s.teeth2)),
-            frame: Frame { origin: world([0.0, 0.0, back]), x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] },
+            frame: Frame {
+                origin: world([0.0, 0.0, back]),
+                x: [1.0, 0.0, 0.0],
+                z: [0.0, 0.0, 1.0],
+            },
             steps,
         });
     }
@@ -1810,28 +2411,45 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     // (The sections through the mean point: the ring gear's plane z = 0, the pinion's exact
     // section nearest it.)
     let z_mean = set.z_of(dot(sub(d.p, d.o1), d.a1));
-    let mid_p = (0..n).min_by(|a, b| (set.zeta[*a] - z_mean).abs().total_cmp(&(set.zeta[*b] - z_mean).abs())).unwrap_or(n / 2);
-    let mut pinion_view = {
-        let t = &set.teeth[mid_p];
-        teeth_outline(&t.r, &t.lo, &t.hi, s.teeth)
+    let mid_p = set
+        .zeta
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| (*a - z_mean).abs().total_cmp(&(*b - z_mean).abs()))
+        .map_or(n / 2, |(k, _)| k);
+    let Some(mid_t) = set.teeth.get(mid_p) else {
+        return Err(empty());
     };
+    let mut pinion_view = teeth_outline(&mid_t.r, &mid_t.lo, &mid_t.hi, s.teeth);
     let mut gear_view = form.section(0.0);
     let gear_reach = form.radius(form.ha, 0.0);
-    let centre = V2::new(gear_reach + tip(&set.teeth[mid_p]) + 0.5 * d.mmn, 0.0);
+    let centre = V2::new(gear_reach + tip(mid_t) + 0.5 * d.mmn, 0.0);
     if !s.left_hand {
         // A right-hand pinion: the whole set mirrored in y (offset to the other side).
         for b in &mut bodies {
-            mirror_body(b, s.origin[1]);
+            mirror_body(b, s.origin[1])?;
         }
         let my = |q: V2| V2::new(q.x, -q.y);
         pinion_view = pinion_view.map(&my, true);
         gear_view = gear_view.map(&my, true);
     }
     p.bodies.extend(bodies);
-    p.preview.push(PreviewGear::turning("pinion", Region { outer: vec![pinion_view], holes: vec![] }, centre, 1.0, 0.0));
+    p.preview.push(PreviewGear::turning(
+        "pinion",
+        Region {
+            outer: vec![pinion_view],
+            holes: vec![],
+        },
+        centre,
+        1.0,
+        0.0,
+    ));
     p.preview.push(PreviewGear::turning(
         "gear",
-        Region { outer: vec![gear_view], holes: s.bore2.outline().into_iter().collect() },
+        Region {
+            outer: vec![gear_view],
+            holes: s.bore2.outline().into_iter().collect(),
+        },
         V2::ZERO,
         -d.z1 / d.z2,
         form.radius(0.0, 0.0),
@@ -1845,21 +2463,36 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
 }
 
 fn mirror_region(r: &Region, f: &dyn Fn(V2) -> V2) -> Region {
-    Region { outer: r.outer.iter().map(|o| o.map(f, true)).collect(), holes: r.holes.iter().map(|o| o.map(f, true)).collect() }
-}
-
-/// A body mirrored in the plane y = `y0` (world): the frame mirrored, its local y negated.
-fn mirror_body(b: &mut Body, y0: f64) {
-    let m = |v: V3| [v[0], -v[1], v[2]];
-    let f = b.frame;
-    b.frame = Frame { origin: [f.origin[0], 2.0 * y0 - f.origin[1], f.origin[2]], x: m(f.x), z: m(f.z) };
-    for st in &mut b.steps {
-        mirror_step(st);
+    Region {
+        outer: r.outer.iter().map(|o| o.map(f, true)).collect(),
+        holes: r.holes.iter().map(|o| o.map(f, true)).collect(),
     }
 }
 
-/// A step mirrored in its frame's plane y = 0.
-fn mirror_step(st: &mut Step) {
+/// A body mirrored in the plane y = `y0` (world): the frame mirrored, its local y negated.
+fn mirror_body(b: &mut Body, y0: f64) -> Result<(), String> {
+    let m = |v: V3| [v[0], -v[1], v[2]];
+    let f = b.frame;
+    b.frame = Frame {
+        origin: [f.origin[0], 2.0 * y0 - f.origin[1], f.origin[2]],
+        x: m(f.x),
+        z: m(f.z),
+    };
+    for st in &mut b.steps {
+        mirror_step(st, 0)?;
+    }
+    Ok(())
+}
+
+/// How deep placed and grouped steps may nest for [`mirror_step`] (this module nests none).
+const MIRROR_DEPTH: usize = 64;
+
+/// A step mirrored in its frame's plane y = 0, `depth` steps down; refused past
+/// [`MIRROR_DEPTH`].
+fn mirror_step(st: &mut Step, depth: usize) -> Result<(), String> {
+    if depth > MIRROR_DEPTH {
+        return Err("steps nested too deep to mirror".into());
+    }
     let my = |q: V2| V2::new(q.x, -q.y);
     match st {
         Step::Prism { region, twist, .. } => {
@@ -1871,7 +2504,7 @@ fn mirror_step(st: &mut Step) {
             *twist = -*twist;
         }
         Step::Loft { sections, .. } => {
-            for (o, _) in sections.iter_mut() {
+            for (o, _) in sections {
                 *o = o.map(&my, true);
             }
         }
@@ -1880,11 +2513,20 @@ fn mirror_step(st: &mut Step) {
         // Its frame mirrored like the body's (its local y negated), its own geometry with it.
         Step::Placed { frame, step } => {
             let m = |v: V3| [v[0], -v[1], v[2]];
-            *frame = Frame { origin: m(frame.origin), x: m(frame.x), z: m(frame.z) };
-            mirror_step(step);
+            *frame = Frame {
+                origin: m(frame.origin),
+                x: m(frame.x),
+                z: m(frame.z),
+            };
+            mirror_step(step, depth + 1)?;
         }
-        Step::Group { steps, .. } => steps.iter_mut().for_each(mirror_step),
+        Step::Group { steps, .. } => {
+            for st in steps {
+                mirror_step(st, depth + 1)?;
+            }
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1896,6 +2538,32 @@ mod tests {
         Spec::defaults_for(Kind::Hypoid)
     }
 
+    /// The section helpers give their "nothing" on lists they can't use, instead of panicking.
+    #[test]
+    fn section_helpers_refuse_what_they_cant_use() {
+        assert!(!slips(&[], 4), "no sections, nothing slips");
+        assert!(restarts(&[], 4).is_empty());
+        assert!(spline_matrix(2).is_empty());
+        assert_eq!(spline_matrix(4).len(), 4);
+        assert_eq!(spline_at(&spline_matrix(4), &[1.0], 0.0), None);
+        // Sides of different lengths: no outline, and not sound.
+        let (r, lo, hi) = (vec![1.0, 2.0], vec![0.0, 0.1], vec![0.3]);
+        assert!(teeth_outline(&r, &lo, &hi, 10).segs.is_empty());
+        assert!(teeth_outline(&[], &[], &[], 10).segs.is_empty());
+        assert!(!sound(&r, &lo, &hi, 0.6));
+        assert!(!sound(&[], &[], &[], 0.6));
+        // No stations asked for, or no exact sections: no dense sections.
+        let t = Teeth {
+            r: vec![1.0, 2.0],
+            lo: vec![0.0, 0.1],
+            hi: vec![0.3, 0.2],
+            pointed: false,
+            undercut: false,
+        };
+        assert!(dense(&[0.0], &[t], 0).0.is_empty());
+        assert!(dense(&[], &[], 5).1.is_empty());
+    }
+
     /// The pitch cones touch at P and agree on the normal pitch; the pinion's apex is on its axis.
     fn consistent(d: &Design) {
         let g1 = d.g1();
@@ -1905,7 +2573,10 @@ mod tests {
         assert!((dot(n1, d.a1) - d.delta1.sin()).abs() < 1e-9);
         // The pinion apex is on its axis and the gear apex on z.
         let rel = sub(d.apex1, d.o1);
-        assert!(len(sub(rel, mul(d.a1, dot(rel, d.a1)))) < 1e-7, "pinion apex off its axis");
+        assert!(
+            len(sub(rel, mul(d.a1, dot(rel, d.a1)))) < 1e-7,
+            "pinion apex off its axis"
+        );
         assert!(d.apex2[0].abs() < 1e-9 && d.apex2[1].abs() < 1e-9);
         // Pitch radii from the cones.
         assert!((d.cone_m1 * d.delta1.sin() - d.rm1).abs() < 1e-9);
@@ -1921,7 +2592,10 @@ mod tests {
         // The tooth line is in the pitch plane, β2 from the gear's generatrix and β1 from the
         // pinion's.
         assert!(dot(d.tooth, d.n2).abs() < 1e-9);
-        assert!((dot(d.tooth, g2) - d.beta2.cos()).abs() < 1e-9 && (dot(d.tooth, g1) - d.beta1.cos()).abs() < 1e-9);
+        assert!(
+            (dot(d.tooth, g2) - d.beta2.cos()).abs() < 1e-9
+                && (dot(d.tooth, g1) - d.beta1.cos()).abs() < 1e-9
+        );
         // The pinion's axis is E from the gear's.
         assert!((d.o1[1].abs() - d.offset).abs() < 1e-9);
         // Turning at the ratio (one way round or the other), the pitch surfaces slide along the
@@ -1932,7 +2606,12 @@ mod tests {
             let v2 = mul(cross([0.0, 0.0, 1.0], d.p), -d.z1 / d.z2);
             dot(sub(v1, v2), across).abs()
         };
-        assert!(slip(1.0).min(slip(-1.0)) < 1e-6 * d.rm1, "{} {}", slip(1.0), slip(-1.0));
+        assert!(
+            slip(1.0).min(slip(-1.0)) < 1e-6 * d.rm1,
+            "{} {}",
+            slip(1.0),
+            slip(-1.0)
+        );
     }
 
     #[test]
@@ -1951,7 +2630,7 @@ mod tests {
         assert!((d.rm1 / d.rm2 - 11.0 / 41.0).abs() < 1e-9);
     }
 
-    /// A 15:45 offset set (Σ 90°, E 17 mm, d_e2 99 mm, b2 15.3 mm) built from a chosen wheel
+    /// A 15:45 offset set (Σ 90°, E 17 mm, `d_e2` 99 mm, b2 15.3 mm) built from a chosen wheel
     /// pitch angle and mean radius, as ISO 23509 Method 1 ends its iteration on: whatever the
     /// wheel cone, the pinion that the tangent-plane and normal-pitch conditions give back meets
     /// every condition of the pair, and its cone is the flatter the steeper the wheel's.
@@ -1966,7 +2645,10 @@ mod tests {
             let d = design_with(&s, Some((delta2.to_radians(), rm2))).unwrap();
             consistent(&d);
             assert!((d.delta2.to_degrees() - delta2).abs() < 1e-9 && (d.rm2 - rm2).abs() < 1e-9);
-            assert!(d.delta1 + d.delta2 < PI / 2.0, "an offset pair's cones sum to less than Σ");
+            assert!(
+                d.delta1 + d.delta2 < PI / 2.0,
+                "an offset pair's cones sum to less than Σ"
+            );
             if let Some(prev) = last {
                 assert!(d.delta1 < prev, "δ1 {} after {prev}", d.delta1.to_degrees());
             }
@@ -1996,27 +2678,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
-    fn rho_lim_against_the_wheel_pitch_angle() {
-        let s = spec();
-        let d0 = design(&s).unwrap();
-        for k in 0..12 {
-            let d2 = d0.delta2 - (2.0 * k as f64).to_radians();
-            let rm2 = (2.0 * d0.re2 - d0.b2 * d2.sin()) / 2.0;
-            if let Ok(d) = design_with(&s, Some((d2, rm2))) {
-                eprintln!(
-                    "δ2 {:.2} δ1 {:.2} β2 {:.2} ρlim {:.2} log spiral ρ {:.2}",
-                    d2.to_degrees(),
-                    d.delta1.to_degrees(),
-                    d.beta2.to_degrees(),
-                    rho_lim(&d),
-                    d.cone_m2 / d.beta2.sin()
-                );
-            }
-        }
-    }
-
-    #[test]
     fn offset_raises_the_pinion_spiral_angle_and_enlarges_it() {
         let s = spec();
         let d = design(&s).unwrap();
@@ -2030,12 +2691,20 @@ mod tests {
         let enlarge = d.rm1 * d.z2 / (d.rm2 * d.z1);
         assert!((1.1..1.6).contains(&enlarge), "{enlarge}");
         assert!((enlarge - d.beta2.cos() / d.beta1.cos()).abs() < 1e-6);
-        assert!((3f64.to_radians()..25f64.to_radians()).contains(&d.eps_pitch), "{}", d.eps_pitch.to_degrees());
+        assert!(
+            (3f64.to_radians()..25f64.to_radians()).contains(&d.eps_pitch),
+            "{}",
+            d.eps_pitch.to_degrees()
+        );
         assert!(d.side.abs() == 1.0);
         // The two pitch apexes are apart.
         assert!(len(sub(d.apex1, d.apex2)) > 1.0);
         // A limit pressure angle of a few degrees.
-        assert!((1.0..12.0).contains(&d.alpha_lim.abs().to_degrees()), "{}", d.alpha_lim.to_degrees());
+        assert!(
+            (1.0..12.0).contains(&d.alpha_lim.abs().to_degrees()),
+            "{}",
+            d.alpha_lim.to_degrees()
+        );
     }
 
     #[test]
@@ -2078,25 +2747,63 @@ mod tests {
         let mut s = spec();
         s.offset = 80.0;
         let e = crate::gear::plan(&s).unwrap_err();
-        assert!(e.starts_with("offset too large: use at most") && e.contains("spiral angle would be -8."), "{e}");
-        let most: f64 = e["offset too large: use at most ".len()..].split(' ').next().unwrap().parse().unwrap();
+        assert!(
+            e.starts_with("offset too large: use at most")
+                && e.contains("spiral angle would be -8."),
+            "{e}"
+        );
+        let most: f64 = e["offset too large: use at most ".len()..]
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!((20.0..80.0).contains(&most), "{most}");
         // The offset named works (the ring gear's centre hole aside, which is sized for 25 mm).
-        let t = Spec { offset: most, bore2: Default::default(), ..s.clone() };
+        let t = Spec {
+            offset: most,
+            bore2: crate::gear::hub::Bore::default(),
+            ..s.clone()
+        };
         let d = design(&t).unwrap();
-        assert!(d.beta2 >= LEAST_RING_SPIRAL.to_radians(), "{}", d.beta2.to_degrees());
+        assert!(
+            d.beta2 >= LEAST_RING_SPIRAL.to_radians(),
+            "{}",
+            d.beta2.to_degrees()
+        );
         let p = crate::gear::plan(&t).unwrap_or_else(|e| panic!("{most} mm: {e}"));
         assert!(!p.bodies.is_empty());
         // A little more is refused the same way, or by the pinion's teeth.
-        assert!(crate::gear::plan(&Spec { offset: most + 1.0, ..t.clone() }).is_err());
+        assert!(crate::gear::plan(&Spec {
+            offset: most + 1.0,
+            ..t.clone()
+        })
+        .is_err());
         // The default set and every offset up to it are untouched.
         for e in [0.0, 10.0, 25.0, 40.0] {
-            assert!(design(&Spec { offset: e, ..spec() }).is_ok(), "{e}");
+            assert!(
+                design(&Spec {
+                    offset: e,
+                    ..spec()
+                })
+                .is_ok(),
+                "{e}"
+            );
         }
         // A pinion spiral angle under the limit leaves no offset at all.
-        let e = design(&Spec { spiral_angle: 8.0, offset: 5.0, ..spec() }).unwrap_err();
+        let e = design(&Spec {
+            spiral_angle: 8.0,
+            offset: 5.0,
+            ..spec()
+        })
+        .unwrap_err();
         assert!(e.contains("leaves no room for an offset"), "{e}");
-        assert!(design(&Spec { spiral_angle: 8.0, offset: 0.0, ..spec() }).is_ok());
+        assert!(design(&Spec {
+            spiral_angle: 8.0,
+            offset: 0.0,
+            ..spec()
+        })
+        .is_ok());
     }
 
     // -----------------------------------------------------------------------------------------
@@ -2107,9 +2814,6 @@ mod tests {
     enum Between {
         /// Straight lines between matching points.
         Straight,
-        /// A cubic through four sections' matching points, as the kernel's loft through four or
-        /// more sections is smooth.
-        Smooth,
         /// One cubic spline through every section's matching points (C², not-a-knot ends), as
         /// the kernel skins a loft through four or more sections.
         Spline,
@@ -2153,7 +2857,9 @@ mod tests {
                     pts.pop();
                     out.extend(pts);
                 }
-                Seg::Circle(c, r) => out.extend((0..64).map(|i| *c + V2::polar(*r, TAU * f64::from(i) / 64.0))),
+                Seg::Circle(c, r) => {
+                    out.extend((0..64).map(|i| *c + V2::polar(*r, TAU * f64::from(i) / 64.0)))
+                }
             }
         }
         out
@@ -2161,10 +2867,22 @@ mod tests {
 
     impl Stack {
         fn new(z: Vec<f64>, rings: Vec<Vec<V2>>, teeth: usize) -> Stack {
-            assert!(rings.iter().all(|r| r.len() == rings[0].len() && r.len() % teeth == 0));
+            assert!(rings
+                .iter()
+                .all(|r| r.len() == rings[0].len() && r.len().is_multiple_of(teeth)));
             let reach = rings.iter().flatten().map(|p| p.len()).fold(0.0, f64::max);
-            let m = if z.len() >= 4 { spline_matrix(z.len()) } else { Vec::new() };
-            Stack { z, rings, teeth, reach, m }
+            let m = if z.len() >= 4 {
+                spline_matrix(z.len())
+            } else {
+                Vec::new()
+            };
+            Stack {
+                z,
+                rings,
+                teeth,
+                reach,
+                m,
+            }
         }
         /// The sections a height lies between, weighted.
         fn weights(&self, z: f64, how: Between) -> Option<Vec<(usize, f64)>> {
@@ -2177,38 +2895,22 @@ mod tests {
                 let u = (z - self.z[k]) / (self.z[k + 1] - self.z[k]);
                 return Some(vec![(k, 1.0 - u), (k + 1, u)]);
             }
-            if how == Between::Spline {
-                let t = (z - self.z[k]) / (self.z[k + 1] - self.z[k]);
-                let a = 1.0 - t;
-                let (ca, ct) = ((a * a * a - a) / 6.0, (t * t * t - t) / 6.0);
-                return Some(
-                    (0..n)
-                        .map(|j| {
-                            let lin = if j == k {
-                                a
-                            } else if j == k + 1 {
-                                t
-                            } else {
-                                0.0
-                            };
-                            (j, lin + ca * self.m[k][j] + ct * self.m[k + 1][j])
-                        })
-                        .filter(|(_, w)| w.abs() > 1e-12)
-                        .collect(),
-                );
-            }
-            let first = k.saturating_sub(1).min(n - 4);
+            let t = (z - self.z[k]) / (self.z[k + 1] - self.z[k]);
+            let a = 1.0 - t;
+            let (ca, ct) = ((a * a * a - a) / 6.0, (t * t * t - t) / 6.0);
             Some(
-                (first..first + 4)
-                    .map(|i| {
-                        let mut w = 1.0;
-                        for j in first..first + 4 {
-                            if j != i {
-                                w *= (z - self.z[j]) / (self.z[i] - self.z[j]);
-                            }
-                        }
-                        (i, w)
+                (0..n)
+                    .map(|j| {
+                        let lin = if j == k {
+                            a
+                        } else if j == k + 1 {
+                            t
+                        } else {
+                            0.0
+                        };
+                        (j, lin + ca * self.m[k][j] + ct * self.m[k + 1][j])
                     })
+                    .filter(|(_, w)| w.abs() > 1e-12)
                     .collect(),
             )
         }
@@ -2230,7 +2932,10 @@ mod tests {
                 let step = crate::gear::geom::wrap(self.point(&w, per).angle() - a0);
                 let j = (crate::gear::geom::wrap(q.angle() - a0) / step).round() as i64;
                 let span = 5i64;
-                (((j - span).rem_euclid(self.teeth as i64)) as usize * per, (2 * span as usize + 1) * per)
+                (
+                    ((j - span).rem_euclid(self.teeth as i64)) as usize * per,
+                    (2 * span as usize + 1) * per,
+                )
             } else {
                 (0, total)
             };
@@ -2251,7 +2956,11 @@ mod tests {
                 }
                 let e = b - a;
                 let l2 = e.dot(e);
-                let u = if l2 > 0.0 { ((q - a).dot(e) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let u = if l2 > 0.0 {
+                    ((q - a).dot(e) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 best = best.min(q.dist(a + e * u));
                 a = b;
             }
@@ -2282,7 +2991,11 @@ mod tests {
             let u = ((q - a).dot(e) / e.dot(e).max(1e-300)).clamp(0.0, 1.0);
             best = best.min(q.dist(a + e * u));
         }
-        if inside { best } else { -best }
+        if inside {
+            best
+        } else {
+            -best
+        }
     }
 
     impl Solid {
@@ -2294,22 +3007,48 @@ mod tests {
             for st in &b.steps {
                 trimmed_from.resize(parts.len(), trims.len());
                 match st {
-                    Step::Revolve { profile, op: Op::Intersect } => trims.push(profile.clone()),
+                    Step::Revolve {
+                        profile,
+                        op: Op::Intersect,
+                    } => trims.push(profile.clone()),
                     // Point i of one section goes to point i of the next, as the kernel pairs them
                     // when it lines them up tooth to tooth (which a test checks).
-                    Step::Loft { sections, op } if *op != Op::Cut => {
-                        parts.push(Stack::new(sections.iter().map(|s| s.1).collect(), sections.iter().map(|s| ring(&s.0)).collect(), teeth))
-                    }
-                    Step::Taper { outline, z0, height, twist, scale, op } if *op != Op::Cut => {
+                    Step::Loft { sections, op } if *op != Op::Cut => parts.push(Stack::new(
+                        sections.iter().map(|s| s.1).collect(),
+                        sections.iter().map(|s| ring(&s.0)).collect(),
+                        teeth,
+                    )),
+                    Step::Taper {
+                        outline,
+                        z0,
+                        height,
+                        twist,
+                        scale,
+                        op,
+                    } if *op != Op::Cut => {
                         let levels = 13;
                         let at = |k: usize| k as f64 / (levels - 1) as f64;
                         parts.push(Stack::new(
                             (0..levels).map(|k| z0 + height * at(k)).collect(),
-                            (0..levels).map(|k| ring(&outline.scaled(1.0 + (scale - 1.0) * at(k)).rotated(twist * at(k)))).collect(),
+                            (0..levels)
+                                .map(|k| {
+                                    ring(
+                                        &outline
+                                            .scaled(1.0 + (scale - 1.0) * at(k))
+                                            .rotated(twist * at(k)),
+                                    )
+                                })
+                                .collect(),
                             teeth,
                         ));
                     }
-                    Step::Prism { region, z0, height, twist, op } if *op != Op::Cut && *twist == 0.0 => {
+                    Step::Prism {
+                        region,
+                        z0,
+                        height,
+                        twist,
+                        op,
+                    } if *op != Op::Cut && *twist == 0.0 => {
                         let r = ring(&region.outer[0]);
                         parts.push(Stack::new(vec![*z0, z0 + height], vec![r.clone(), r], 1));
                     }
@@ -2317,11 +3056,19 @@ mod tests {
                 }
             }
             trimmed_from.resize(parts.len(), trims.len());
-            Solid { frame: b.frame, parts, trims, trimmed_from }
+            Solid {
+                frame: b.frame,
+                parts,
+                trims,
+                trimmed_from,
+            }
         }
         /// How deep a point is inside the blanks made after part `k` (infinite: none).
         fn trim(&self, k: usize, q: V2, z: f64) -> f64 {
-            self.trims[self.trimmed_from[k]..].iter().map(|t| polygon_depth(t, V2::new(q.len(), z))).fold(f64::INFINITY, f64::min)
+            self.trims[self.trimmed_from[k]..]
+                .iter()
+                .map(|t| polygon_depth(t, V2::new(q.len(), z)))
+                .fold(f64::INFINITY, f64::min)
         }
         /// A world point in the body's own coordinates when the body has turned by `turn`.
         fn local(&self, x: V3, turn: f64) -> (V2, f64) {
@@ -2343,7 +3090,10 @@ mod tests {
                 }
                 if let Some(d) = p.depth(q, z, how) {
                     // Not deeper than the nearer flat end, nor than the blanks trimming it.
-                    let d = d.min(z - p.z[0]).min(p.z[p.z.len() - 1] - z).min(self.trim(k, q, z));
+                    let d = d
+                        .min(z - p.z[0])
+                        .min(p.z[p.z.len() - 1] - z)
+                        .min(self.trim(k, q, z));
                     best = Some(best.map_or(d, |b: f64| b.max(d)));
                 }
             }
@@ -2371,7 +3121,11 @@ mod tests {
                 let z = z0 + (z1 - z0) * k as f64 / levels as f64;
                 let w = p.weights(z, how).unwrap();
                 // (Where the blank leaves the loft's surface.)
-                out.extend((0..p.rings[0].len()).map(|i| (p.point(&w, i), z)).filter(|(q, z)| self.trim(0, *q, *z) >= -1e-9));
+                out.extend(
+                    (0..p.rings[0].len())
+                        .map(|i| (p.point(&w, i), z))
+                        .filter(|(q, z)| self.trim(0, *q, *z) >= -1e-9),
+                );
             }
             out
         }
@@ -2379,12 +3133,21 @@ mod tests {
 
     /// The deepest any sampled surface point of one body is inside the other, and the smallest
     /// gap between them, with the pinion turned by `t1` and the gear by `t2`.
-    fn probe(pinion: &Solid, gear: &Solid, skins: (&[(V2, f64)], &[(V2, f64)]), t1: f64, t2: f64, how: Between) -> (f64, f64) {
+    fn probe(
+        pinion: &Solid,
+        gear: &Solid,
+        skins: (&[(V2, f64)], &[(V2, f64)]),
+        t1: f64,
+        t2: f64,
+        how: Between,
+    ) -> (f64, f64) {
         let (mut pen, mut gap) = (0.0f64, f64::INFINITY);
         let mut one = |from: &Solid, skin: &[(V2, f64)], ta: f64, to: &Solid, tb: f64| {
             for (q, z) in skin {
                 let (lq, lz) = to.local(from.world(*q, *z, ta), tb);
-                let Some(d) = to.flat(lq, lz, how) else { continue };
+                let Some(d) = to.flat(lq, lz, how) else {
+                    continue;
+                };
                 if d > pen || (d <= 0.0 && -d < gap) {
                     let d = to.deep(lq, lz, how).unwrap_or(d);
                     if d > 0.0 {
@@ -2427,125 +3190,19 @@ mod tests {
             let (mut pen, mut gap) = (0.0f64, 0.0f64);
             for k in 0..steps {
                 let t = self.pitch * pitches * k as f64 / steps as f64;
-                let (p, g) = probe(&self.pinion, &self.gear, (&skins.0, &skins.1), t, -(t + slip * self.pitch) * self.ratio, how);
+                let (p, g) = probe(
+                    &self.pinion,
+                    &self.gear,
+                    (&skins.0, &skins.1),
+                    t,
+                    -(t + slip * self.pitch) * self.ratio,
+                    how,
+                );
                 pen = pen.max(p);
                 gap = gap.max(g);
             }
             (pen, gap)
         }
-    }
-
-    /// Prints the set's facts, the pinion's sections and where the deepest overlap is (run with
-    /// `--ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn debug_dump() {
-        let s = spec();
-        let t0 = std::time::Instant::now();
-        let set = work_out(&s).unwrap();
-        eprintln!("work_out {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        let p = crate::gear::plan(&s).unwrap();
-        for f in &p.facts {
-            eprintln!("{:45} {:.4}", f.label, f.value);
-        }
-        eprintln!("warnings {:?}", p.warnings);
-        let f = &set.form;
-        eprintln!(
-            "form z_lo {:.3} z_hi {:.3} r_out {:.3} hap {:.3} half {:.3} tan {:.3} {:.3}",
-            f.z_lo, f.z_hi, f.r_out, f.hap, f.half, f.tan_lo, f.tan_hi
-        );
-        for (j, t) in set.teeth.iter().enumerate() {
-            eprintln!("pinion section {j} zeta {:.2} pointed {} undercut {}", set.zeta[j], t.pointed, t.undercut);
-            for i in 0..t.r.len() {
-                eprintln!("   r {:8.3} lo {:8.4} hi {:8.4} thick {:7.3}", t.r[i], t.lo[i], t.hi[i], t.r[i] * (t.hi[i] - t.lo[i]));
-            }
-        }
-        // How far the gear's loft strays from its true flanks between its sections.
-        let gear = Solid::of(&p.bodies[1], s.teeth2 as usize);
-        let pinion = Solid::of(&p.bodies[0], s.teeth as usize);
-        let back = f.z_lo - 0.06 * 2.0 * set.d.re2;
-        for how in [Between::Straight, Between::Smooth] {
-            let (mut worst, mut wz, mut wt) = (0.0f64, 0.0, 0.0);
-            let st = &gear.parts[0];
-            for k in 0..60 {
-                let zl = st.z[0] + (st.z[st.z.len() - 1] - st.z[0]) * (k as f64 + 0.5) / 60.0;
-                let z = zl + back;
-                let w = st.weights(zl, how).unwrap();
-                let per = st.rings[0].len() / s.teeth2 as usize;
-                let side = (GEAR_SIDE - 1) * 4;
-                for i in (0..side).chain(side + 4..2 * side + 4) {
-                    let q = st.point(&w, i);
-                    let Some((t, mu)) = f.coords(q.len(), z) else { continue };
-                    if t > f.tip(z) - 0.5 || t < -f.hf + 0.3 {
-                        continue;
-                    }
-                    let d = wrap_period(q.angle() - f.centre(mu), f.pitch);
-                    let (wl, wh) = f.widths(t);
-                    let d = wrap_period(d - 0.5 * (wh - wl), f.pitch);
-                    let e = (d.abs() - 0.5 * (wh + wl)).abs() * mu * f.lat;
-                    if e > worst {
-                        (worst, wz, wt) = (e, z, t);
-                    }
-                }
-                let _ = per;
-            }
-            eprintln!("gear loft {how:?}: flanks stray {worst:.5} mm from the true ones (z {wz:.2}, t {wt:.2})");
-        }
-        // Where the deepest penetration is.
-        let how = Between::Smooth;
-        let skins = (pinion.skin(28, how), gear.skin(28, how));
-        let ratio = 11.0 / 41.0;
-        let mut worst = (0.0f64, String::new());
-        for k in 0..16 {
-            let t = TAU / 11.0 * k as f64 / 16.0;
-            for (q, z) in &skins.0 {
-                let (lq, lz) = gear.local(pinion.world(*q, *z, t), -t * ratio);
-                if let Some(dd) = gear.flat(lq, lz, how) {
-                    if dd > worst.0 {
-                        let dd = gear.deep(lq, lz, how).unwrap();
-                        if dd > worst.0 {
-                            let c = f.coords(lq.len(), lz + back);
-                            worst = (
-                                dd,
-                                format!(
-                                    "pinion point r {:.2} zeta {:.2} in gear at rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} step {k}",
-                                    q.len(),
-                                    z,
-                                    lq.len(),
-                                    lz + back,
-                                    c,
-                                    f.tip(lz + back)
-                                ),
-                            );
-                        }
-                    }
-                }
-            }
-            for (q, z) in &skins.1 {
-                let (lq, lz) = pinion.local(gear.world(*q, *z, -t * ratio), t);
-                if let Some(dd) = pinion.flat(lq, lz, how) {
-                    if dd > worst.0 {
-                        let dd = pinion.deep(lq, lz, how).unwrap();
-                        if dd > worst.0 {
-                            let c = f.coords(q.len(), z + back);
-                            worst = (
-                                dd,
-                                format!(
-                                    "gear point rho {:.2} z {:.2} (t, mu) {:?} tip {:.2} in pinion at r {:.2} zeta {:.2} step {k}",
-                                    q.len(),
-                                    z + back,
-                                    c,
-                                    f.tip(z + back),
-                                    lq.len(),
-                                    lz
-                                ),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        eprintln!("deepest {:.5}: {}", worst.0, worst.1);
     }
 
     #[test]
@@ -2555,12 +3212,10 @@ mod tests {
             s.spiral_angle = beta;
             let set = pair(&s);
             let m = set.module;
-            let t0 = std::time::Instant::now();
             let (pen, gap) = set.run(Between::Spline, 2.0, 32, 0.0);
             eprintln!(
-                "hypoid β1 {beta}°: smooth loft: penetration {pen:.5} mm ({:.2e} module), largest least gap {gap:.5} mm, {:.1} s",
-                pen / m,
-                t0.elapsed().as_secs_f64()
+                "hypoid β1 {beta}°: smooth loft: penetration {pen:.5} mm ({:.2e} module), largest least gap {gap:.5} mm",
+                pen / m
             );
             assert!(pen <= 3e-3 * m, "penetration {pen}");
             assert!(gap <= 6e-3 * m, "gap {gap}");
@@ -2569,7 +3224,10 @@ mod tests {
             // Half a pitch out of step, the teeth run into each other.
             let (pen, _) = set.run(Between::Spline, 1.0, 6, 0.5);
             eprintln!("hypoid β1 {beta}°: half a pitch out of step: penetration {pen:.3} mm");
-            assert!(pen > 0.1 * m, "half a pitch out of step only overlaps {pen}");
+            assert!(
+                pen > 0.1 * m,
+                "half a pitch out of step only overlaps {pen}"
+            );
         }
     }
 
@@ -2583,7 +3241,12 @@ mod tests {
         let mut dirs = rings[rings.len() - 1].clone();
         let mut out = Vec::new();
         for r in &rings {
-            let fit = |k: usize| -> f64 { dirs.iter().enumerate().map(|(i, d)| r[(i + k) % m].dot(*d)).sum() };
+            let fit = |k: usize| -> f64 {
+                dirs.iter()
+                    .enumerate()
+                    .map(|(i, d)| r[(i + k) % m].dot(*d))
+                    .sum()
+            };
             let k = (0..m).max_by(|a, b| fit(*a).total_cmp(&fit(*b))).unwrap();
             out.push(k);
             dirs = (0..m).map(|i| r[(i + k) % m]).collect();
@@ -2596,7 +3259,10 @@ mod tests {
     /// section's shift in the order given.
     fn loft_shifts(frame: &Frame, sections: &[(Outline, f64)]) -> Vec<usize> {
         let step = mul(frame.z, sections[sections.len() - 1].1 - sections[0].1);
-        let big = step.into_iter().max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0);
+        let big = step
+            .into_iter()
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0);
         if big < 0.0 {
             let rev: Vec<(Outline, f64)> = sections.iter().rev().cloned().collect();
             let mut k = kernel_shifts(&rev);
@@ -2604,471 +3270,6 @@ mod tests {
             k
         } else {
             kernel_shifts(sections)
-        }
-    }
-
-    /// An ASCII DXF of an outline (lines, arcs, fit point splines), as `sketch.insert_dxf` reads it.
-    fn dxf(o: &Outline) -> String {
-        let mut t = String::from("0\nSECTION\n2\nENTITIES\n");
-        let f = |v: f64| format!("{v:.12}");
-        for s in &o.segs {
-            match s {
-                Seg::Line(a, b) => t += &format!("0\nLINE\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", f(a.x), f(a.y), f(b.x), f(b.y)),
-                Seg::Arc { c, a, b, ccw } => {
-                    let (from, to) = if *ccw { (*a, *b) } else { (*b, *a) };
-                    t += &format!(
-                        "0\nARC\n10\n{}\n20\n{}\n40\n{}\n50\n{}\n51\n{}\n",
-                        f(c.x),
-                        f(c.y),
-                        f(c.dist(from)),
-                        f((from - *c).angle().to_degrees()),
-                        f((to - *c).angle().to_degrees())
-                    );
-                }
-                Seg::Spline(p) => {
-                    t += "0\nSPLINE\n71\n3\n";
-                    for q in p {
-                        t += &format!("11\n{}\n21\n{}\n", f(q.x), f(q.y));
-                    }
-                }
-                Seg::Circle(c, r) => t += &format!("0\nCIRCLE\n10\n{}\n20\n{}\n40\n{}\n", f(c.x), f(c.y), f(*r)),
-            }
-        }
-        t + "0\nENDSEC\n0\nEOF\n"
-    }
-
-    /// A CLI script that builds a plan's bodies as `gear.create` does (sketches through
-    /// `sketch.insert_dxf`, lofts and joined prisms; cuts left out), with the pinion turned by
-    /// `turns[k]` pitches and the gear by the matching angle, an interference check after each.
-    fn kernel_script(p: &Plan, s: &Spec, turns: &[f64]) -> String {
-        let mut cmds: Vec<String> = Vec::new();
-        let mut sketch = 0usize;
-        let mut sk = |cmds: &mut Vec<String>, origin: V3, x: V3, y: V3, o: &Outline| -> usize {
-            sketch += 1;
-            cmds.push(format!(
-                r#"{{"command":"sketch.create","params":{{"plane":{{"origin":{origin:?},"x_dir":{x:?},"y_dir":{y:?}}},"project_edges":false}}}}"#
-            ));
-            cmds.push(format!(r#"{{"command":"sketch.insert_dxf","params":{{"text":{}}}}}"#, serde_json_escape(&dxf(o))));
-            cmds.push(r#"{"command":"sketch.finish","params":{}}"#.into());
-            sketch
-        };
-        let mut features: Vec<String> = Vec::new();
-        for b in &p.bodies {
-            let f = b.frame;
-            let (x, y) = (f.x, f.y());
-            for (i, st) in b.steps.iter().enumerate() {
-                match st {
-                    Step::Loft { sections, op } => {
-                        let ids: Vec<String> =
-                            sections.iter().map(|(o, h)| format!(r#"{{"sketch":{}}}"#, sk(&mut cmds, f.world([0.0, 0.0, *h]), x, y, o))).collect();
-                        assert!(*op == Op::New && i == 0);
-                        features.push(format!(
-                            r#"{{"command":"solid.loft","params":{{"sections":[{}],"operation":"new","body_name":"{}"}}}}"#,
-                            ids.join(","),
-                            b.name
-                        ));
-                    }
-                    Step::Prism { region, z0, height, twist, op: Op::Join } if *twist == 0.0 && region.holes.is_empty() => {
-                        let id = sk(&mut cmds, f.world([0.0, 0.0, *z0]), x, y, &region.outer[0]);
-                        features.push(format!(
-                            r#"{{"command":"solid.extrude","params":{{"sketch":{id},"distance":{height},"operation":"join","targets":["{}"]}}}}"#,
-                            b.name
-                        ));
-                    }
-                    // A trim, as `gear.create` makes it: the profile on the plane through the
-                    // axis and x, turned about the sketch's y (the body's z).
-                    Step::Revolve { profile, op: Op::Intersect } => {
-                        let n = profile.len();
-                        let o = Outline { segs: (0..n).map(|k| Seg::Line(profile[k], profile[(k + 1) % n])).collect() };
-                        let id = sk(&mut cmds, f.origin, x, f.z, &o);
-                        features.push(format!(
-                            r#"{{"command":"solid.revolve","params":{{"sketch":{id},"axis":"y","operation":"intersect","targets":["{}"]}}}}"#,
-                            b.name
-                        ));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        cmds.extend(features);
-        let export = std::env::var("HYPOID_EXPORT").ok();
-        let quality = std::env::var("HYPOID_QUALITY").unwrap_or_else(|_| "fine".into());
-        let save = |cmds: &mut Vec<String>, tag: &str| {
-            if let Some(dir) = &export {
-                for (b, file) in p.bodies.iter().zip(["pinion", "gear"]) {
-                    let path = std::path::Path::new(dir).join(format!("{file}{tag}.stl"));
-                    cmds.push(format!(
-                        r#"{{"command":"file.export","params":{{"path":{},"bodies":["{}"],"quality":"{quality}"}}}}"#,
-                        serde_json_escape(&path.to_string_lossy()),
-                        b.name
-                    ));
-                }
-            } else {
-                cmds.push(r#"{"command":"inspect.interference","params":{"budget_s":240}}"#.into());
-            }
-        };
-        let turn = |cmds: &mut Vec<String>, b: &Body, a: f64| {
-            cmds.push(format!(
-                r#"{{"command":"solid.move","params":{{"bodies":["{}"],"axis":{:?},"origin":{:?},"angle":"{} deg"}}}}"#,
-                b.name, b.frame.z, b.frame.origin, a
-            ));
-        };
-        let ratio = f64::from(s.teeth) / f64::from(s.teeth2);
-        let pitch = 360.0 / f64::from(s.teeth);
-        let mut done = 0.0;
-        for (k, t) in turns.iter().enumerate() {
-            let step = (t - done) * pitch;
-            done = *t;
-            if step != 0.0 {
-                for (b, a) in p.bodies.iter().zip([step, -step * ratio]) {
-                    turn(&mut cmds, b, a);
-                }
-            }
-            save(&mut cmds, &format!("_{k}"));
-        }
-        // Out of step: the pinion alone turned on by half a pitch.
-        if std::env::var("HYPOID_SLIP").is_ok() {
-            turn(&mut cmds, &p.bodies[0], 0.5 * pitch);
-            save(&mut cmds, "_slip");
-        }
-        format!("[\n{}\n]\n", cmds.join(",\n"))
-    }
-
-    /// A body's tessellation, for point-in-solid and distance queries.
-    struct Mesh {
-        tris: Vec<[V3; 3]>,
-        lo: V3,
-        cell: f64,
-        dims: [usize; 3],
-        /// Triangles by 3D cell, and by (y, z) column for rays along +x.
-        cells: Vec<Vec<u32>>,
-        columns: Vec<Vec<u32>>,
-    }
-
-    impl Mesh {
-        fn new(tris: Vec<[V3; 3]>, cell: f64) -> Mesh {
-            let mut lo = [f64::MAX; 3];
-            let mut hi = [f64::MIN; 3];
-            for t in &tris {
-                for v in t {
-                    for i in 0..3 {
-                        lo[i] = lo[i].min(v[i]);
-                        hi[i] = hi[i].max(v[i]);
-                    }
-                }
-            }
-            let dims = [0, 1, 2].map(|i| (((hi[i] - lo[i]) / cell).ceil() as usize).max(1) + 1);
-            let mut cells = vec![Vec::new(); dims[0] * dims[1] * dims[2]];
-            let mut columns = vec![Vec::new(); dims[1] * dims[2]];
-            for (k, t) in tris.iter().enumerate() {
-                let c = |i: usize, f: fn(f64, f64) -> f64| ((f(f(t[0][i], t[1][i]), t[2][i]) - lo[i]) / cell) as usize;
-                let (a, b) = ([0, 1, 2].map(|i| c(i, f64::min)), [0, 1, 2].map(|i| c(i, f64::max)));
-                for z in a[2]..=b[2] {
-                    for y in a[1]..=b[1] {
-                        columns[y + dims[1] * z].push(k as u32);
-                        for x in a[0]..=b[0] {
-                            cells[x + dims[0] * (y + dims[1] * z)].push(k as u32);
-                        }
-                    }
-                }
-            }
-            Mesh { tris, lo, cell, dims, cells, columns }
-        }
-        fn index(&self, p: V3) -> Option<[usize; 3]> {
-            let mut out = [0; 3];
-            for i in 0..3 {
-                let c = (p[i] - self.lo[i]) / self.cell;
-                if !(0.0..self.dims[i] as f64).contains(&c) {
-                    return None;
-                }
-                out[i] = c as usize;
-            }
-            Some(out)
-        }
-        /// Whether `p` is inside (a ray along +x crosses the surface an odd number of times).
-        fn inside(&self, p: V3) -> bool {
-            let Some(c) = self.index(p) else { return false };
-            let (py, pz) = (p[1] + 1.234_567e-7, p[2] + 2.345_678e-7);
-            let mut n = 0;
-            for &k in &self.columns[c[1] + self.dims[1] * c[2]] {
-                let t = &self.tris[k as usize];
-                // Barycentric in (y, z).
-                let (ay, az, by, bz, cy, cz) = (t[0][1], t[0][2], t[1][1], t[1][2], t[2][1], t[2][2]);
-                let d = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
-                if d.abs() < 1e-300 {
-                    continue;
-                }
-                let u = ((py - ay) * (cz - az) - (cy - ay) * (pz - az)) / d;
-                let v = ((by - ay) * (pz - az) - (py - ay) * (bz - az)) / d;
-                if u < 0.0 || v < 0.0 || u + v > 1.0 {
-                    continue;
-                }
-                let x = t[0][0] + u * (t[1][0] - t[0][0]) + v * (t[2][0] - t[0][0]);
-                if x > p[0] {
-                    n += 1;
-                }
-            }
-            n % 2 == 1
-        }
-        /// The distance from `p` to the surface, if within one cell.
-        fn distance(&self, p: V3) -> Option<f64> {
-            let c = self.index(p)?;
-            let mut best = f64::INFINITY;
-            for z in c[2].saturating_sub(1)..(c[2] + 2).min(self.dims[2]) {
-                for y in c[1].saturating_sub(1)..(c[1] + 2).min(self.dims[1]) {
-                    for x in c[0].saturating_sub(1)..(c[0] + 2).min(self.dims[0]) {
-                        for &k in &self.cells[x + self.dims[0] * (y + self.dims[1] * z)] {
-                            best = best.min(point_triangle(p, &self.tris[k as usize]));
-                        }
-                    }
-                }
-            }
-            (best <= self.cell).then_some(best)
-        }
-    }
-
-    /// The distance from a point to a triangle.
-    fn point_triangle(p: V3, t: &[V3; 3]) -> f64 {
-        let (a, b, c) = (t[0], t[1], t[2]);
-        let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
-        let (d1, d2) = (dot(ab, ap), dot(ac, ap));
-        if d1 <= 0.0 && d2 <= 0.0 {
-            return len(ap);
-        }
-        let bp = sub(p, b);
-        let (d3, d4) = (dot(ab, bp), dot(ac, bp));
-        if d3 >= 0.0 && d4 <= d3 {
-            return len(bp);
-        }
-        let vc = d1 * d4 - d3 * d2;
-        if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-            let v = d1 / (d1 - d3);
-            return len(sub(p, add(a, mul(ab, v))));
-        }
-        let cp = sub(p, c);
-        let (d5, d6) = (dot(ab, cp), dot(ac, cp));
-        if d6 >= 0.0 && d5 <= d6 {
-            return len(cp);
-        }
-        let vb = d5 * d2 - d1 * d6;
-        if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-            let w = d2 / (d2 - d6);
-            return len(sub(p, add(a, mul(ac, w))));
-        }
-        let va = d3 * d6 - d5 * d4;
-        if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-            let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-            return len(sub(p, add(b, mul(sub(c, b), w))));
-        }
-        let n = cross(ab, ac);
-        dot(ap, n).abs() / len(n)
-    }
-
-    /// The kernel's bodies against each other, as their tessellations (`HYPOID_MESH`: a folder
-    /// of `pinion_K.stl`, `gear_K.stl` for each mesh position K, and `_slip` for one out of
-    /// step): the deepest any vertex of one is inside the other, and the least gap.
-    #[test]
-    #[ignore]
-    fn kernel_mesh_interference() {
-        let Ok(dir) = std::env::var("HYPOID_MESH") else { return };
-        let mut tags: Vec<String> =
-            (0..64).map(|k| format!("_{k}")).filter(|t| std::path::Path::new(&dir).join(format!("pinion{t}.stl")).exists()).collect();
-        if std::path::Path::new(&dir).join("pinion_slip.stl").exists() {
-            tags.push("_slip".into());
-        }
-        for tag in tags {
-            let load = |n: &str| stl_tris(&std::path::Path::new(&dir).join(format!("{n}{tag}.stl")));
-            let (pt, gt) = (load("pinion"), load("gear"));
-            let (pm, gm) = (Mesh::new(pt.clone(), 0.6), Mesh::new(gt.clone(), 0.6));
-            let verts = |tris: &[[V3; 3]]| {
-                let mut v: Vec<V3> = tris.iter().flatten().copied().collect();
-                v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                v.dedup();
-                v
-            };
-            let (pv, gv) = (verts(&pt), verts(&gt));
-            let mut pen = (0.0f64, [0.0; 3], "");
-            let mut gap = f64::INFINITY;
-            let mut contact = 0usize;
-            for (vs, other, name) in [(&pv, &gm, "pinion in gear"), (&gv, &pm, "gear in pinion")] {
-                for v in vs.iter() {
-                    let Some(d) = other.distance(*v) else {
-                        if other.inside(*v) {
-                            pen = (f64::INFINITY, *v, name);
-                        }
-                        continue;
-                    };
-                    if other.inside(*v) {
-                        if d > pen.0 {
-                            pen = (d, *v, name);
-                        }
-                    } else {
-                        gap = gap.min(d);
-                        if d < 0.02 {
-                            contact += 1;
-                        }
-                    }
-                }
-            }
-            eprintln!(
-                "position{tag}: deepest {:.5} mm ({} at {:?}), least gap {:.5} mm, {contact} vertices within 0.02 mm",
-                pen.0, pen.2, pen.1, gap
-            );
-        }
-    }
-
-    fn serde_json_escape(t: &str) -> String {
-        let mut o = String::from("\"");
-        for c in t.chars() {
-            match c {
-                '"' => o += "\\\"",
-                '\\' => o += "\\\\",
-                '\n' => o += "\\n",
-                c => o.push(c),
-            }
-        }
-        o + "\""
-    }
-
-    /// Writes [`kernel_script`] for the set `HYPOID_SPEC` (`z1,z2,offset,beta,left,sigma`, ring
-    /// gear Ø200) to `HYPOID_SCRIPT`, the pinion at `HYPOID_TURNS` (pitches, comma separated).
-    #[test]
-    #[ignore]
-    fn write_kernel_script() {
-        let Ok(out) = std::env::var("HYPOID_SCRIPT") else { return };
-        let mut s = spec();
-        if let Ok(v) = std::env::var("HYPOID_SPEC") {
-            let f: Vec<&str> = v.split(',').collect();
-            (s.teeth, s.teeth2, s.offset, s.spiral_angle, s.left_hand) =
-                (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4] == "1");
-            if let Some(g) = f.get(5) {
-                s.shaft_angle = g.parse().unwrap();
-            }
-            if let Some(g) = f.get(6) {
-                s.backlash = g.parse().unwrap();
-            }
-            s.module = 200.0 / f64::from(s.teeth2);
-        }
-        let turns: Vec<f64> = std::env::var("HYPOID_TURNS").map(|v| v.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or_else(|_| vec![0.0]);
-        let mut p = crate::gear::plan(&s).unwrap();
-        // Every k-th section of body `b` only (`b:k`), to try the kernel on fewer.
-        if let Ok(v) = std::env::var("HYPOID_DECIMATE") {
-            let f: Vec<usize> = v.split(':').map(|x| x.parse().unwrap()).collect();
-            if let Step::Loft { sections, .. } = &mut p.bodies[f[0]].steps[0] {
-                let n = sections.len();
-                *sections = sections.iter().enumerate().filter(|(i, _)| i % f[1] == 0 || *i == n - 1).map(|(_, s)| s.clone()).collect();
-            }
-        }
-        std::fs::write(&out, kernel_script(&p, &s, &turns)).unwrap();
-        for f in &p.facts {
-            if f.label.contains("loft") {
-                eprintln!("{} {}", f.label, f.value);
-            }
-        }
-    }
-
-    /// The window's 3D check on the default set, and where its deepest overlap is (run with
-    /// `--ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn mesh3d_dump() {
-        let s = spec();
-        let p = crate::gear::plan(&s).unwrap();
-        let set = work_out(&s).unwrap();
-        let back = set.form.z_lo - 0.06 * 2.0 * set.d.re2;
-        let m = &p.meshes3d[0];
-        let untrim = |b: &Body| Body { steps: b.steps.iter().filter(|st| !matches!(st, Step::Revolve { .. })).cloned().collect(), ..b.clone() };
-        for (label, pb, gb) in [
-            ("both trimmed", p.bodies[0].clone(), p.bodies[1].clone()),
-            ("pinion untrimmed", untrim(&p.bodies[0]), p.bodies[1].clone()),
-            ("gear untrimmed", p.bodies[0].clone(), untrim(&p.bodies[1])),
-        ] {
-            let (h, hz) = (s.module / 10.0, s.module / 3.0);
-            let mut pair = crate::gear::mesh3d::Pair::for_run(&pb, &gb, h, hz, m.ratio, -0.5 * m.period, 0.5 * m.period);
-            let r = pair.run(m.ratio, 0.0, -0.5 * m.period, 0.5 * m.period, crate::gear::mesh3d::CHECK_STEPS);
-            let q = r.place;
-            eprintln!("{label}: penetration {:.4} at ring (t, mu) {:?}", r.penetration, set.form.coords(q[0].hypot(q[1]), q[2] + back));
-        }
-        for (h, hz) in [(s.module / 10.0, s.module / 3.0), (s.module / 20.0, s.module / 8.0)] {
-            let mut pair = crate::gear::mesh3d::Pair::for_run(&p.bodies[0], &p.bodies[1], h, hz, m.ratio, -0.5 * m.period, 0.5 * m.period);
-            let r = pair.run(m.ratio, 0.0, -0.5 * m.period, 0.5 * m.period, crate::gear::mesh3d::CHECK_STEPS);
-            let q = r.place;
-            let (rho, z) = (q[0].hypot(q[1]), q[2] + back);
-            eprintln!(
-                "h {h:.3}: {r:?}
-  deepest at ring (t, mu) {:?}",
-                set.form.coords(rho, z)
-            );
-        }
-    }
-
-    /// Where a big set's planning time goes (run with `--ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn timing_dump() {
-        let mut s = spec();
-        (s.teeth, s.teeth2, s.face_width) = (25, 100, 20.0);
-        for _ in 0..3 {
-            let t = std::time::Instant::now();
-            let d = design(&s).unwrap();
-            let t1 = t.elapsed().as_secs_f64() * 1e3;
-            let set = work_out_design(&s, d).unwrap();
-            let t2 = t.elapsed().as_secs_f64() * 1e3;
-            let _ = crate::gear::plan(&s).unwrap();
-            let t3 = t.elapsed().as_secs_f64() * 1e3;
-            eprintln!(
-                "design {t1:.1} ms, work_out {:.1} ms, plan {:.1} ms; pinion loft {}, gear loft {}",
-                t2 - t1,
-                t3 - t2,
-                set.loft_z.len(),
-                set.gear_n
-            );
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn print_defaults_dump() {
-        let mut s = spec();
-        s.apply_print_defaults(0.4, 0.2);
-        let d = design(&s).unwrap();
-        let form = Form::new(&s, &d).unwrap();
-        let _ = form;
-        match work_out(&s) {
-            Ok(set) => eprintln!("ok: {} loft sections", set.loft_z.len()),
-            Err(e) => {
-                eprintln!("{e}");
-                // Which counts slip, which can't be drawn.
-                let mut t = s.clone();
-                t.rack = crate::gear::involute::BasicRack::default();
-                eprintln!("with the standard rack: {:?}", work_out(&t).map(|x| x.loft_z.len()));
-            }
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn shaft_angles_dump() {
-        for sigma in [60.0, 70.0, 75.0, 90.0, 105.0, 120.0] {
-            let mut s = spec();
-            s.shaft_angle = sigma;
-            match crate::gear::plan(&s) {
-                Ok(p) => {
-                    let f = |l: &str| p.facts.iter().find(|f| f.label.starts_with(l)).map(|f| f.value).unwrap_or(f64::NAN);
-                    let a = p.bodies[0].frame.z;
-                    let angle = dot(a, [0.0, 0.0, 1.0]).clamp(-1.0, 1.0).acos().to_degrees();
-                    eprintln!(
-                        "Σ {sigma}: δ1 {:.2} δ2 {:.2} β2 {:.2} loft {} pinion axis to the gear's {:.2}° warnings {:?}",
-                        f("pinion pitch cone"),
-                        f("gear pitch cone"),
-                        f("gear mean spiral"),
-                        f("pinion loft"),
-                        angle,
-                        p.warnings
-                    );
-                }
-                Err(e) => eprintln!("Σ {sigma}: {e}"),
-            }
         }
     }
 
@@ -3088,125 +3289,28 @@ mod tests {
             s.module = 200.0 / f64::from(z2);
             for left in [true, false] {
                 s.left_hand = left;
-                let p = crate::gear::plan(&s).unwrap_or_else(|e| panic!("{z1}:{z2} Σ {sigma}: {e}"));
+                let p =
+                    crate::gear::plan(&s).unwrap_or_else(|e| panic!("{z1}:{z2} Σ {sigma}: {e}"));
                 for (b, teeth) in p.bodies.iter().zip([z1, z2]) {
-                    let Step::Loft { sections, .. } = &b.steps[0] else { panic!() };
+                    let Step::Loft { sections, .. } = &b.steps[0] else {
+                        panic!()
+                    };
                     let k = loft_shifts(&b.frame, sections);
                     let per = corners(&sections[0].0).len() / teeth as usize;
-                    eprintln!("{}: Σ {sigma} {} sections, {per} corners a tooth, restarts {:?}", b.name, sections.len(), k);
+                    eprintln!(
+                        "{}: Σ {sigma} {} sections, {per} corners a tooth, restarts {:?}",
+                        b.name,
+                        sections.len(),
+                        k
+                    );
                     assert!(
-                        k.windows(2).all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)),
+                        k.windows(2)
+                            .all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)),
                         "{}: the kernel would slip a section: {k:?}",
                         b.name
                     );
                 }
             }
-        }
-    }
-
-    /// The triangles of a binary STL.
-    fn stl_tris(path: &std::path::Path) -> Vec<[V3; 3]> {
-        let b = std::fs::read(path).unwrap();
-        let n = u32::from_le_bytes([b[80], b[81], b[82], b[83]]) as usize;
-        assert_eq!(b.len(), 84 + 50 * n, "a binary STL");
-        (0..n)
-            .map(|k| {
-                let o = 84 + 50 * k + 12;
-                let p = |vi: usize| {
-                    let f = |i: usize| {
-                        let a = o + 12 * vi + 4 * i;
-                        f64::from(f32::from_le_bytes([b[a], b[a + 1], b[a + 2], b[a + 3]]))
-                    };
-                    [f(0), f(1), f(2)]
-                };
-                [p(0), p(1), p(2)]
-            })
-            .collect()
-    }
-
-    /// The vertices of an STL (binary or ASCII), deduplicated.
-    fn stl_points(path: &std::path::Path) -> Vec<V3> {
-        let b = std::fs::read(path).unwrap();
-        let mut out = Vec::new();
-        let n = u32::from_le_bytes([b[80], b[81], b[82], b[83]]) as usize;
-        if b.len() == 84 + 50 * n {
-            for k in 0..n {
-                let o = 84 + 50 * k + 12;
-                for v in 0..3 {
-                    let f = |i: usize| {
-                        let a = o + 12 * v + 4 * i;
-                        f64::from(f32::from_le_bytes([b[a], b[a + 1], b[a + 2], b[a + 3]]))
-                    };
-                    out.push([f(0), f(1), f(2)]);
-                }
-            }
-        } else {
-            for line in String::from_utf8_lossy(&b).lines() {
-                if let Some(r) = line.trim().strip_prefix("vertex") {
-                    let v: Vec<f64> = r.split_whitespace().map(|x| x.parse().unwrap()).collect();
-                    out.push([v[0], v[1], v[2]]);
-                }
-            }
-        }
-        out.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        out.dedup();
-        out
-    }
-
-    /// How far the kernel's surfaces (an STL's vertices, which lie on them) are from the bodies as
-    /// these tests model them (`Between::Spline`, as the kernel skins a loft). `HYPOID_STL` names
-    /// a folder with `pinion_0.stl` and `gear_0.stl`; `HYPOID_SPEC` optionally gives
-    /// `z1,z2,offset,beta,left(1/0),sigma,backlash` (ring gear Ø200).
-    #[test]
-    #[ignore]
-    fn kernel_surfaces_against_the_model() {
-        let Ok(dir) = std::env::var("HYPOID_STL") else { return };
-        let mut s = spec();
-        if let Ok(v) = std::env::var("HYPOID_SPEC") {
-            let f: Vec<&str> = v.split(',').collect();
-            (s.teeth, s.teeth2, s.offset, s.spiral_angle, s.left_hand) =
-                (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4] == "1");
-            if let Some(g) = f.get(5) {
-                s.shaft_angle = g.parse().unwrap();
-            }
-            if let Some(g) = f.get(6) {
-                s.backlash = g.parse().unwrap();
-            }
-            s.module = 200.0 / f64::from(s.teeth2);
-        }
-        let p = crate::gear::plan(&s).unwrap();
-        for (k, file) in [(0usize, "pinion_0.stl"), (1, "gear_0.stl")] {
-            let z = if k == 0 { s.teeth } else { s.teeth2 } as usize;
-            let solid = Solid::of(&p.bodies[k], z);
-            let pts = stl_points(&std::path::Path::new(&dir).join(file));
-            let st = &solid.parts[0];
-            let (z0, z1) = (st.z[0], st.z[st.z.len() - 1]);
-            let every = (pts.len() / 30_000).max(1);
-            let mut errs: Vec<(f64, f64, f64)> = Vec::new();
-            for x in pts.iter().step_by(every) {
-                let (q, lz) = solid.local(*x, 0.0);
-                // The toothed loft's side walls only, away from its end caps.
-                if lz < z0 + 0.05 || lz > z1 - 0.05 {
-                    continue;
-                }
-                if let Some(d) = st.depth(q, lz, Between::Spline) {
-                    errs.push((d, q.len(), lz));
-                }
-            }
-            errs.sort_by(|a, b| a.0.abs().partial_cmp(&b.0.abs()).unwrap());
-            let n = errs.len();
-            let pct = |f: f64| errs[((n as f64 - 1.0) * f) as usize].0.abs();
-            let w = errs[n - 1];
-            eprintln!(
-                "{file} vs Spline: {n} vertices; |error| median {:.5} p90 {:.5} p99 {:.5} max {:.5} mm (signed {:.5}, at r {:.2}, z {:.2})",
-                pct(0.5),
-                pct(0.9),
-                pct(0.99),
-                w.0.abs(),
-                w.0,
-                w.1,
-                w.2
-            );
         }
     }
 
@@ -3220,19 +3324,32 @@ mod tests {
             let p = crate::gear::plan(&s).unwrap_or_else(|e| panic!("Σ {sigma}: {e}"));
             let (pz, gz) = (p.bodies[0].frame.z, p.bodies[1].frame.z);
             let angle = dot(pz, gz).clamp(-1.0, 1.0).acos().to_degrees();
-            assert!((angle - sigma).abs() < 1e-9 || (180.0 - angle - sigma).abs() < 1e-9, "Σ {sigma}: axes {angle}°");
+            assert!(
+                (angle - sigma).abs() < 1e-9 || (180.0 - angle - sigma).abs() < 1e-9,
+                "Σ {sigma}: axes {angle}°"
+            );
             for (b, teeth) in p.bodies.iter().zip([s.teeth, s.teeth2]) {
-                let Step::Loft { sections, .. } = &b.steps[0] else { panic!() };
+                let Step::Loft { sections, .. } = &b.steps[0] else {
+                    panic!()
+                };
                 let k = loft_shifts(&b.frame, sections);
                 let per = corners(&sections[0].0).len() / teeth as usize;
-                assert!(k.windows(2).all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)), "Σ {sigma}: {} would slip", b.name);
+                assert!(
+                    k.windows(2)
+                        .all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)),
+                    "Σ {sigma}: {} would slip",
+                    b.name
+                );
             }
         }
         for sigma in [105.0, 120.0] {
             let mut s = spec();
             s.shaft_angle = sigma;
             let e = crate::gear::plan(&s).unwrap_err();
-            assert!(e.starts_with("shaft angle too large: use at most") && e.len() < 120, "{e}");
+            assert!(
+                e.starts_with("shaft angle too large: use at most") && e.len() < 120,
+                "{e}"
+            );
         }
     }
 
@@ -3242,7 +3359,15 @@ mod tests {
         let n = 720;
         let inside = (0..n)
             .filter(|k| {
-                b.flat(V2::polar(r, TAU / teeth as f64 * pitches * (*k as f64 + 0.5) / n as f64), z, Between::Spline).is_some_and(|d| d > 0.0)
+                b.flat(
+                    V2::polar(
+                        r,
+                        TAU / teeth as f64 * pitches * (*k as f64 + 0.5) / n as f64,
+                    ),
+                    z,
+                    Between::Spline,
+                )
+                .is_some_and(|d| d > 0.0)
             })
             .count();
         inside as f64 / n as f64
@@ -3257,7 +3382,10 @@ mod tests {
         let s = spec();
         let set = work_out(&s).unwrap();
         let p = crate::gear::plan(&s).unwrap();
-        let (pinion, gear) = (Solid::of(&p.bodies[0], s.teeth as usize), Solid::of(&p.bodies[1], s.teeth2 as usize));
+        let (pinion, gear) = (
+            Solid::of(&p.bodies[0], s.teeth as usize),
+            Solid::of(&p.bodies[1], s.teeth2 as usize),
+        );
         let f = &set.form;
         let back = f.z_lo - 0.06 * 2.0 * set.d.re2;
         for mu in [f.mu_i + 0.03, 1.0, f.mu_e - 0.03] {
@@ -3267,7 +3395,11 @@ mod tests {
             assert!((0.3..0.6).contains(&k), "ring gear at mu {mu}: {k}");
         }
         let face = set.face;
-        for cone in [face.toe + 0.15 * (face.heel - face.toe), 0.5 * (face.toe + face.heel), face.heel - 0.15 * (face.heel - face.toe)] {
+        for cone in [
+            face.toe + 0.15 * (face.heel - face.toe),
+            0.5 * (face.toe + face.heel),
+            face.heel - 0.15 * (face.heel - face.toe),
+        ] {
             let q = face.at(cone, 0.0);
             let k = fill(&pinion, s.teeth as usize, q.x, set.z_of(q.y), 2.0);
             eprintln!("pinion at cone distance {cone:.2}: teeth fill {k:.3} of the pitch circle");
@@ -3278,10 +3410,24 @@ mod tests {
     /// No tooth beyond the toe and heel cones of either member, teeth all the way between them.
     #[test]
     fn teeth_end_on_their_toe_and_heel_cones() {
-        for s in [spec(), Spec { face_width2: 24.0, face_offset2: 3.0, ..spec() }, Spec { shaft_angle: 70.0, ..spec() }] {
+        for s in [
+            spec(),
+            Spec {
+                face_width2: 24.0,
+                face_offset2: 3.0,
+                ..spec()
+            },
+            Spec {
+                shaft_angle: 70.0,
+                ..spec()
+            },
+        ] {
             let set = work_out(&s).unwrap();
             let p = crate::gear::plan(&s).unwrap();
-            let (pinion, gear) = (Solid::of(&p.bodies[0], s.teeth as usize), Solid::of(&p.bodies[1], s.teeth2 as usize));
+            let (pinion, gear) = (
+                Solid::of(&p.bodies[0], s.teeth as usize),
+                Solid::of(&p.bodies[1], s.teeth2 as usize),
+            );
             let f = &set.form;
             let back = f.z_lo - 0.06 * 2.0 * set.d.re2;
             // The ring gear: along its cone, from under the toe to past the heel, between the
@@ -3297,7 +3443,11 @@ mod tests {
                 if (f.mu_i - 0.005..=f.mu_e + 0.005).contains(&mu) && !within {
                     continue;
                 }
-                assert_eq!(any, within, "ring gear at mu {mu} ({} to {})", f.mu_i, f.mu_e);
+                assert_eq!(
+                    any, within,
+                    "ring gear at mu {mu} ({} to {})",
+                    f.mu_i, f.mu_e
+                );
             }
             // The pinion: along its pitch cone, the same.
             let face = set.face;
@@ -3311,7 +3461,13 @@ mod tests {
                 if (cone - face.toe).abs() < 0.3 || (cone - face.heel).abs() < 0.3 {
                     continue;
                 }
-                assert_eq!(any, (face.toe..=face.heel).contains(&cone), "pinion at cone distance {cone} ({} to {})", face.toe, face.heel);
+                assert_eq!(
+                    any,
+                    (face.toe..=face.heel).contains(&cone),
+                    "pinion at cone distance {cone} ({} to {})",
+                    face.toe,
+                    face.heel
+                );
             }
             let fact = |l: &str| p.facts.iter().find(|x| x.label == l).unwrap().value;
             assert!((fact("pinion face width") - (face.heel - face.toe)).abs() < 1e-9);
@@ -3321,8 +3477,8 @@ mod tests {
         }
     }
 
-    /// The ring gear's outside diameter is ISO 23509's d_ae2 = d_e2 + 2·h_ae2·cos δ2 (standard
-    /// depth taper: h_ae2 = h_am2·R_e2/R_m2), measured on the body.
+    /// The ring gear's outside diameter is ISO 23509's `d_ae2 = d_e2 + 2·h_ae2·cos δ2` (standard
+    /// depth taper: `h_ae2 = h_am2·R_e2/R_m2`), measured on the body.
     #[test]
     fn the_ring_gear_outside_diameter_is_the_iso_one() {
         let s = spec();
@@ -3332,7 +3488,12 @@ mod tests {
         let d = &set.d;
         let f = &set.form;
         let iso = 2.0 * d.re2 + 2.0 * d.ha2 * d.cone_e2 / d.cone_m2 * d.delta2.cos();
-        let fact = p.facts.iter().find(|x| x.label == "gear outside diameter").unwrap().value;
+        let fact = p
+            .facts
+            .iter()
+            .find(|x| x.label == "gear outside diameter")
+            .unwrap()
+            .value;
         assert!((fact - iso).abs() < 1e-9, "{fact} against {iso}");
         let back = f.z_lo - 0.06 * 2.0 * d.re2;
         let corner = f.point(f.ha, f.mu_e);
@@ -3343,14 +3504,24 @@ mod tests {
                 let a = TAU / f64::from(s.teeth2) * f64::from(k) / 48.0;
                 if let Some(r) = (0..80)
                     .map(|i| corner.x + 0.4 - 0.01 * f64::from(i))
-                    .find(|r| gear.flat(V2::polar(*r, a), z, Between::Spline).is_some_and(|x| x > 0.0))
+                    .find(|r| {
+                        gear.flat(V2::polar(*r, a), z, Between::Spline)
+                            .is_some_and(|x| x > 0.0)
+                    })
                 {
                     most = most.max(r);
                 }
             }
         }
-        eprintln!("ring gear outside diameter {:.3} (ISO {iso:.3})", 2.0 * most);
-        assert!((2.0 * most - iso).abs() < 0.1, "{} against {iso}", 2.0 * most);
+        eprintln!(
+            "ring gear outside diameter {:.3} (ISO {iso:.3})",
+            2.0 * most
+        );
+        assert!(
+            (2.0 * most - iso).abs() < 0.1,
+            "{} against {iso}",
+            2.0 * most
+        );
     }
 
     /// The backlash stays between the members: the pinion is cut by the gear without it.
@@ -3369,7 +3540,11 @@ mod tests {
 
     #[test]
     fn other_hands_offsets_and_counts_mesh() {
-        for (z1, z2, e, beta, left) in [(11, 41, 25.0, 45.0, false), (10, 43, 35.0, 50.0, true), (13, 39, 12.0, 40.0, true)] {
+        for (z1, z2, e, beta, left) in [
+            (11, 41, 25.0, 45.0, false),
+            (10, 43, 35.0, 50.0, true),
+            (13, 39, 12.0, 40.0, true),
+        ] {
             let mut s = spec();
             (s.teeth, s.teeth2, s.offset, s.spiral_angle, s.left_hand) = (z1, z2, e, beta, left);
             s.module = 200.0 / f64::from(z2);
@@ -3383,7 +3558,10 @@ mod tests {
             assert!(pen <= 3e-3 * m, "penetration {pen}");
             assert!(gap <= 6e-3 * m, "gap {gap}");
             let (pen, _) = set.run(Between::Spline, 1.0, 4, 0.5);
-            assert!(pen > 0.1 * m, "half a pitch out of step only overlaps {pen}");
+            assert!(
+                pen > 0.1 * m,
+                "half a pitch out of step only overlaps {pen}"
+            );
         }
     }
 }

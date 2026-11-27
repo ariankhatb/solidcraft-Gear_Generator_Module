@@ -41,29 +41,23 @@
 //! window draws its preview from the same plan.
 
 pub mod analysis;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod axes;
 pub mod blocks;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod body;
 pub mod clearance;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod coupon;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod cycloid;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod design;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod diff;
 pub mod drivetrain;
 pub mod elliptic;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod equations;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod face_gear;
 pub mod geom;
 pub mod hub;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod hypoid;
 pub mod involute;
 pub mod items;
@@ -72,14 +66,11 @@ pub mod mesh3d;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod octoid;
 mod par;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod plan;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod pulley;
 pub mod select;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod simple;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod sketch_rules;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod sprocket;

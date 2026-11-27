@@ -8,13 +8,13 @@
 //!   equally; with the case held they turn opposite ways at the same speed.
 //! * **Torque-biasing bevel** ([`Style::Biased`]): two side gears with different tooth counts
 //!   meshing the same pinions. A pinion meshes both on its one pitch cone, so its axis tilts to
-//!   the axle: cos Σ = (z_B − z_A) / (2·z_p) (the bevel planetary set of
-//!   [`crate::gear::plan::bevel_planet`], built in its differential mode with `teeth3` = z_B). Every
-//!   pinion is a lever with the same pitch radius at both meshes, so its two tooth forces are
-//!   equal, and each side gear's torque is that force times its own pitch radius:
-//!   T_A : T_B = z_A : z_B, always, whatever the speeds (a designed torque split, like an
+//!   the axle: `cos Σ = (z_B − z_A) / (2·z_p)` (the bevel planetary set of
+//!   [`crate::gear::plan::bevel_planet`], built in its differential mode with `teeth3` = `z_B`).
+//!   Every pinion is a lever with the same pitch radius at both meshes, so its two tooth forces
+//!   are equal, and each side gear's torque is that force times its own pitch radius:
+//!   `T_A : T_B = z_A : z_B`, always, whatever the speeds (a designed torque split, like an
 //!   asymmetric centre differential, not a friction bias). Speeds:
-//!   z_A·n_A + z_B·n_B = (z_A + z_B)·n_case.
+//!   `z_A·n_A + z_B·n_B = (z_A + z_B)·n_case`.
 //! * **Torsen Type B** ([`Style::TorsenB`], the T‑2): parallel-axis helical planetary. Two helical
 //!   side gears of opposite hands; element gears in pairs, all parallel to the axle in pockets in
 //!   the case. Element 1 of a pair meshes side gear A, element 2 side gear B, and the two mesh
@@ -39,13 +39,14 @@
 //! envelope about its axis), and the pin bores. Every envelope is worked out from the planned
 //! members' material, grown by the running clearance. Opt-in: assembly windows (`windows`) and a
 //! bolted ring (`ring_bolts`: flange, through holes, tapped holes in the ring).
-//!//! # The drive
+//!
+//! # The drive
 //!
 //! A ring gear on the case driven by a pinion: spiral or straight bevel and hypoid (axle drives)
 //! or helical (transaxles), planned by the existing planners (`plan()` of a
 //! [`Kind::SpiralBevel`], [`Kind::Bevel`], [`Kind::Hypoid`] or [`Kind::Pair`] spec) and moved so
 //! the ring turns on the axle: a separate plain ring fitted on the case's cylinder (with
-//! ring_bolts, on a flange with bolts) or integral (the ring's teeth joined to the case).
+//! `ring_bolts`, on a flange with bolts) or integral (the ring's teeth joined to the case).
 //!
 //! References: Shigley's Mechanical Engineering Design (gear forces, bevel geometry), Dudley's
 //! Handbook of Practical Gear Design (differentials), ISO 23509 (bevel and hypoid geometry, through
@@ -65,15 +66,21 @@ use crate::gear::plan::{Assembly, AssemblyLink, AssemblyMember, BevelPlanetMode,
 /// The differential's style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Style {
+    /// Open bevel: equal side gears and spider pinions.
     #[default]
     Open,
+    /// Torque-biasing bevel: side gears of different tooth counts.
     Biased,
+    /// Torsen Type B: a parallel-axis helical planetary.
     TorsenB,
+    /// Torsen Type A: worm side gears and worm wheel elements.
     TorsenA,
 }
 
 impl Style {
+    /// Every style, in the window's order.
     pub const ALL: [Style; 4] = [Style::Open, Style::Biased, Style::TorsenB, Style::TorsenA];
+    /// The style's key in requests and saved specs.
     pub fn name(self) -> &'static str {
         match self {
             Style::Open => "open",
@@ -82,6 +89,7 @@ impl Style {
             Style::TorsenA => "torsen_a",
         }
     }
+    /// The style's name for people.
     pub fn label(self) -> &'static str {
         match self {
             Style::Open => "Open bevel",
@@ -90,6 +98,7 @@ impl Style {
             Style::TorsenA => "Torsen Type A (worm)",
         }
     }
+    /// The style a key names ([Style::name]).
     pub fn parse(s: &str) -> Option<Style> {
         Style::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -104,17 +113,21 @@ impl Style {
 pub enum DriveKind {
     /// No drive gear (the case is driven some other way).
     None,
+    /// Spiral bevel ring and pinion.
     #[default]
     SpiralBevel,
     /// Straight bevel ring and pinion.
     Bevel,
+    /// Hypoid ring and pinion (the pinion's axis offset from the ring's).
     Hypoid,
     /// Helical ring and pinion on parallel shafts (a transaxle).
     Helical,
 }
 
 impl DriveKind {
+    /// Every drive, in the window's order.
     pub const ALL: [DriveKind; 5] = [DriveKind::None, DriveKind::SpiralBevel, DriveKind::Bevel, DriveKind::Hypoid, DriveKind::Helical];
+    /// The drive's key in requests and saved specs.
     pub fn name(self) -> &'static str {
         match self {
             DriveKind::None => "none",
@@ -124,6 +137,7 @@ impl DriveKind {
             DriveKind::Helical => "helical",
         }
     }
+    /// The drive's name for people.
     pub fn label(self) -> &'static str {
         match self {
             DriveKind::None => "None",
@@ -133,6 +147,7 @@ impl DriveKind {
             DriveKind::Helical => "Helical ring and pinion (transaxle)",
         }
     }
+    /// The drive a key names ([DriveKind::name]).
     pub fn parse(s: &str) -> Option<DriveKind> {
         DriveKind::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -141,7 +156,7 @@ impl DriveKind {
 /// How the ring gear is held on the case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Mount {
-    /// A separate ring on the case (plainly fitted; with ring_bolts, bolted to a flange).
+    /// A separate ring on the case (plainly fitted; with ing_bolts, bolted to a flange).
     #[default]
     Bolted,
     /// The ring's teeth are part of the case.
@@ -149,19 +164,23 @@ pub enum Mount {
 }
 
 impl Mount {
+    /// Every mount, in the window's order.
     pub const ALL: [Mount; 2] = [Mount::Bolted, Mount::Integral];
+    /// The mount's key in requests and saved specs.
     pub fn name(self) -> &'static str {
         match self {
             Mount::Bolted => "bolted",
             Mount::Integral => "integral",
         }
     }
+    /// The mount's name for people.
     pub fn label(self) -> &'static str {
         match self {
             Mount::Bolted => "Separate ring on the case",
             Mount::Integral => "Integral with the case",
         }
     }
+    /// The mount a key names ([Mount::name]).
     pub fn parse(s: &str) -> Option<Mount> {
         Mount::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -171,13 +190,16 @@ impl Mount {
 /// `clearance_body` (lengths in mm, angles in degrees; 0 means "work it out" where it says so).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Diff {
+    /// The differential's style.
     pub style: Style,
     /// Module of the side gears and pinions (bevel: at the large end; Torsen: normal module).
     pub module: f64,
     /// Side gear A's teeth, side gear B's (0: as A; the torque-biasing style needs a different
     /// count), the spider pinions' or element gears' teeth.
     pub side_teeth: u32,
+    /// Side gear B's teeth (0: as A).
     pub side_teeth2: u32,
+    /// The spider pinions' or element gears' teeth.
     pub pinion_teeth: u32,
     /// Spider pinions (bevel) or element pairs (Torsen).
     pub pinions: u32,
@@ -190,6 +212,7 @@ pub struct Diff {
     pub helix: f64,
     /// Pressure angle of the differential gears (0: 20°).
     pub pressure_angle: f64,
+    /// Backlash of the differential gears (mm).
     pub backlash: f64,
     /// The friction coefficient the Torsen bias estimate assumes (steel on steel, oiled: about
     /// 0.08 to 0.15).
@@ -201,17 +224,22 @@ pub struct Diff {
     /// The case's wall (0: from the size), thrust washer allowance (0: from the size) and the
     /// running clearance round the gears inside it.
     pub wall: f64,
+    /// The thrust washer allowance (0: from the size).
     pub washer: f64,
+    /// The running clearance round the gears inside the case.
     pub clearance: f64,
     /// The case bearings, by name from [`CASE_BEARINGS`] or [`crate::gear::hub::BEARINGS`] ("": the
     /// smallest whose bore takes the side gear hubs).
     pub bearing: String,
     /// Assembly windows in the case between the pinions (bevel styles; off: plain stock).
     pub windows: bool,
+    /// The gear that drives the case.
     pub drive: DriveKind,
+    /// How the ring gear is held on the case.
     pub mount: Mount,
     /// The ring gear's and the drive pinion's teeth.
     pub ring_teeth: u32,
+    /// The drive pinion's teeth.
     pub drive_pinion_teeth: u32,
     /// The ring gear's module (bevel: at the large end; hypoid: ring outer pitch diameter / ring
     /// teeth; helical: normal module).
@@ -220,6 +248,7 @@ pub struct Diff {
     pub drive_face: f64,
     /// The drive pinion's mean spiral angle (spiral bevel, hypoid) and the helical drive's helix.
     pub drive_spiral: f64,
+    /// The helical drive's helix angle.
     pub drive_helix: f64,
     /// Hypoid offset (0: 12 % of the ring's pitch diameter).
     pub drive_offset: f64,
@@ -230,7 +259,9 @@ pub struct Diff {
     /// ring on the case, fixed however the maker likes). Bolts (0: from the bolt circle) and their
     /// size (0: the largest that fits).
     pub ring_bolts: bool,
+    /// Ring bolts (0: from the bolt circle).
     pub bolts: u32,
+    /// The ring bolts' size (0: the largest that fits).
     pub bolt_diameter: f64,
     /// Which parts are built (all by default); the differential is designed whole either way.
     pub parts: Parts,
@@ -334,16 +365,22 @@ impl Diff {
 /// window checks and of the assembly.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parts {
+    /// Side gear A.
     pub side_a: bool,
+    /// Side gear B.
     pub side_b: bool,
     /// The spider pinions or element gears, and which of them (1-based, in plan order: pinion 1,
     /// 2, …; Torsen elements 1a, 1b, 2a, … counted 1, 2, 3, …; empty: all).
     pub pinions: bool,
+    /// Which pinions or elements are built (1-based; empty: all).
     pub which_pinions: Vec<u32>,
     /// The pinion pins (cross shaft).
     pub pins: bool,
+    /// The differential case.
     pub case: bool,
+    /// The ring gear (a separate one; an integral ring is the case's).
     pub ring: bool,
+    /// The drive pinion.
     pub drive_pinion: bool,
 }
 
@@ -491,13 +528,13 @@ type V3 = [f64; 3];
 
 fn unit(a: V3) -> V3 {
     let l = norm(a);
-    [a[0] / l, a[1] / l, a[2] / l]
+    a.map(|v| v / l)
 }
 /// A unit vector square to `z`.
 fn square_to(z: V3) -> V3 {
-    let t = if z[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
-    let c = [t[1] * z[2] - t[2] * z[1], t[2] * z[0] - t[0] * z[2], t[0] * z[1] - t[1] * z[0]];
-    unit(c)
+    let [zx, zy, zz] = z;
+    let [tx, ty, tz] = if zz.abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+    unit([ty * zz - tz * zy, tz * zx - tx * zz, tx * zy - ty * zx])
 }
 
 /// A world point in a frame's own coordinates.
@@ -710,24 +747,28 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let mut bodies: Vec<Body> = sp.bodies.iter().filter(|b| !carrier(&b.name)).map(|b| Body { name: renamed(&b.name), ..b.clone() }).collect();
     let nb = bodies.len();
     // Sun first, the planets, sun 2 last: side gears first, then the pinions.
-    let side_b = bodies.remove(nb - 1);
-    bodies.insert(1, side_b);
+    if let Some(rest) = bodies.get_mut(1..).filter(|r| !r.is_empty()) {
+        rest.rotate_right(1);
+    }
     let (r_hub, l_hub) = hub_size(axle);
     let mut roles = vec![Role::Side, Role::Side];
-    roles.extend(std::iter::repeat_n(Role::Carried, nb - 2));
+    roles.extend(std::iter::repeat_n(Role::Carried, nb.saturating_sub(2)));
     let h = 0.05 * m;
     // The side gears' back faces and their tips at the heel. A bevel's teeth end on its back
     // cone, its body on a flat back face a little under the roots there (local z = the taper's
     // start, below the frame's origin on the large end's pitch plane).
     let back_of = |b: &Body| b.steps.iter().find_map(|st| if let Step::Taper { z0, .. } = st { Some(*z0) } else { None }).unwrap_or(0.0);
-    let (back_a, back_b) = (back_of(&bodies[0]), back_of(&bodies[1]));
-    let h_a = -(bodies[0].frame.origin[2] + back_a);
-    let h_b = bodies[1].frame.origin[2] - back_b;
-    let heel_tip = |b: &Body| teeth_points(b, h).iter().map(|q| local_of(&b.frame, *q)).map(|l| l[0].hypot(l[1])).fold(0.0, f64::max);
-    let (ra_a, ra_b) = (heel_tip(&bodies[0]), heel_tip(&bodies[1]));
+    let heel_tip = |b: &Body| teeth_points(b, h).iter().map(|q| local_of(&b.frame, *q)).map(|[x, y, _]| x.hypot(y)).fold(0.0, f64::max);
+    let [side_a, side_b, ..] = bodies.as_slice() else {
+        return Err("the bevel differential's planner made no side gears".into());
+    };
+    let (back_a, back_b) = (back_of(side_a), back_of(side_b));
+    let h_a = -(side_a.frame.origin[2] + back_a);
+    let h_b = side_b.frame.origin[2] - back_b;
+    let (ra_a, ra_b) = (heel_tip(side_a), heel_tip(side_b));
     let r_hub = r_hub.min(0.9 * (ra_a.min(ra_b) - 2.25 * m));
-    for (i, back) in [back_a, back_b].into_iter().enumerate() {
-        side_hub(&mut bodies[i].steps, back, r_hub, l_hub, axle);
+    for (b, back) in bodies.iter_mut().zip([back_a, back_b]) {
+        side_hub(&mut b.steps, back, r_hub, l_hub, axle);
     }
     // The sphere round the apex that holds every member's teeth: the pins reach past it.
     let mut reach = 0.0f64;
@@ -743,7 +784,7 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     // cross shaft), all one body fixed to the case (the case's bores for them follow it).
     let mut cuts = Vec::new();
     let mut pin_steps = Vec::new();
-    for b in &bodies[2..] {
+    for b in bodies.iter().skip(2) {
         let u = b.frame.z.map(|v| -v);
         let f = Frame { origin: [0.0; 3], x: square_to(u), z: u };
         let op = if pin_steps.is_empty() { Op::New } else { Op::Join };
@@ -760,10 +801,7 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     roles.push(Role::Fixed);
     // Windows between the pinions, to put the gears in.
     if d.windows && n >= 1 {
-        let ra_p = bodies[2..nb]
-            .iter()
-            .map(|b| teeth_points(b, h).iter().map(|q| local_of(&b.frame, *q)).map(|l| l[0].hypot(l[1])).fold(0.0, f64::max))
-            .fold(0.0, f64::max);
+        let ra_p = bodies.iter().take(nb).skip(2).map(heel_tip).fold(0.0, f64::max);
         let half_h = (ra_p + clr).min(0.85 * h_a.min(h_b));
         let gap = if n == 1 { PI } else { PI / f64::from(n) };
         let half_w = (ra_p + clr).min(rs * (gap - (pin / 2.0 + wall) / rs).max(0.0).sin());
@@ -808,7 +846,7 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
                 }
                 // Each side gear with the hub it now has (the mesh is checked on the bodies built).
                 for b in bs.iter_mut() {
-                    if let Some(full) = bodies[..2].iter().find(|x| x.name == b.name) {
+                    if let Some(full) = bodies.iter().take(2).find(|x| x.name == b.name) {
                         *b = full.clone();
                     }
                 }
@@ -903,17 +941,19 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     // Pairs round the side gears at whole multiples of π / zs: every pair then meshes side gear B
     // the same way (the case turned with side A held turns B twice as far).
     let step = TAU / f64::from(2 * zs);
-    if (2 * zs) % n != 0 {
+    if (2 * zs).checked_rem(n) != Some(0) {
         p.warn(format!(
             "2 × side gear teeth / pairs = {}/{n} is not whole: the element pairs are spaced unevenly (the nearest places where they mesh)",
             2 * zs
         ));
     }
     let thetas: Vec<f64> = (0..n).map(|k| step * (f64::from(k) * f64::from(2 * zs) / f64::from(n)).round()).collect();
+    // `check` asks for one pair or more.
+    let Some(&theta0) = thetas.first() else { return Err("element pairs must be between 1 and 8".into()) };
     if n > 1 {
-        for k in 0..n as usize {
-            let next = if k + 1 < n as usize { thetas[k + 1] } else { thetas[0] + TAU };
-            let free = next - thetas[k] - phi;
+        for (k, &th) in thetas.iter().enumerate() {
+            let next = thetas.get(k + 1).copied().unwrap_or(theta0 + TAU);
+            let free = next - th - phi;
             if 2.0 * a * (free / 2.0).sin() < 2.0 * ra_e + 2.0 * clr {
                 return Err(format!(
                     "{n} element pairs don't fit round the side gears (neighbouring elements collide): use fewer pairs, fewer element teeth or more side gear teeth"
@@ -953,7 +993,7 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         let pb = mesh_phase(ze, p2, zs, (V2::ZERO - c2).angle());
         (p1, p2, pb)
     };
-    let (_, _, pb0) = phases(thetas[0]);
+    let (_, _, pb0) = phases(theta0);
     let pitch_s = TAU / f64::from(zs);
     for th in &thetas {
         let (_, _, pb) = phases(*th);
@@ -992,30 +1032,35 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         let (c1, c2) = (c_of(*th), c_of(th + phi));
         let i1 = bodies.len();
         let label = |j: u32| format!("element {}{}", k + 1, if j == 1 { "a" } else { "b" });
-        bodies.push(Body {
+        let el1 = Body {
             name: named(s, &format!("Element {}a z{ze}", k + 1)),
             frame: Frame::at([c1.x, c1.y, 0.0]),
             steps: vec![prism(&e1, p1, za_lo, lz / 2.0)],
-        });
-        bodies.push(Body {
+        };
+        let el2 = Body {
             name: named(s, &format!("Element {}b z{ze}", k + 1)),
             frame: Frame::at([c2.x, c2.y, 0.0]),
             steps: vec![prism(&e2, p2, -lz / 2.0, zb_hi)],
-        });
+        };
         roles.extend([Role::Carried, Role::Carried]);
-        let pair = |a: usize, b: usize, ratio: f64, period: f64, la: String, lb: String, bodies: &Vec<Body>| MeshPair3 {
+        let pair = |a: &Body, b: &Body, ratio: f64, period: f64, la: String, lb: String| MeshPair3 {
             a: 0,
             b: 1,
-            bodies: Some([bodies[a].clone(), bodies[b].clone()]),
+            bodies: Some([a.clone(), b.clone()]),
             ratio,
             period,
             gap: (gap, gap),
             scale: m,
             labels: Some([la, lb]),
         };
-        meshes.push(pair(0, i1, -fs / fe, TAU / fs, "side gear A".into(), label(1), &bodies));
-        meshes.push(pair(i1, i1 + 1, -1.0, TAU / fe, label(1), label(2), &bodies));
-        meshes.push(pair(i1 + 1, 1, -fe / fs, TAU / fe, label(2), "side gear B".into(), &bodies));
+        // The side gears are the first two bodies.
+        if let [side_a, side_b, ..] = bodies.as_slice() {
+            meshes.push(pair(side_a, &el1, -fs / fe, TAU / fs, "side gear A".into(), label(1)));
+            meshes.push(pair(&el1, &el2, -1.0, TAU / fe, label(1), label(2)));
+            meshes.push(pair(&el2, side_b, -fe / fs, TAU / fe, label(2), "side gear B".into()));
+        }
+        bodies.push(el1);
+        bodies.push(el2);
         links.push((0, i1, ga.r(), e1.r()));
         links.push((i1, i1 + 1, e1.r(), e2.r()));
         links.push((i1 + 1, 1, e2.r(), gb.r()));
@@ -1106,25 +1151,26 @@ fn spun(b: &Body, a: f64) -> Body {
     let f = b.frame;
     let y = f.y();
     let (s, c) = a.sin_cos();
-    Body { frame: Frame { x: [0, 1, 2].map(|i| f.x[i] * c + y[i] * s), ..f }, ..b.clone() }
+    let ([xx, xy, xz], [yx, yy, yz]) = (f.x, y);
+    Body { frame: Frame { x: [xx * c + yx * s, xy * c + yy * s, xz * c + yz * s], ..f }, ..b.clone() }
 }
 
 /// A body turned about the world's z axis (through the origin) by `a`.
 fn turned_about_z(b: &Body, a: f64) -> Body {
     let (s, c) = a.sin_cos();
-    let r = |v: V3| [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+    let r = |[x, y, z]: V3| [x * c - y * s, x * s + y * c, z];
     Body { frame: Frame { origin: r(b.frame.origin), x: r(b.frame.x), z: r(b.frame.z) }, ..b.clone() }
 }
 
 /// Every surface point of a body's material swept a full turn about its own axis (world).
 fn swept_all(b: &Body, h: f64, n: u32) -> Vec<V3> {
     let pts = body_points(b, h, 4.0 * h);
-    let mut out = Vec::with_capacity(pts.len() * n as usize);
-    for q in pts {
-        let r = q[0].hypot(q[1]);
+    let mut out = Vec::new();
+    for [x, y, z] in pts {
+        let r = x.hypot(y);
         for k in 0..n {
             let t = TAU * f64::from(k) / f64::from(n);
-            out.push(b.frame.world([r * t.cos(), r * t.sin(), q[2]]));
+            out.push(b.frame.world([r * t.cos(), r * t.sin(), z]));
         }
     }
     out
@@ -1194,7 +1240,9 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
             Step::Prism { region: Region { outer: vec![o.clone()], holes: vec![] }, z0: -l0 - w_sp, height: w_sp, twist: 0.0, op: Op::Join },
         ]
     };
-    let (side0, elem0) = (sp.bodies[0].clone(), sp.bodies[1].clone());
+    let [side0, elem0, ..] = sp.bodies.as_slice() else {
+        return Err("Torsen Type A side gear and element: the crossed helical set came out without its two gears".into());
+    };
     let side_teeth: Vec<Step> = side0.steps.iter().take(1).cloned().collect();
     let (mut r_hub, mut l_hub) = hub_size(axle);
     r_hub = r_hub.min(gs.rf() - 0.5 * m);
@@ -1253,23 +1301,26 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         a.name = named(s, &format!("Element {}a z{ze}", k + 1));
         b.name = named(s, &format!("Element {}b z{ze}", k + 1));
         let i1 = bodies.len();
-        bodies.push(a);
-        bodies.push(b);
         roles.extend([Role::Carried, Role::Carried]);
         let label = |j: u32| format!("element {}{}", k + 1, if j == 1 { "a" } else { "b" });
-        let pair = |x: usize, y: usize, ratio: f64, period: f64, gap: f64, la: String, lb: String, bodies: &Vec<Body>| MeshPair3 {
+        let pair = |x: &Body, y: &Body, ratio: f64, period: f64, gap: f64, la: String, lb: String| MeshPair3 {
             a: 0,
             b: 1,
-            bodies: Some([bodies[x].clone(), bodies[y].clone()]),
+            bodies: Some([x.clone(), y.clone()]),
             ratio,
             period,
             gap: (gap, gap),
             scale: m,
             labels: Some([la, lb]),
         };
-        meshes.push(pair(0, i1, ratio, TAU / fs, gap_sw, "side gear A".into(), label(1), &bodies));
-        meshes.push(pair(i1, i1 + 1, -1.0, TAU / f64::from(z_sp), gap_sp, label(1), label(2), &bodies));
-        meshes.push(pair(i1 + 1, 1, 1.0 / ratio, TAU / fe, gap_sw, label(2), "side gear B".into(), &bodies));
+        // The side gears are the first two bodies.
+        if let [side_a, side_b, ..] = bodies.as_slice() {
+            meshes.push(pair(side_a, &a, ratio, TAU / fs, gap_sw, "side gear A".into(), label(1)));
+            meshes.push(pair(&a, &b, -1.0, TAU / f64::from(z_sp), gap_sp, label(1), label(2)));
+            meshes.push(pair(&b, side_b, 1.0 / ratio, TAU / fe, gap_sw, label(2), "side gear B".into()));
+        }
+        bodies.push(a);
+        bodies.push(b);
         links.push((0, i1, gs.r(), ge.r()));
         links.push((i1, i1 + 1, spur.r(), spur.r()));
         links.push((i1 + 1, 1, ge.r(), gs.r()));
@@ -1391,11 +1442,7 @@ fn plan_drive(s: &Spec, core: &Core, r_case: f64, p: &mut Plan) -> Result<Option
             format!("the {what}: {e}")
         }
     })?;
-    if sp.bodies.len() != 2 {
-        return Err(format!("the {what} didn't plan its two gears"));
-    }
-    let mut ring = sp.bodies.remove(1);
-    let mut pinion = sp.bodies.remove(0);
+    let [mut pinion, mut ring]: [Body; 2] = std::mem::take(&mut sp.bodies).try_into().map_err(|_| format!("the {what} didn't plan its two gears"))?;
     ring.name = named(s, &format!("Ring gear z{}", d.ring_teeth));
     pinion.name = named(s, &format!("Drive pinion z{}", d.drive_pinion_teeth));
     for f in &sp.facts {
@@ -1544,12 +1591,14 @@ fn bands(pts: &[(f64, f64)], dz: f64, reach: f64, grow: f64) -> Vec<(f64, f64)> 
     let mut own = vec![0.0f64; n];
     for (z, r) in pts {
         let k = (((z - lo) / dz).floor() as usize).min(n - 1);
-        own[k] = own[k].max(*r);
+        if let Some(o) = own.get_mut(k) {
+            *o = o.max(*r);
+        }
     }
     let w = (reach / dz).ceil() as usize;
     (0..n)
         .map(|k| {
-            let r = own[k.saturating_sub(w)..(k + w + 1).min(n)].iter().fold(0.0f64, |a, b| a.max(*b));
+            let r = own.iter().take((k + w + 1).min(n)).skip(k.saturating_sub(w)).fold(0.0f64, |a, b| a.max(*b));
             (lo + dz * k as f64, if r > 0.0 { r + grow } else { 0.0 })
         })
         .collect()
@@ -1600,8 +1649,8 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
     for (b, r) in core.bodies.iter().zip(&core.roles) {
         if *r == Role::Side {
             for q in body_points(b, h, dz) {
-                let w = b.frame.world(q);
-                pts.push((w[2], w[0].hypot(w[1])));
+                let [x, y, z] = b.frame.world(q);
+                pts.push((z, x.hypot(y)));
             }
         }
     }
@@ -1609,6 +1658,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
         return Err("the differential has no side gears to put a case round".into());
     }
     let env = bands(&pts, dz, clr + dz, clr);
+    let Some(&(env_lo, _)) = env.first() else { return Err("the differential has no side gears to put a case round".into()) };
     let mut inner = Vec::new();
     // Top to bottom: each band's radius over its stretch (never under the axle bore).
     let top = env.last().map_or(0.0, |b| b.0 + dz);
@@ -1618,19 +1668,21 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
         inner.push(V2::new(r, z0 + dz));
         inner.push(V2::new(r, *z0));
     }
-    inner.push(V2::new(ax, env[0].0));
+    inner.push(V2::new(ax, env_lo));
     // Merge runs of one radius.
     inner.dedup_by(|b, a| (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9);
     let mut simple: Vec<V2> = Vec::new();
     for q in inner {
-        let n = simple.len();
-        if n >= 2 && (simple[n - 1].x - q.x).abs() < 1e-9 && (simple[n - 2].x - q.x).abs() < 1e-9 {
-            simple[n - 1] = q;
+        let run = matches!(simple.as_slice(), [.., a, b] if (b.x - q.x).abs() < 1e-9 && (a.x - q.x).abs() < 1e-9);
+        if run {
+            if let Some(last) = simple.last_mut() {
+                *last = q;
+            }
         } else {
             simple.push(q);
         }
     }
-    let mut zr = (env[0].0, top);
+    let mut zr = (env_lo, top);
     let mut reach = env.iter().fold(0.0f64, |a, b| a.max(b.1));
     // The pinions or elements turn on their own axes in the case: a pocket each, their own
     // envelope about that axis grown by the clearance.
@@ -1638,19 +1690,21 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
     for (b, r) in core.bodies.iter().zip(&core.roles) {
         match r {
             Role::Carried => {
-                let local: Vec<(f64, f64)> = body_points(b, h, dz).iter().map(|q| (q[2], q[0].hypot(q[1]))).collect();
+                let local: Vec<(f64, f64)> = body_points(b, h, dz).iter().map(|[x, y, z]| (*z, x.hypot(*y))).collect();
+                // `bands` gives one band or more.
                 let bs = bands(&local, dz, clr + dz, clr);
-                let mut profile = vec![V2::new(0.0, bs[0].0)];
+                let (first, last) = (bs.first().map_or(0.0, |b| b.0), bs.last().map_or(0.0, |b| b.0));
+                let mut profile = vec![V2::new(0.0, first)];
                 for (z0, r) in &bs {
                     let r = r.max(clr);
                     profile.push(V2::new(r, *z0));
                     profile.push(V2::new(r, z0 + dz));
                 }
-                profile.push(V2::new(0.0, bs[bs.len() - 1].0 + dz));
+                profile.push(V2::new(0.0, last + dz));
                 pockets.push(Step::Placed { frame: b.frame, step: Box::new(Step::Revolve { profile, op: Op::Cut }) });
-                for q in swept_all(b, h, 36) {
-                    reach = reach.max(q[0].hypot(q[1]));
-                    zr = (zr.0.min(q[2] - clr), zr.1.max(q[2] + clr));
+                for [x, y, z] in swept_all(b, h, 36) {
+                    reach = reach.max(x.hypot(y));
+                    zr = (zr.0.min(z - clr), zr.1.max(z + clr));
                 }
             }
             Role::Fixed => {
@@ -1700,7 +1754,7 @@ impl CaseShape {
     fn radius(&self, z: f64) -> f64 {
         let mut r: f64 = 0.0;
         for w in self.outer.windows(2) {
-            let (a, b) = (w[0], w[1]);
+            let &[a, b] = w else { continue };
             let (lo, hi) = (a.y.min(b.y), a.y.max(b.y));
             if z >= lo && z <= hi {
                 let t = if (b.y - a.y).abs() > 1e-12 { (z - a.y) / (b.y - a.y) } else { 0.0 };
@@ -1809,16 +1863,24 @@ fn case_body(s: &Spec, core: &Core, lay: &Layout, drive: Option<&Drive>, p: &mut
     let body = Body { name: named(s, "Differential case"), frame: Frame::at([0.0; 3]), steps };
     Ok((body, CaseShape { outer, flange, bearing: lay.bearing.clone(), seats: [zt0 + seat / 2.0, zt1 - seat / 2.0] }))
 }
+/// Sets a step's operation (a placed step's, through its frames), walked as a loop: no recursion
+/// however deep the placing goes.
 fn set_op(st: &mut Step, to: Op) {
-    match st {
-        Step::Prism { op, .. }
-        | Step::Taper { op, .. }
-        | Step::RingTaper { op, .. }
-        | Step::Loft { op, .. }
-        | Step::Revolve { op, .. }
-        | Step::Coil { op, .. }
-        | Step::Group { op, .. } => *op = to,
-        Step::Placed { step, .. } => set_op(step, to),
+    let mut st = st;
+    loop {
+        match st {
+            Step::Prism { op, .. }
+            | Step::Taper { op, .. }
+            | Step::RingTaper { op, .. }
+            | Step::Loft { op, .. }
+            | Step::Revolve { op, .. }
+            | Step::Coil { op, .. }
+            | Step::Group { op, .. } => {
+                *op = to;
+                return;
+            }
+            Step::Placed { step, .. } => st = &mut **step,
+        }
     }
 }
 
@@ -1828,14 +1890,14 @@ fn pinion_to_case(pinion: &Body, case: &CaseShape, h: f64) -> f64 {
     let solid = Solid::new(pinion, h);
     let mut least = f64::INFINITY;
     let pts = solid.material_points(4.0 * h);
-    for q in pts {
-        let r = q[0].hypot(q[1]);
+    for [x, y, z] in pts {
+        let r = x.hypot(y);
         for k in 0..36 {
             let t = TAU * f64::from(k) / 36.0;
-            let w = pinion.frame.world([r * t.cos(), r * t.sin(), q[2]]);
-            let rc = case.radius(w[2]);
+            let [wx, wy, wz] = pinion.frame.world([r * t.cos(), r * t.sin(), z]);
+            let rc = case.radius(wz);
             if rc > 0.0 {
-                least = least.min(w[0].hypot(w[1]) - rc);
+                least = least.min(wx.hypot(wy) - rc);
             }
         }
     }
@@ -1852,10 +1914,11 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
     let t_in = l.torque_nm();
     let ratio = drive.map_or(1.0, |x| x.ratio);
     let t_case = t_in * ratio;
+    let [split_a, split_b] = core.split;
     p.fact("load: case torque (N·m)", t_case, Unit::None);
-    p.fact("load: side gear A torque (N·m)", t_case * core.split[0], Unit::None);
-    p.fact("load: side gear B torque (N·m)", t_case * core.split[1], Unit::None);
-    let t_side = t_case * core.split[0].max(core.split[1]);
+    p.fact("load: side gear A torque (N·m)", t_case * split_a, Unit::None);
+    p.fact("load: side gear B torque (N·m)", t_case * split_b, Unit::None);
+    let t_side = t_case * split_a.max(split_b);
     let tau = 16.0 * t_side * 1000.0 / (PI * d.axle_diameter.powi(3));
     p.fact("load: axle shear stress (MPa)", tau, Unit::None);
     let n = f64::from(d.pinions.max(1));
@@ -1881,8 +1944,7 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
         };
         let r = rate_mesh(&ml);
         p.fact(format!("{label}: tangential force Ft (N)"), ft, Unit::None);
-        for (i, who) in label.split(" – ").enumerate().take(2) {
-            let mr = &r.members[i];
+        for (who, mr) in label.split(" – ").zip(&r.members) {
             p.fact(format!("{label}: {who} root stress σF (MPa)"), mr.sigma_f, Unit::None);
             p.fact(format!("{label}: {who} bending safety SF"), mr.s_f, Unit::None);
             p.fact(format!("{label}: {who} contact safety SH"), mr.s_h, Unit::None);
@@ -1917,7 +1979,7 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
             pressure_angle: pa,
             helix,
             shift: 0.0,
-            rack: Default::default(),
+            rack: crate::gear::involute::BasicRack::default(),
             backlash: 0.0,
             tip_shortening: 0.0,
             virtual_teeth: f64::from(z) / delta.cos(),
@@ -1925,7 +1987,7 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
         let za = d.side_teeth;
         let zb = if d.style == Style::Biased { d.side_b() } else { za };
         // One force on each pinion from both side gears (the pinion is a balanced lever).
-        let ft = 2000.0 * t_case * core.split[0] / (mt * f64::from(za) * n);
+        let ft = 2000.0 * t_case * split_a / (mt * f64::from(za) * n);
         rate_one(p, "side gear A – pinion", virt(za, g.delta_sun, bm), virt(d.pinion_teeth, g.delta_planet, -bm), 0.85 * g.face, ft, 1.5);
         rate_one(p, "pinion – side gear B", virt(d.pinion_teeth, g.delta_planet, -bm), virt(zb, PI - g.delta_far, bm), 0.85 * g.face, ft, 1.5);
         // The pin carries both tooth forces of its pinion.
@@ -2007,7 +2069,7 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     }
     // Speeds and torque split.
     let (za, zb) = (f64::from(d.side_teeth), f64::from(if d.style == Style::Biased { d.side_b() } else { d.side_teeth }));
-    let (fa, fb) = (core.split[0], core.split[1]);
+    let [fa, fb] = core.split;
     p.fact("torque share side A", fa, Unit::None);
     p.fact("torque share side B", fb, Unit::None);
     if d.style.bevel() {
@@ -2050,8 +2112,8 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     let mut meshes = core.meshes.clone();
     if let Some(dr) = &drive {
         let mut mp = dr.mesh.clone();
-        if d.mount == Mount::Integral {
-            mp.bodies = Some([dr.pinion.clone(), bodies[0].clone()]);
+        if let (Mount::Integral, Some(case)) = (d.mount, bodies.first()) {
+            mp.bodies = Some([dr.pinion.clone(), case.clone()]);
         }
         meshes.push(mp);
     }
@@ -2059,6 +2121,7 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     // 2 the case and pins, 3 the drive). The whole differential is designed either way.
     let parts = &d.parts;
     let mut carried_k = 0u32;
+    let role = |i: usize| roles.get(i).copied().flatten();
     let keep: Vec<bool> = (0..bodies.len())
         .map(|i| {
             let part = if i == 0 {
@@ -2068,7 +2131,7 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
             } else if Some(i) == pin_i {
                 parts.drive_pinion
             } else {
-                match roles[i] {
+                match role(i) {
                     Some(Role::Side) if i == first => parts.side_a,
                     Some(Role::Side) => parts.side_b,
                     Some(Role::Carried) => {
@@ -2081,8 +2144,8 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
             };
             let old = match s.only {
                 0 => true,
-                1 => i >= first && roles[i] != Some(Role::Fixed),
-                2 => i == 0 || roles[i] == Some(Role::Fixed),
+                1 => i >= first && role(i) != Some(Role::Fixed),
+                2 => i == 0 || role(i) == Some(Role::Fixed),
                 _ => i > 0 && i < first,
             };
             part && old
@@ -2093,21 +2156,23 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     meshes.retain(|mp| mp.bodies.as_ref().is_none_or(|[a, b]| built(&a.name) && built(&b.name)));
     let mut new_index = vec![None; bodies.len()];
     let mut n_kept = 0;
-    for (i, k) in keep.iter().enumerate() {
+    for (slot, k) in new_index.iter_mut().zip(&keep) {
         if *k {
-            new_index[i] = Some(n_kept);
+            *slot = Some(n_kept);
             n_kept += 1;
         }
     }
+    let renumbered = |i: usize| new_index.get(i).copied().flatten();
+    let kept = |i: usize| keep.get(i).copied().unwrap_or(false);
     // The assembly: case on the axle, everything else on its axis, carried members on the case
     // (when it isn't built, they turn on fixed axes: the case held).
-    let case_i = new_index[0];
+    let case_i = renumbered(0);
     let mut asm = Assembly::default();
     for (i, b) in bodies.iter().enumerate() {
-        if !keep[i] {
+        if !kept(i) {
             continue;
         }
-        let carrier = match roles[i] {
+        let carrier = match role(i) {
             Some(Role::Carried) => case_i,
             _ => None,
         };
@@ -2133,28 +2198,30 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     for mp in &meshes {
         let Some([ba, bb]) = &mp.bodies else { continue };
         let (Some(a), Some(b)) = (index(&ba.name), index(&bb.name)) else { continue };
-        let (Some(na), Some(nb)) = (new_index[a], new_index[b]) else { continue };
-        if driven[b] || mp.ratio == 0.0 || !mp.ratio.is_finite() {
+        let (Some(na), Some(nb)) = (renumbered(a), renumbered(b)) else { continue };
+        if driven.get(b).copied().unwrap_or(true) || mp.ratio == 0.0 || !mp.ratio.is_finite() {
             continue;
         }
         let Some((ra, _)) = radius(a, b) else { continue };
-        driven[b] = true;
+        if let Some(dv) = driven.get_mut(b) {
+            *dv = true;
+        }
         asm.links.push(AssemblyLink::Gear { a: na, b: nb, ra, rb: ra / mp.ratio.abs(), internal: mp.ratio > 0.0, reverse: false });
     }
-    if let (Some(r), Some(c)) = (ring_i.and_then(|r| new_index[r]), case_i) {
+    if let (Some(r), Some(c)) = (ring_i.and_then(renumbered), case_i) {
         asm.links.push(AssemblyLink::Rigid { a: r, b: c });
     }
     for (i, r) in roles.iter().enumerate() {
         if *r == Some(Role::Fixed) {
-            if let (Some(c), Some(pi)) = (case_i, new_index[i]) {
+            if let (Some(c), Some(pi)) = (case_i, renumbered(i)) {
                 asm.links.push(AssemblyLink::Rigid { a: c, b: pi });
             }
         }
     }
-    if keep[first] && keep.iter().skip(first + 1).any(|k| *k) {
+    if kept(first) && keep.iter().skip(first + 1).any(|k| *k) {
         p.warn("assembly: side gear A is left free to turn (an open differential has two degrees of freedom: the pinions and side gear B follow side gear A relative to the case)");
     }
-    if !keep[0] && keep.iter().enumerate().any(|(i, k)| *k && roles[i] == Some(Role::Carried)) {
+    if !kept(0) && keep.iter().zip(&roles).any(|(k, r)| *k && *r == Some(Role::Carried)) {
         p.warn("assembly: the case isn't built, so the pinions or elements turn on fixed axes (as if the case were held)");
     }
     if !keep.iter().all(|k| *k) {
@@ -2163,8 +2230,8 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
         p.warn(format!("not built (designed with the rest): {}", left.join(", ")));
     }
     let origin = s.origin;
-    for (i, b) in bodies.iter().enumerate() {
-        if keep[i] {
+    for (b, k) in bodies.iter().zip(&keep) {
+        if *k {
             p.bodies.push(shifted(b, origin));
         }
     }
@@ -2179,7 +2246,7 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     p.preview_note = core.preview_note.clone();
     if d.keep_out || s.clearance_body.is_some() {
         let n_outer = 1 + usize::from(drive.is_some()) + usize::from(ring_i.is_some());
-        let outer: Vec<Body> = bodies[..n_outer].iter().map(|b| shifted(b, origin)).collect();
+        let outer: Vec<Body> = bodies.iter().take(n_outer).map(|b| shifted(b, origin)).collect();
         p.clearance = Some(keep_out(s, outer, &shape, p)?);
     }
     Ok(())
@@ -2194,8 +2261,8 @@ fn keep_out(s: &Spec, bodies: Vec<Body>, shape: &CaseShape, p: &mut Plan) -> Res
     let d = &s.diff;
     let c = s.clearance_body.clone().unwrap_or_default();
     // The pinion last: the case's shaft is the axle, the pinion's its shank.
-    let shank = if d.drive != DriveKind::None && bodies.len() >= 2 {
-        let pin = &bodies[bodies.len() - 1];
+    let pinion = if d.drive != DriveKind::None && bodies.len() >= 2 { bodies.last() } else { None };
+    let shank = if let Some(pin) = pinion {
         let joins: Vec<Step> = pin
             .steps
             .iter()
@@ -2216,10 +2283,12 @@ fn keep_out(s: &Spec, bodies: Vec<Body>, shape: &CaseShape, p: &mut Plan) -> Res
     if c2.bearing.is_none() && c2.bearing_size.is_none() {
         let (bd, bod, bw) = shape.bearing.1;
         c2.bearing_size = Some(crate::gear::clearance::BearingSize { bore: bd, od: bod, width: bw });
-        let case = &bodies[0];
-        let first = Solid::new(&Body { name: String::new(), frame: case.frame, steps: case.steps.iter().take(1).cloned().collect() }, 1.0);
-        let mid = 0.5 * (first.z.0 + first.z.1);
-        c2.seats = shape.seats.iter().map(|z| crate::gear::clearance::Seat::Along { member: 1, along: z - mid }).collect();
+        // The case is the first body.
+        if let Some(case) = bodies.first() {
+            let first = Solid::new(&Body { name: String::new(), frame: case.frame, steps: case.steps.iter().take(1).cloned().collect() }, 1.0);
+            let mid = 0.5 * (first.z.0 + first.z.1);
+            c2.seats = shape.seats.iter().map(|z| crate::gear::clearance::Seat::Along { member: 1, along: z - mid }).collect();
+        }
     }
     let tmp = Spec {
         kind: Kind::Differential,
@@ -2254,8 +2323,11 @@ fn keep_out(s: &Spec, bodies: Vec<Body>, shape: &CaseShape, p: &mut Plan) -> Res
 /// What a differential is designed from in Simple mode.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
+    /// The differential's style.
     pub style: Style,
+    /// The gear that drives the case.
     pub drive: DriveKind,
+    /// How the ring gear is held on the case.
     pub mount: Mount,
     /// Axle shaft diameter (mm).
     pub axle_diameter: f64,
@@ -2270,6 +2342,7 @@ pub struct Goal {
     pub pinions: u32,
     /// Wanted torque split (biased bevel: T_B / T_A) or bias ratio (Torsen); 0: the style's usual.
     pub bias: f64,
+    /// The gears' material.
     pub material: crate::gear::strength::Material,
 }
 
@@ -2293,7 +2366,9 @@ impl Default for Goal {
 /// A solved Simple-mode differential.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solved {
+    /// The differential's spec.
     pub spec: Spec,
+    /// What was chosen and why.
     pub notes: Vec<String>,
 }
 
@@ -2318,13 +2393,13 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
     } else if goal.style == Style::TorsenB {
         d.pinions = 3;
     }
-    let load = crate::gear::strength::Load { torque: goal.torque, material: goal.material, material2: goal.material, ..Default::default() };
+    let load = crate::gear::strength::Load { torque: goal.torque, material: goal.material, material2: goal.material, ..crate::gear::strength::Load::default() };
     // The gear set's teeth.
     match goal.style {
         Style::Open => {
             d.side_teeth = 16;
             d.pinion_teeth = 10;
-            if d.pinions > 2 && 32 % d.pinions != 0 {
+            if d.pinions > 2 && !32u32.is_multiple_of(d.pinions) {
                 d.side_teeth = if d.pinions == 3 { 18 } else { 15 };
             }
         }
@@ -2441,7 +2516,7 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         }
     }
     let Some((m, case_od)) = chosen else {
-        return Err(format!("no module up to {} fits a Ø{} axle and the load ({last})", num(MODULES[MODULES.len() - 1]), num(axle)));
+        return Err(format!("no module up to {} fits a Ø{} axle and the load ({last})", num(MODULES.last().copied().unwrap_or_default()), num(axle)));
     };
     d.module = m;
     notes.push(format!("differential gears: module {}", num(m)));
@@ -2458,8 +2533,8 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         // A hunting ratio (no common factor) near the asked one.
         let mut zr = (ratio * f64::from(zp)).round() as u32;
         let gcd = |mut a: u32, mut b: u32| {
-            while b != 0 {
-                (a, b) = (b, a % b);
+            while let Some(r) = a.checked_rem(b) {
+                (a, b) = (b, r);
             }
             a
         };
@@ -2552,7 +2627,7 @@ pub fn schematic(spec: &Spec) -> crate::gear::simple::Schematic {
     use crate::gear::simple::Schematic;
     // The last few, kept: a window asks for the same one every frame until an edit.
     thread_local! {
-        static LAST: std::cell::RefCell<Vec<(Spec, Schematic)>> = const { std::cell::RefCell::new(Vec::new()) };
+        static LAST: std::cell::RefCell<std::collections::VecDeque<(Spec, Schematic)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
     }
     if let Some(hit) = LAST.with(|l| l.borrow().iter().find(|(s, _)| s == spec).map(|(_, sch)| sch.clone())) {
         return hit;
@@ -2560,9 +2635,9 @@ pub fn schematic(spec: &Spec) -> crate::gear::simple::Schematic {
     let sch = schematic_of(spec);
     LAST.with(|l| {
         let mut l = l.borrow_mut();
-        l.push((spec.clone(), sch.clone()));
+        l.push_back((spec.clone(), sch.clone()));
         if l.len() > 4 {
-            l.remove(0);
+            l.pop_front();
         }
     });
     sch
@@ -2591,7 +2666,9 @@ fn schematic_of(spec: &Spec) -> crate::gear::simple::Schematic {
         let mut r = vec![0.0f64; n + 1];
         for q in &pts {
             let k = (((q[2] - z0) / dz).round() as usize).min(n);
-            r[k] = r[k].max(q[0].hypot(q[1]));
+            if let Some(rk) = r.get_mut(k) {
+                *rk = rk.max(q[0].hypot(q[1]));
+            }
         }
         let mut profile = Vec::new();
         for (k, rr) in r.iter().enumerate() {

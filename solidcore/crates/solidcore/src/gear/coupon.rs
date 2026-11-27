@@ -592,9 +592,8 @@ fn piece(s: &Spec, src: &Source, n: u32) -> Option<Piece> {
 /// Where a piece's reference (its centre hole, or its flat) is along `u` in the set's plane.
 fn reference(p: &Piece, u: V2) -> (f64, &'static str) {
     match p.locate {
-        Locate::Peg { .. } => (p.center.dot(u), "centre"),
+        Locate::Peg { .. } | Locate::Free => (p.center.dot(u), "centre"),
         Locate::Flat { dir, at, .. } => (p.center.dot(u) + at * V2::polar(1.0, dir).dot(u), "flat"),
-        Locate::Free => (p.center.dot(u), "centre"),
     }
 }
 
@@ -675,9 +674,11 @@ pub(crate) fn plan(s: &Spec) -> Result<Plan, String> {
     let Some(pieces) = pieces else {
         return Err("a test coupon needs every member of the set".into());
     };
-    let mut p = Plan::default();
-    p.facts = full.facts.clone();
-    p.warnings = full.warnings.clone();
+    let mut p = Plan {
+        facts: full.facts.clone(),
+        warnings: full.warnings.clone(),
+        ..Plan::default()
+    };
     if drops_body_features(s) {
         p.warn("the test coupon leaves off shafts, chamfers, hub hardware, bearing pockets and gear 2's own face width; the teeth keep their tuning");
     }

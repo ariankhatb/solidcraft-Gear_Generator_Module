@@ -1,6 +1,8 @@
 //! Print test coupons: a few real teeth of each member at the true centre distance, as outlines
 //! the kernel can build, that mesh as the whole set does.
 
+#![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(h > 0.0)` refuses a NaN height too
+
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Outline, Seg, V2};

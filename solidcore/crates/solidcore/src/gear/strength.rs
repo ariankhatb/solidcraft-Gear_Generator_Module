@@ -36,6 +36,9 @@
 //! breaks, and SHmin ≈ 1.0 for the flanks, which pit progressively). Below 1.0 in bending the
 //! teeth are expected to break.
 
+// The docs write the standards' symbols as they print them (KHβ, σFE, MPa), not as code.
+#![allow(clippy::doc_markdown)]
+
 use std::f64::consts::PI;
 
 use crate::gear::involute::{
@@ -307,7 +310,9 @@ pub struct Load {
     /// Gear 1's material (pinion, sun, ring of an internal set, worm wheel), gear 2's (mate,
     /// planets, pinion in a ring, worm) and the planetary ring's (None: as gear 2).
     pub material: Material,
+    /// Gear 2's material, as [`Self::material`].
     pub material2: Material,
+    /// The planetary ring's material, as [`Self::material`] (None: as gear 2).
     pub material3: Option<Material>,
     /// Application factor KA (1.0 uniform; 1.25 light shocks; 1.5 moderate; 1.75+ heavy).
     pub application_factor: f64,
@@ -453,7 +458,7 @@ pub fn dynamic_factor(
     helical: bool,
     eps_b: f64,
 ) -> f64 {
-    let grade = usize::from(quality.max(5).min(12) - 5);
+    let grade = usize::from(quality.clamp(5, 12) - 5);
     let (k1s, k1h) = KV_K1.get(grade).copied().unwrap_or((146.3, 130.3));
     let w = load.max(100.0);
     let base = z1 * v / 100.0 * (u * u / (1.0 + u * u)).sqrt();

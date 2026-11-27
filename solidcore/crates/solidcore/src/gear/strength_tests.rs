@@ -185,7 +185,7 @@ fn rated_pair(torque: f64, mat: Material) -> Spec {
     s
 }
 
-fn fact(p: &crate::gear::plan::Plan, label: &str) -> f64 {
+fn fact(p: &Plan, label: &str) -> f64 {
     p.facts
         .iter()
         .find(|f| f.label == label)

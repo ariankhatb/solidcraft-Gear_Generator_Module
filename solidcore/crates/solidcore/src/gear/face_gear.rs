@@ -4,17 +4,17 @@
 //! clearance so the pinion's tips clear the face gear's roots). In the plane square to a radius R
 //! of the face gear, the face gear moves past the pinion like a rack at speed ω₂·R while the
 //! pinion turns about its own axis, so the tooth section at R is what the rolling cutter leaves:
-//! it rolls on the working pitch radius r_w = R·z₁/z₂ (this ignores the face gear's turning
+//! it rolls on the working pitch radius `r_w = R·z₁/z₂` (this ignores the face gear's turning
 //! across one tooth, a small effect for z₂ ≫ 1). Where the cutter's involute does the cutting
-//! the flank is the straight side of a rack of pressure angle α_w = acos(r_b/r_w); the cutter's
+//! the flank is the straight side of a rack of pressure angle `α_w = acos(r_b/r_w)`; the cutter's
 //! tip corners leave the root fillet, and towards the inner end its root fillets take the top of
 //! the flank away. The section is found by rolling the cutter's outline through the mesh and
 //! keeping what it never reaches, at a few heights; the teeth are the loft through those heights.
 //!
 //! - Undercut (inner limit): further in than where the line of action at the teeth's top
-//!   touches the pinion's base circle (r_w = r_b²/(r₁ − top)), the pinion has no involute left to
+//!   touches the pinion's base circle (`r_w = r_b²/(r₁ − top)`), the pinion has no involute left to
 //!   meet the top of the flank, which is cut away.
-//! - Pointing (outer limit): α_w grows with R, so the tooth narrows to a point at its top.
+//! - Pointing (outer limit): `α_w` grows with R, so the tooth narrows to a point at its top.
 //!
 //! Not upstream: SolidCraft's gear library. No recursion.
 
@@ -42,7 +42,7 @@ pub struct FaceGear {
 }
 
 impl FaceGear {
-    /// The face gear of 	eeth teeth for pinion, acklash taken off its teeth: the cutter
+    /// The face gear of `teeth` teeth for `pinion`, `backlash` taken off its teeth: the cutter
     /// (the pinion, its teeth taller by the tip clearance) laid out once.
     pub fn new(pinion: Involute, teeth: u32, backlash: f64) -> FaceGear {
         let shaper = Involute {
@@ -274,8 +274,8 @@ impl FaceGear {
                     })
                     .collect();
                 let (first, last) = (
-                    pts.first().map(|p| p.1).unwrap_or(0.0),
-                    pts.last().map(|p| p.1).unwrap_or(0.0),
+                    pts.first().map_or(0.0, |p| p.1),
+                    pts.last().map_or(0.0, |p| p.1),
                 );
                 let f = ToothFlank {
                     rf: ri,

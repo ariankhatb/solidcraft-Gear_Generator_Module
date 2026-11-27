@@ -177,7 +177,10 @@ pub fn cycloidal_outline(c: &Cycloidal, phase: f64) -> (Outline, ToothFlank) {
         if side.len() < 2 {
             side = vec![(lowest, half(lowest)), (ra, half(ra))];
         }
-        let (start, start_half) = side.first().copied().unwrap_or((lowest, half(lowest)));
+        let (start, start_half) = side
+            .first()
+            .copied()
+            .unwrap_or_else(|| (lowest, half(lowest)));
         root_half = start_half.min(pitch / 2.0);
         // Straight radial drop from the hypocycloid's end to the root circle.
         fillet = if start - rf > min_gap {
@@ -346,9 +349,9 @@ impl CycloidalDrive {
         };
         let period = TAU / f64::from(self.lobes().max(1));
         let steps = 720;
-        let h = period / steps as f64;
+        let h = period / f64::from(steps);
         (0..steps).any(|i| {
-            let t = h * i as f64;
+            let t = h * f64::from(i);
             let (a, b) = (path(t + h) - path(t), profile(t + h) - profile(t));
             !(a.dot(b) > 0.02 * a.dot(a))
         })

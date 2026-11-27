@@ -992,7 +992,7 @@ fn variants() -> Vec<Spec> {
         ..bp.clone()
     });
     v.push(Spec {
-        bevel_planet_mode: crate::gear::plan::BevelPlanetMode::Ring,
+        bevel_planet_mode: BevelPlanetMode::Ring,
         shaft_angle: 45.0,
         teeth: 20,
         teeth2: 10,
@@ -1000,7 +1000,7 @@ fn variants() -> Vec<Spec> {
         ..bp.clone()
     });
     v.push(Spec {
-        bevel_planet_mode: crate::gear::plan::BevelPlanetMode::Single,
+        bevel_planet_mode: BevelPlanetMode::Single,
         planets: 3,
         only: 2,
         ..bp
@@ -1047,7 +1047,7 @@ fn schematic_frames_match_the_plan() {
         let gears = p
             .bodies
             .iter()
-            .filter(|b| !b.name.contains(crate::gear::plan::bevel_planet::CARRIER))
+            .filter(|b| !b.name.contains(bevel_planet::CARRIER))
             .count();
         assert_eq!(bodies.len(), gears, "{:?} only {}", s.kind, s.only);
         for m in &sch.members {

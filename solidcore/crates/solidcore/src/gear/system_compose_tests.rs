@@ -1,4 +1,4 @@
-//! Whole drivetrains from items (plan::system, WP1): stages of every kind planned by their own
+//! Whole drivetrains from items (`plan::system`, WP1): stages of every kind planned by their own
 //! planners, placed where the drawing puts them and merged into one plan and one assembly.
 
 use crate::gear::analysis::{Efficiencies, drive_table, ratio_between};
@@ -33,7 +33,7 @@ fn planned(items: &[GearItem], links: &[ItemLink], drive: Option<&Drive>) -> Sys
 }
 
 fn teeth(sp: &SystemPlan, r: GearRef) -> f64 {
-    f64::from(sp.gears.iter().find(|x| x.item == r.item && x.gear == r.gear).map(|x| x.teeth).unwrap_or(0))
+    f64::from(sp.gears.iter().find(|x| x.item == r.item && x.gear == r.gear).map_or(0, |x| x.teeth))
 }
 
 fn reply_ratio(sp: &SystemPlan, r: GearRef) -> f64 {
@@ -135,11 +135,11 @@ fn a_hypoid_after_a_helical_pair() {
     let mut h1 = item("G", ItemKind::Helical, vec![circ([0.0; 3], Z, 20.0)]);
     let mut h2 = item("H", ItemKind::Helical, vec![circ([50.0, 0.0, 0.0], Z, 30.0)]);
     for it in [&mut h1, &mut h2] {
-        it.gears = vec![crate::gear::items::GearSettings { helix: Some(20.0), ..Default::default() }];
+        it.gears = vec![GearSettings { helix: Some(20.0), ..Default::default() }];
     }
     // A car axle's hypoid (41:11, 25 mm offset) on the driven helical's shaft.
     let mut hyp = item("K", ItemKind::Hypoid, vec![circ([50.0, 0.0, 80.0], Z, 100.0), line([-120.0, 25.0, 80.0], [-40.0, 25.0, 80.0])]);
-    let by_teeth = |z| crate::gear::items::GearSettings { size_by: crate::gear::items::SizeBy::Teeth, teeth: Some(z), ..Default::default() };
+    let by_teeth = |z| GearSettings { size_by: crate::gear::items::SizeBy::Teeth, teeth: Some(z), ..Default::default() };
     hyp.gears = vec![by_teeth(41), by_teeth(11)];
     let items = vec![h1, h2, hyp];
     let links = vec![mesh(g(0, 0), g(1, 0)), shaft(g(1, 0), g(2, 0))];
@@ -166,7 +166,7 @@ fn a_ring_with_two_pinions_and_mixed_tooth_styles_across_a_shaft() {
     let mut hb = item("H", ItemKind::Herringbone, vec![circ([0.0, 0.0, 40.0], Z, 30.0)]);
     let mut hb2 = item("I", ItemKind::Herringbone, vec![circ([50.0, 0.0, 40.0], Z, 20.0)]);
     for it in [&mut hb, &mut hb2] {
-        it.gears = vec![crate::gear::items::GearSettings { helix: Some(25.0), v: true, ..Default::default() }];
+        it.gears = vec![GearSettings { helix: Some(25.0), v: true, ..Default::default() }];
     }
     let items = vec![
         item("R", ItemKind::Internal, vec![circ([0.0; 3], Z, 50.0)]),
@@ -312,7 +312,7 @@ fn every_link_is_analysed_as_its_stage_kind() {
 /// beside the drawn one.
 #[test]
 fn a_free_gear_at_a_fixed_module_keeps_the_module_with_a_note() {
-    use crate::gear::items::{GearSettings, SizeBy};
+    use crate::gear::items::SizeBy;
     let mut a = item("A", ItemKind::Spur, vec![circ([0.0; 3], Z, 21.0)]);
     a.gears = vec![GearSettings { size_by: SizeBy::Module, module: Some(4.0), ..GearSettings::default() }];
     let pair =
@@ -337,7 +337,7 @@ fn a_free_gear_at_a_fixed_module_keeps_the_module_with_a_note() {
 /// distance); or, without the contact line, sizes from the gears' teeth and module.
 #[test]
 fn a_bevel_pair_from_one_side_view() {
-    use crate::gear::items::{GearSettings, SizeBy, validate_item};
+    use crate::gear::items::{SizeBy, validate_item};
     // In the XZ plane: shafts along +x and +z from the origin (90°); the contact line at
     // atan(2) from z, 50 mm long: pitch radii 50 sin δ.
     let d1 = (2.0f64).atan(); // from the z shaft
@@ -382,7 +382,7 @@ fn a_bevel_pair_from_one_side_view() {
 /// the pinion's outline lies in the ring's material where they are planned.
 #[test]
 fn a_ring_whose_pinion_is_in_a_cluster_keeps_its_space_for_the_pinion() {
-    use crate::gear::items::{GearSettings, Hand, ModuleBlock};
+    use crate::gear::items::{Hand, ModuleBlock};
     use crate::gear::mesh2d::{Member, Motion, polygon};
     use crate::gear::plan::Step;
     let at = |x: f64, h: f64| [x, 0.0, h];
@@ -441,7 +441,7 @@ fn a_bearing_point_on_a_gears_shaft_line_is_a_seat_of_the_housing_cutout() {
     use crate::gear::clearance::{Clearance, Seat, clearance_body};
     use crate::gear::items::{bearing_points, validate_slot};
     use crate::gear::mesh3d::Solid;
-    let pt = |p: [f64; 3]| Thing::point(p);
+    let pt = Thing::point;
     let at = |z: f64| {
         vec![
             item("A", ItemKind::Spur, vec![circ([0.0; 3], Z, 20.0), line([0.0, 0.0, -40.0], [0.0, 0.0, 40.0]), pt([0.0, 0.0, z])]),
@@ -561,7 +561,7 @@ fn a_tooth_chamfer_on_v_teeth_chamfers_both_ends_of_each_half() {
         item("B", ItemKind::Herringbone, vec![circ([50.0, 0.0, 0.0], Z, 30.0)]),
     ];
     for it in &mut items {
-        it.gears = vec![crate::gear::items::GearSettings { helix: Some(20.0), v: true, ..Default::default() }];
+        it.gears = vec![GearSettings { helix: Some(20.0), v: true, ..Default::default() }];
     }
     let links = vec![mesh(g(0, 0), g(1, 0))];
     let plain = plan_items(&items, &links, &[], None, &Spec::default()).unwrap_or_else(|e| panic!("{e}"));
@@ -683,7 +683,7 @@ fn a_tooth_chamfer_leaves_a_note_where_it_does_not_go() {
 /// spiral's).
 #[test]
 fn crossed_helical_and_chevron_bevel_are_what_they_say() {
-    use crate::gear::items::{BevelStyle, GearSettings};
+    use crate::gear::items::BevelStyle;
     use crate::gear::plan::Step;
     for deg in [90.0f64, 60.0] {
         let (s, c) = (deg.to_radians().sin(), deg.to_radians().cos());

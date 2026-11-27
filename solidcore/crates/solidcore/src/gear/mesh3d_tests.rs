@@ -58,11 +58,11 @@ pub fn measure(label: &str, s: &Spec) -> Row {
                     "    +-{e}: in body 1 {:?} in body 2 {:?}",
                     around
                         .iter()
-                        .map(|q| pair.a.contains(*q) as u8)
+                        .map(|q| u8::from(pair.a.contains(*q)))
                         .collect::<Vec<_>>(),
                     around
                         .iter()
-                        .map(|q| pair.b.contains(*q) as u8)
+                        .map(|q| u8::from(pair.b.contains(*q)))
                         .collect::<Vec<_>>()
                 );
             }
@@ -334,7 +334,7 @@ fn worms() -> Vec<(&'static str, Spec)> {
     ]
 }
 
-fn all(sets: Vec<(&'static str, Spec)>) {
+fn all(sets: &[(&'static str, Spec)]) {
     let rows: Vec<Row> = sets.iter().map(|(n, s)| measure(n, s)).collect();
     for r in &rows {
         r.show();
@@ -346,26 +346,26 @@ fn all(sets: Vec<(&'static str, Spec)>) {
 
 #[test]
 fn straight_bevels_mesh() {
-    all(bevels());
+    all(&bevels());
 }
 
 #[test]
 fn spiral_bevels_mesh() {
-    all(spirals());
+    all(&spirals());
 }
 
 #[test]
 fn crossed_helicals_mesh() {
-    all(crossed());
+    all(&crossed());
 }
 
 #[test]
 fn worms_mesh() {
-    all(worms());
+    all(&worms());
 }
 
 #[test]
-#[ignore]
+#[ignore = "probe: prints the crossed helical cases' numbers"]
 fn probe() {
     for (label, s) in [
         (
@@ -482,7 +482,7 @@ fn window_check_covers_3d_sets() {
         let most = if label == "hypoid" { 1600.0 } else { 1000.0 };
         crate::gear::test_util::assert_quick(label, ms, most);
         // Member 2 turned half its pitch about its own axis.
-        let (_, half, _) = crate::gear::mesh3d::motion(&s);
+        let (_, half, _) = motion(&s);
         let f = match &mut p.meshes3d[0].bodies {
             Some(b) => &mut b[1].frame,
             None => &mut p.bodies[1].frame,

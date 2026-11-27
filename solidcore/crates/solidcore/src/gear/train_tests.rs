@@ -15,11 +15,11 @@ fn drawn(circles: Vec<Circle>) -> Drawn {
 }
 
 /// Reads, sizes and plans a drawing of circles as a train in `style`.
-fn train(style: Kind, circles: Vec<Circle>, settings: Simple) -> Result<(Spec, Plan, Vec<String>), String> {
+fn train(style: Kind, circles: Vec<Circle>, settings: &Simple) -> Result<(Spec, Plan, Vec<String>), String> {
     let d = drawn(circles);
     let Reading::Train { circles: picked } = read(Some(style), &d)? else { panic!("not read as a train") };
     let cs: Vec<Circle> = picked.iter().map(|i| d.circles[*i]).collect();
-    let (spec, notes) = train_spec(&cs, style, &settings, &Spec::defaults_for(style))?;
+    let (spec, notes) = train_spec(&cs, style, settings, &Spec::defaults_for(style))?;
     let plan = crate::gear::plan(&spec)?;
     Ok((spec, plan, notes))
 }
@@ -63,7 +63,7 @@ fn three() -> Vec<Circle> {
 
 #[test]
 fn three_tangent_circles_make_a_three_gear_train() {
-    let (spec, p, _) = train(Kind::Spur, three(), m25()).unwrap();
+    let (spec, p, _) = train(Kind::Spur, three(), &m25()).unwrap();
     let t = spec.train.as_ref().unwrap();
     // Module 2.5 gives 16, 24 and 12 teeth exactly: no shift needed, the free one clears undercut.
     assert!(t.gears.iter().all(|g| g.module == 2.5), "{:?}", t.gears);
@@ -93,7 +93,7 @@ fn every_gear_meshes_at_any_angle_round_its_driver() {
     for deg in [20.0f64, 75.0, 110.0, 160.0, 230.0, 300.0] {
         let a = deg.to_radians();
         let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0 + 45.0 * a.cos(), 45.0 * a.sin(), 15.0)];
-        match train(Kind::Spur, c, Simple::default()) {
+        match train(Kind::Spur, c, &Simple::default()) {
             Ok((_, p, _)) => meshes_clean(&p, 2),
             // Round towards gear 1, gear 3 runs into it (or its circle crosses): refused, not built.
             Err(e) => assert!(e.contains("gears 1 and 3"), "{deg}: {e}"),
@@ -106,7 +106,7 @@ fn a_gear_inside_a_ring_with_an_idler() {
     // Ring Ø120 (gear 1), a Ø48 gear inside touching it, a Ø24 idler inside touching that one.
     let a = 120f64.to_radians();
     let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * a.cos(), 36.0 * a.sin(), 12.0)];
-    let (spec, p, _) = train(Kind::Spur, c, Simple { module: Some(3.0), ..Simple::default() }).unwrap();
+    let (spec, p, _) = train(Kind::Spur, c, &Simple { module: Some(3.0), ..Simple::default() }).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert!(t.gears[0].ring && !t.gears[1].ring && !t.gears[2].ring);
     assert_eq!(t.gears.iter().map(|g| g.teeth).collect::<Vec<_>>(), vec![40, 16, 8]);
@@ -124,7 +124,7 @@ fn a_gear_inside_a_ring_with_an_idler() {
 fn a_gear_touching_nothing_is_an_error_naming_it() {
     let mut c = three();
     c.push(circle(130.0, 0.0, 10.0));
-    let e = train(Kind::Spur, c.clone(), Simple::default()).unwrap_err();
+    let e = train(Kind::Spur, c.clone(), &Simple::default()).unwrap_err();
     assert!(e.contains("gear 4 touches no other gear") && e.contains("from gear 2's"), "{e}");
     // Per member: only gear 4 is wrong; the others are sized and meshed.
     let tc: Vec<TrainCircle> = c.iter().map(|k| TrainCircle::of(*k)).collect();
@@ -139,11 +139,11 @@ fn a_gear_touching_nothing_is_an_error_naming_it() {
 fn a_circle_nearly_touching_is_refused_naming_it() {
     // Gear 3 one millimetre short of touching gear 2.
     let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0, 46.0, 15.0)];
-    let e = train(Kind::Spur, c, Simple::default()).unwrap_err();
+    let e = train(Kind::Spur, c, &Simple::default()).unwrap_err();
     assert!(e.contains("gear 3 touches no other gear") && e.contains("1 mm from gear 2's"), "{e}");
     // Crossing pitch circles on one layer.
     let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0, 40.0, 15.0)];
-    let e = train(Kind::Spur, c, Simple::default()).unwrap_err();
+    let e = train(Kind::Spur, c, &Simple::default()).unwrap_err();
     assert!(e.contains("pitch circles cross"), "{e}");
 }
 
@@ -162,7 +162,7 @@ fn a_three_gear_train_off_the_module_is_held_by_shift() {
     // Ø40, Ø61 and Ø30 touching in a row at module 2: 20, 31 (30.5 rounded) and 15 teeth; no
     // 0.5 % refusal, the drawn centre distances held by profile shift.
     let c = vec![circle(0.0, 0.0, 20.0), circle(50.5, 0.0, 30.5), circle(50.5, 45.5, 15.0)];
-    let (spec, p, notes) = train(Kind::Spur, c, Simple { module: Some(2.0), ..Simple::default() }).unwrap();
+    let (spec, p, notes) = train(Kind::Spur, c, &Simple { module: Some(2.0), ..Simple::default() }).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert!(t.gears.iter().all(|g| g.module == 2.0), "{:?}", t.gears);
     assert_eq!(t.gears.iter().map(|g| g.teeth).collect::<Vec<_>>(), vec![20, 31, 15]);
@@ -201,7 +201,7 @@ fn module_3_on_a_40_circle_is_13_teeth_and_a_shift() {
 #[test]
 fn the_automatic_module_gives_the_smallest_gear_17_teeth() {
     // Smallest Ø30: module 1.5 is the largest series I module giving it 17 or more (20).
-    let (spec, p, _) = train(Kind::Spur, three(), Simple::default()).unwrap();
+    let (spec, p, _) = train(Kind::Spur, three(), &Simple::default()).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert!(t.gears.iter().all(|g| g.module == 1.5), "{:?}", t.gears);
     assert_eq!(t.gears.iter().map(|g| g.teeth).collect::<Vec<_>>(), vec![27, 40, 20]);
@@ -305,7 +305,7 @@ fn stages_follow_the_rule_where_they_can() {
 fn drawn_centres_are_kept_by_profile_shift() {
     // 0.3 % off standard sizes: module 2.5 teeth, the centre distances reached by shifting.
     let c = vec![circle(0.0, 0.0, 20.06), circle(50.12, 0.0, 30.06), circle(50.12, 45.1, 15.04)];
-    let (spec, p, notes) = train(Kind::Spur, c, m25()).unwrap();
+    let (spec, p, notes) = train(Kind::Spur, c, &m25()).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert_eq!(t.gears.iter().map(|g| g.teeth).collect::<Vec<_>>(), vec![16, 24, 12]);
     assert!(t.gears[1].shift.abs() > 1e-6, "{:?}", t.gears);
@@ -317,7 +317,7 @@ fn drawn_centres_are_kept_by_profile_shift() {
 
 #[test]
 fn helical_hands_alternate_across_outside_meshes() {
-    let (spec, p, _) = train(Kind::Helical, three(), Simple { helix: Some(15.0), ..Simple::default() }).unwrap();
+    let (spec, p, _) = train(Kind::Helical, three(), &Simple { helix: Some(15.0), ..Simple::default() }).unwrap();
     let h: Vec<f64> = spec.train.as_ref().unwrap().gears.iter().map(|g| g.helix).collect();
     assert_eq!(h, vec![15.0, -15.0, 15.0]);
     meshes_clean(&p, 2);
@@ -330,7 +330,7 @@ fn helical_hands_alternate_across_outside_meshes() {
     // Inside a ring the hands are the same.
     let a = 120f64.to_radians();
     let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * a.cos(), 36.0 * a.sin(), 12.0)];
-    let (spec, p, _) = train(Kind::Helical, c, Simple { helix: Some(15.0), ..Simple::default() }).unwrap();
+    let (spec, p, _) = train(Kind::Helical, c, &Simple { helix: Some(15.0), ..Simple::default() }).unwrap();
     let h: Vec<f64> = spec.train.as_ref().unwrap().gears.iter().map(|g| g.helix).collect();
     assert_eq!(h, vec![15.0, 15.0, -15.0]);
     meshes_clean(&p, 2);
@@ -341,7 +341,7 @@ fn concentric_circles_are_compound_gears_on_one_shaft() {
     // Gear 2 Ø60 and gear 3 Ø30 on one shaft; gear 4 Ø40 meshes with gear 3 (crossing gear 2's
     // circle, a layer away).
     let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0, 0.0, 15.0), circle(50.0, 35.0, 20.0)];
-    let (spec, p, _) = train(Kind::Spur, c, Simple::default()).unwrap();
+    let (spec, p, _) = train(Kind::Spur, c, &Simple::default()).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert!(t.links.iter().any(|l| l.kind == LinkKind::Compound && l.a == 1 && l.b == 2));
     assert!(t.gears[2].z > t.gears[1].z && t.gears[3].z == t.gears[2].z && t.gears[0].z == 0.0);
@@ -359,7 +359,7 @@ fn concentric_circles_are_compound_gears_on_one_shaft() {
 fn three_gears_round_a_loop_lock() {
     let h = 40.0 * (60f64.to_radians()).sin();
     let c = vec![circle(0.0, 0.0, 20.0), circle(40.0, 0.0, 20.0), circle(20.0, h, 20.0)];
-    let e = train(Kind::Spur, c, Simple::default()).unwrap_err();
+    let e = train(Kind::Spur, c, &Simple::default()).unwrap_err();
     assert!(e.contains("locks"), "{e}");
 }
 
@@ -367,7 +367,7 @@ fn three_gears_round_a_loop_lock() {
 fn a_ring_meshing_outside_is_refused() {
     // Gear 2 inside ring 1, gear 3 touching the ring's outside.
     let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(-80.0, 0.0, 20.0)];
-    let e = train(Kind::Spur, c, Simple::default()).unwrap_err();
+    let e = train(Kind::Spur, c, &Simple::default()).unwrap_err();
     assert!(e.contains("gear 1 is a ring gear") && e.contains("gear 3 touches its outside"), "{e}");
 }
 
@@ -383,11 +383,11 @@ fn pairs_and_planetary_sets_keep_their_own_planners() {
     assert!(matches!(read(Some(Kind::Internal), &d), Ok(Reading::Mode { kind: Kind::Internal, .. })));
     // With a tooth style, a gear inside a ring is a train: both are built.
     let Ok(Reading::Train { .. }) = read(Some(Kind::Spur), &d) else { panic!() };
-    let (_, p, _) = train(Kind::Spur, vec![circle(0.0, 0.0, 60.0), circle(40.0, 0.0, 20.0)], Simple::default()).unwrap();
+    let (_, p, _) = train(Kind::Spur, vec![circle(0.0, 0.0, 60.0), circle(40.0, 0.0, 20.0)], &Simple::default()).unwrap();
     assert_eq!(p.bodies.len(), 2);
     meshes_clean(&p, 1);
     // The gear first and the ring second: the ring turned to mesh with it.
-    let (spec, p, _) = train(Kind::Spur, vec![circle(40.0, 0.0, 20.0), circle(0.0, 0.0, 60.0)], Simple::default()).unwrap();
+    let (spec, p, _) = train(Kind::Spur, vec![circle(40.0, 0.0, 20.0), circle(0.0, 0.0, 60.0)], &Simple::default()).unwrap();
     assert!(spec.train.as_ref().unwrap().gears[1].ring);
     meshes_clean(&p, 1);
     assert!((p.preview[1].speed - 1.0 / 3.0).abs() < 1e-12);
@@ -422,7 +422,7 @@ fn lines_read_as_the_set_they_draw_in_any_style() {
 
 #[test]
 fn a_train_placed_by_its_sketch_turns_with_it() {
-    let (mut spec, _, _) = train(Kind::Spur, three(), Simple::default()).unwrap();
+    let (mut spec, _, _) = train(Kind::Spur, three(), &Simple::default()).unwrap();
     // Sketch on world XZ (normal −Y... here: its x along world X, its normal along world Y).
     let frame = crate::gear::plan::Frame { origin: [10.0, 0.0, 0.0], x: [1.0, 0.0, 0.0], z: [0.0, 1.0, 0.0] };
     spec.placement = Some(crate::gear::sketch_rules::train_placement(V2::ZERO, &frame, [0.0; 3]));

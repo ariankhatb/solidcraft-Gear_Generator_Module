@@ -154,7 +154,7 @@ fn bevel_rings_mesh() {
 
 #[test]
 fn spiral_and_backlash_sets_mesh() {
-    use BevelPlanetMode::*;
+    use BevelPlanetMode::{Differential, Ring, Single};
     for (label, s) in [
         ("single 90 16:10 x3 spiral 30", Spec { spiral_angle: 30.0, ..set(Single, 90.0, 16, 10, 3) }),
         ("diff 90 16:10 x4 spiral 30", Spec { spiral_angle: 30.0, ..d() }),
@@ -201,7 +201,7 @@ fn geometry_follows_the_derivation() {
 
 #[test]
 fn bad_sets_are_refused_or_warned() {
-    use BevelPlanetMode::*;
+    use BevelPlanetMode::{Differential, Ring, Single};
     // A ring at 90° faces away from the sun's side: that's a second sun.
     let e = plan(&set(Ring, 90.0, 16, 10, 3)).unwrap_err();
     assert!(e.contains("second sun"), "{e}");
@@ -321,7 +321,7 @@ fn bevel_ring_is_one_solid_without_a_cut() {
 /// Writes the plan's bodies (frames and steps, outlines as segments) as JSON to the file named by
 /// `BP_DUMP`, for trying constructions with the kernel's CLI.
 #[test]
-#[ignore]
+#[ignore = "writes the ring's steps to the file BP_DUMP names, for the kernel's CLI"]
 fn dump_ring_steps() {
     use crate::gear::geom::{Outline, Seg};
     let Ok(path) = std::env::var("BP_DUMP") else { return };

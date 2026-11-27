@@ -143,7 +143,7 @@ fn every_drive_meshes() {
         eprintln!("{label}: {}", r.message);
         // The same ring and pinion from their own planner, as they come.
         if let Some(sub) = crate::gear::diff::drive_spec_for_tests(&s) {
-            let plain = plan(&Spec { bore2: Default::default(), ..sub }).unwrap();
+            let plain = plan(&Spec { bore2: crate::gear::hub::Bore::default(), ..sub }).unwrap();
             if let Some(m) = plain.meshes3d.first() {
                 eprintln!("   on its own: {}", crate::gear::mesh3d::check(&plain, m).message);
             }

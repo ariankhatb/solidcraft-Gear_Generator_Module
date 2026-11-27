@@ -279,7 +279,7 @@ fn internal_gears_say_which_pinions_are_too_big() {
     for zr in [36, 60, 90] {
         let p = plan(&Spec { kind: Kind::Internal, teeth: zr, ..Spec::default() }).unwrap();
         let largest = fact(&p, "largest pinion (no tip interference)") as u32;
-        assert!(largest >= 3 && largest < zr, "{zr}: {largest}");
+        assert!((3..zr).contains(&largest), "{zr}: {largest}");
         // The largest that fits meshes cleanly; a few teeth more and the tips collide going in
         // and out of mesh, which the check sees coming.
         let (row, flagged) = internal_row(zr, largest, 0.0, 0.0, 0.0, 0.0);

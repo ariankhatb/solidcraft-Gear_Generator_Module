@@ -304,7 +304,7 @@ fn teeth_are_chamfered_on_each_face() {
             for (t, c, z, dz) in [(tb, &back, z0, 1.0), (tf, &front, z1, -1.0)] {
                 assert_eq!(t.len(), 3);
                 let depth = c.depth();
-                for q in t.iter() {
+                for q in t {
                     assert!(q.x > 0.0 && (q.x - tip).abs() <= 1.2 * c.size, "{q:?}");
                     assert!((q.y - z) * dz <= 1.2 * depth && (q.y - z) * dz >= -0.2 * depth, "{q:?}");
                 }
@@ -1077,20 +1077,17 @@ fn every_type_uses_or_names_every_option() {
             assert!(o.is_set(&with), "{k:?} {o:?}");
             let p0 = plan(&base).unwrap_or_else(|e| panic!("{k:?} {o:?} base: {e}"));
             let fresh = |p: &Plan| p.warnings.iter().filter(|w| !p0.warnings.contains(w)).cloned().collect::<Vec<_>>();
-            match why_left_out(&with, o) {
-                Some(_) => {
-                    let p = plan(&with).unwrap_or_else(|e| panic!("{k:?} {o:?}: {e}"));
-                    assert_eq!(format!("{:?}", p.bodies), format!("{:?}", p0.bodies), "{k:?} {o:?} is said to be left out but changes the bodies");
-                    let new = fresh(&p);
-                    assert!(new.len() == 1 && new[0].contains(o.label()) && new[0].contains("left out"), "{k:?} {o:?}: {new:?}");
-                }
-                None => match plan(&with) {
-                    Err(_) => {}
-                    Ok(p) => assert!(
-                        format!("{:?}", p.bodies) != format!("{:?}", p0.bodies) || !fresh(&p).is_empty(),
-                        "{k:?} {o:?} is said to be used but changes nothing and says nothing"
-                    ),
-                },
+            if why_left_out(&with, o).is_some() {
+                let p = plan(&with).unwrap_or_else(|e| panic!("{k:?} {o:?}: {e}"));
+                assert_eq!(format!("{:?}", p.bodies), format!("{:?}", p0.bodies), "{k:?} {o:?} is said to be left out but changes the bodies");
+                let new = fresh(&p);
+                assert!(new.len() == 1 && new[0].contains(o.label()) && new[0].contains("left out"), "{k:?} {o:?}: {new:?}");
+            } else if let Ok(p) = plan(&with) {
+                // (A refusal is a use too.)
+                assert!(
+                    format!("{:?}", p.bodies) != format!("{:?}", p0.bodies) || !fresh(&p).is_empty(),
+                    "{k:?} {o:?} is said to be used but changes nothing and says nothing"
+                );
             }
         }
     }

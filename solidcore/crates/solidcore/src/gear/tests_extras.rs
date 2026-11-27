@@ -504,7 +504,7 @@ fn new_kinds_plan_with_facts_and_steps() {
 /// Writes each new type's preview outlines as JSON to `$GEAR_DUMP` (run with --ignored), for
 /// looking at them.
 #[test]
-#[ignore]
+#[ignore = "writes preview outlines to $GEAR_DUMP for looking at them"]
 fn dump_previews() {
     let Ok(dir) = std::env::var("GEAR_DUMP") else {
         return;
@@ -939,7 +939,7 @@ fn pulley_tables() {
         s.bore = crate::gear::hub::Bore {
             kind: crate::gear::hub::BoreKind::Round,
             diameter: 0.25 * belt.belt.pitch * 24.0 / PI,
-            ..Default::default()
+            ..crate::gear::hub::Bore::default()
         };
         let p = plan(&s).unwrap();
         crate::gear::sweep_tests::check_plan(&p).unwrap();
@@ -1066,10 +1066,10 @@ fn spline_refusals_and_notes() {
     s.bore = crate::gear::hub::Bore {
         kind: crate::gear::hub::BoreKind::Round,
         diameter: 23.0,
-        ..Default::default()
+        ..crate::gear::hub::Bore::default()
     };
     assert!(plan(&s).unwrap_err().contains("bore"));
-    s.bore = Default::default();
+    s.bore = crate::gear::hub::Bore::default();
     s.hub_diameter = 24.0;
     assert!(plan(&s).unwrap_err().contains("outside diameter"));
     s.hub_diameter = 40.0;

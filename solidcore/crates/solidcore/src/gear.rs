@@ -185,7 +185,6 @@ mod system_shaft_tests;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 mod system_tests;
 #[cfg(test)]
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 mod tests_extras;
 #[cfg(test)]
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending

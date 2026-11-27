@@ -98,7 +98,7 @@ impl Style {
             Style::TorsenA => "Torsen Type A (worm)",
         }
     }
-    /// The style a key names ([Style::name]).
+    /// The style a key names ([`Style::name`]).
     pub fn parse(s: &str) -> Option<Style> {
         Style::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -147,7 +147,7 @@ impl DriveKind {
             DriveKind::Helical => "Helical ring and pinion (transaxle)",
         }
     }
-    /// The drive a key names ([DriveKind::name]).
+    /// The drive a key names ([`DriveKind::name`]).
     pub fn parse(s: &str) -> Option<DriveKind> {
         DriveKind::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -156,7 +156,7 @@ impl DriveKind {
 /// How the ring gear is held on the case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Mount {
-    /// A separate ring on the case (plainly fitted; with ing_bolts, bolted to a flange).
+    /// A separate ring on the case (plainly fitted; with `ring_bolts`, bolted to a flange).
     #[default]
     Bolted,
     /// The ring's teeth are part of the case.
@@ -180,7 +180,7 @@ impl Mount {
             Mount::Integral => "Integral with the case",
         }
     }
-    /// The mount a key names ([Mount::name]).
+    /// The mount a key names ([`Mount::name`]).
     pub fn parse(s: &str) -> Option<Mount> {
         Mount::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -364,6 +364,7 @@ impl Diff {
 /// meshes, phasing, facts); what is left out is just not made, and drops out of the meshes the
 /// window checks and of the assembly.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // one switch per part a form ticks
 pub struct Parts {
     /// Side gear A.
     pub side_a: bool,
@@ -747,8 +748,11 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let mut bodies: Vec<Body> = sp.bodies.iter().filter(|b| !carrier(&b.name)).map(|b| Body { name: renamed(&b.name), ..b.clone() }).collect();
     let nb = bodies.len();
     // Sun first, the planets, sun 2 last: side gears first, then the pinions.
-    if let Some(rest) = bodies.get_mut(1..).filter(|r| !r.is_empty()) {
-        rest.rotate_right(1);
+    if let Some(side_b) = bodies.pop() {
+        let mut rest = std::mem::take(&mut bodies).into_iter();
+        bodies.extend(rest.next());
+        bodies.push(side_b);
+        bodies.extend(rest);
     }
     let (r_hub, l_hub) = hub_size(axle);
     let mut roles = vec![Role::Side, Role::Side];
@@ -841,11 +845,11 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         .map(|mp| MeshPair3 { labels: mp.labels.as_ref().map(|[a, b]| [renamed(a), renamed(b)]), ..mp.clone() })
         .map(|mut mp| {
             if let Some(bs) = &mut mp.bodies {
-                for b in bs.iter_mut() {
+                for b in &mut *bs {
                     b.name = renamed(&b.name);
                 }
                 // Each side gear with the hub it now has (the mesh is checked on the bodies built).
-                for b in bs.iter_mut() {
+                for b in &mut *bs {
                     if let Some(full) = bodies.iter().take(2).find(|x| x.name == b.name) {
                         *b = full.clone();
                     }

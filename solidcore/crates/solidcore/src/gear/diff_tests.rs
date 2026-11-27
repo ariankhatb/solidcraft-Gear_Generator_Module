@@ -350,3 +350,44 @@ fn each_part_alone_builds_its_bodies() {
     let k = plan(&spec(Diff { keep_out: true, parts: Parts { case: true, ..none }, ..Diff::defaults_for(Style::Open) })).unwrap();
     assert!(k.clearance.is_some());
 }
+
+
+/// The case's revolves (its stock and each pinion's pocket) have no corner twice and no corner
+/// between two others on one radius or one height: SMLib's revolve refused the pockets of an RC
+/// open differential (m1.25, 18:8, four pinions) as an "invalid argument" and the case was left a
+/// solid lump round the gears.
+#[test]
+fn case_revolves_have_no_repeated_corners() {
+    use crate::gear::plan::Step;
+    fn revolves<'a>(st: &'a Step, out: &mut Vec<&'a Vec<crate::gear::geom::V2>>) {
+        match st {
+            Step::Revolve { profile, .. } => out.push(profile),
+            Step::Placed { step, .. } => revolves(step, out),
+            _ => {}
+        }
+    }
+    let rc = Diff { module: 1.25, side_teeth: 18, pinion_teeth: 8, pinions: 4, axle_diameter: 8.0, pin_diameter: 4.0, drive: DriveKind::None, ..Diff::defaults_for(Style::Open) };
+    for (label, d) in [("rc open 18:8", rc), ("open", Diff { drive: DriveKind::None, ..Diff::defaults_for(Style::Open) }), ("biased", Diff { drive: DriveKind::None, ..Diff::defaults_for(Style::Biased) })] {
+        let p = plan(&spec(d)).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let case = p.bodies.iter().find(|b| b.name.contains("Differential case")).unwrap_or_else(|| panic!("{label}: no case"));
+        let mut profiles = Vec::new();
+        for st in &case.steps {
+            revolves(st, &mut profiles);
+        }
+        assert!(profiles.len() >= 2, "{label}: {} revolves", profiles.len());
+        let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        for (i, pr) in profiles.iter().enumerate() {
+            for w in pr.windows(2) {
+                if let [a, b] = w {
+                    assert!(!(same(a.x, b.x) && same(a.y, b.y)), "{label}: revolve {i} has a corner twice at {a:?}");
+                }
+            }
+            for w in pr.windows(3) {
+                if let [a, b, c] = w {
+                    let line = (same(a.x, b.x) && same(b.x, c.x)) || (same(a.y, b.y) && same(b.y, c.y));
+                    assert!(!line, "{label}: revolve {i} has a corner on a straight run at {b:?}");
+                }
+            }
+        }
+    }
+}

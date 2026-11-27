@@ -1588,6 +1588,25 @@ fn body_points(b: &Body, h: f64, hz: f64) -> Vec<V3> {
     out
 }
 
+/// A stepped revolve profile without its repeats: corners closer than a nanometre are one, and a
+/// corner between two others on the same radius or the same height is left out.
+fn tidy_profile(pts: Vec<V2>) -> Vec<V2> {
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let mut out: Vec<V2> = Vec::with_capacity(pts.len());
+    for q in pts {
+        if out.last().is_some_and(|l| same(l.x, q.x) && same(l.y, q.y)) {
+            continue;
+        }
+        let n = out.len();
+        if n >= 2 && ((same(out[n - 2].x, out[n - 1].x) && same(out[n - 1].x, q.x)) || (same(out[n - 2].y, out[n - 1].y) && same(out[n - 1].y, q.y))) {
+            out[n - 1] = q;
+        } else {
+            out.push(q);
+        }
+    }
+    out
+}
+
 fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
     let d = &s.diff;
     let clr = d.clr();
@@ -1619,17 +1638,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
         inner.push(V2::new(r, *z0));
     }
     inner.push(V2::new(ax, env[0].0));
-    // Merge runs of one radius.
-    inner.dedup_by(|b, a| (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9);
-    let mut simple: Vec<V2> = Vec::new();
-    for q in inner {
-        let n = simple.len();
-        if n >= 2 && (simple[n - 1].x - q.x).abs() < 1e-9 && (simple[n - 2].x - q.x).abs() < 1e-9 {
-            simple[n - 1] = q;
-        } else {
-            simple.push(q);
-        }
-    }
+    let simple = tidy_profile(inner);
     let mut zr = (env[0].0, top);
     let mut reach = env.iter().fold(0.0f64, |a, b| a.max(b.1));
     // The pinions or elements turn on their own axes in the case: a pocket each, their own
@@ -1647,6 +1656,9 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
                     profile.push(V2::new(r, z0 + dz));
                 }
                 profile.push(V2::new(0.0, bs[bs.len() - 1].0 + dz));
+                // Bands of one radius meet end to end: the same corner twice and runs of
+                // corners on one line, which SMLib's revolve refuses ("invalid argument").
+                let profile = tidy_profile(profile);
                 pockets.push(Step::Placed { frame: b.frame, step: Box::new(Step::Revolve { profile, op: Op::Cut }) });
                 for q in swept_all(b, h, 36) {
                     reach = reach.max(q[0].hypot(q[1]));

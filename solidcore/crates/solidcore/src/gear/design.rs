@@ -5,6 +5,7 @@
 //! The numbers of each suggestion are those the pair's plan gives (same centre distance, tip
 //! shortening and nominal contact ratio; the safety factors are the plan's rating for the same
 //! load), so a suggestion can be applied as it stands ([`Suggestion::spec`]).
+#![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
 use std::f64::consts::PI;
 
@@ -47,7 +48,9 @@ pub enum Prefer {
 }
 
 impl Prefer {
+    /// Every preference, in the window's order.
     pub const ALL: [Prefer; 3] = [Prefer::Smallest, Prefer::Quietest, Prefer::Strongest];
+    /// The preference's key in requests and saved goals.
     pub fn name(self) -> &'static str {
         match self {
             Prefer::Smallest => "smallest",
@@ -55,6 +58,7 @@ impl Prefer {
             Prefer::Strongest => "strongest",
         }
     }
+    /// The preference's name for people.
     pub fn label(self) -> &'static str {
         match self {
             Prefer::Smallest => "Smallest",
@@ -62,6 +66,7 @@ impl Prefer {
             Prefer::Strongest => "Strongest",
         }
     }
+    /// The preference a key names ([`Prefer::name`]).
     pub fn parse(s: &str) -> Option<Prefer> {
         Prefer::ALL.iter().copied().find(|p| p.name() == s)
     }
@@ -80,14 +85,19 @@ pub struct Goal {
     /// Fixed working centre distance (0: free). Reached by tooth counts alone, or by profile
     /// shift when `allow_shift`.
     pub center_distance: f64,
-    /// Module range, from the standard series ([`standard_modules`]).
+    /// Smallest module, from the standard series ([`standard_modules`]).
     pub min_module: f64,
+    /// Largest module.
     pub max_module: f64,
     /// Offer ISO 54's second-choice modules too.
     pub second_choice_modules: bool,
+    /// Pressure angle (degrees).
     pub pressure_angle: f64,
+    /// Helix angle (degrees; 0: spur).
     pub helix: f64,
+    /// The basic rack the teeth are cut with.
     pub rack: BasicRack,
+    /// Backlash (mm).
     pub backlash: f64,
     /// Face width (0: 10 × module).
     pub face_width: f64,
@@ -101,6 +111,7 @@ pub struct Goal {
     /// The load to rank by and report safety factors for (none: not rated). Torque and speed
     /// are gear 1's.
     pub load: Load,
+    /// What to rank the suggestions by.
     pub prefer: Prefer,
     /// Most suggestions to return.
     pub limit: usize,
@@ -134,26 +145,35 @@ impl Default for Goal {
 /// One way to meet a [`Goal`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
+    /// Gear 1's teeth.
     pub teeth: u32,
+    /// Gear 2's teeth.
     pub teeth2: u32,
+    /// The module (mm).
     pub module: f64,
+    /// Gear 1's profile shift coefficient.
     pub shift: f64,
+    /// Gear 2's profile shift coefficient.
     pub shift2: f64,
+    /// Face width (mm).
     pub face_width: f64,
-    /// teeth2 / teeth, and how far that is from the goal as a fraction of it (signed).
+    /// teeth2 / teeth.
     pub ratio: f64,
+    /// How far the ratio is from the goal's, as a fraction of it (signed).
     pub ratio_error: f64,
     /// Working centre distance.
     pub center_distance: f64,
-    /// Tip diameters.
+    /// Gear 1's tip diameter.
     pub outer_diameter: f64,
+    /// Gear 2's tip diameter.
     pub outer_diameter2: f64,
-    /// Transverse contact ratio and, with a helix, the total (transverse + overlap).
+    /// Transverse contact ratio.
     pub contact_ratio: f64,
+    /// With a helix, the total contact ratio (transverse + overlap).
     pub total_contact_ratio: f64,
-    /// The lower of the two gears' bending (SF) and contact (SH) safety factors, when the goal
-    /// gives a load.
+    /// The lower of the two gears' bending (SF) safety factors, when the goal gives a load.
     pub safety_bending: Option<f64>,
+    /// The lower of the two gears' contact (SH) safety factors, when the goal gives a load.
     pub safety_contact: Option<f64>,
     /// With a load: both safeties reach the usual minimums (SF 1.4, SH 1.0).
     pub strong_enough: Option<bool>,
@@ -211,14 +231,18 @@ pub fn check(g: &Goal) -> Result<(), String> {
     if !(g.helix.is_finite() && g.helix.abs() < 60.0) {
         return Err("helix angle must be under 60°".into());
     }
-    if g.max_teeth < 3 || g.max_teeth > 2000 || g.min_teeth > g.max_teeth {
+    if !(3..=2000).contains(&g.max_teeth) || g.min_teeth > g.max_teeth {
         return Err("teeth limits must be between 3 and 2000, fewest first".into());
     }
     crate::gear::strength::check(&g.load)
 }
 
-fn gcd(a: u32, b: u32) -> u32 {
-    if b == 0 { a } else { gcd(b, a % b) }
+/// The greatest common divisor (Euclid's, as a loop: `a` once `b` is 0).
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while let Some(r) = a.checked_rem(b) {
+        (a, b) = (b, r);
+    }
+    a
 }
 
 /// A candidate before it is rated.
@@ -303,6 +327,8 @@ fn safeties(c: &Candidate, load: &Load) -> (f64, f64) {
 
 /// Most candidates rated in full in one call (each takes a few milliseconds).
 const MOST_RATED: usize = 48;
+/// Partial gearboxes kept at each stage of [`split_ratio`]'s search.
+const BEAM: usize = 300;
 
 /// A quick estimate of the safeties: the rating's contact stress without its dynamic and
 /// single-pair factors, and a root stress with a typical form factor (YF·YS = 4.4) in place of
@@ -374,10 +400,12 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
                         ..Involute::default()
                     };
                     let Some(sum) = shift_sum_for_center(&probe(z1, beta), &probe(z2, -beta), goal.center_distance) else { continue };
-                    if sum.abs() < 1e-7 {
-                        (x1, x2) = (0.0, 0.0);
-                    } else if !goal.allow_shift || !(-0.5..=1.3).contains(&sum) {
+                    let exact = sum.abs() < 1e-7;
+                    if !exact && (!goal.allow_shift || !(-0.5..=1.3).contains(&sum)) {
                         continue;
+                    }
+                    if exact {
+                        (x1, x2) = (0.0, 0.0);
                     } else {
                         // Most of a positive sum to the smaller gear, of a negative one to the
                         // larger; never less on a gear than clears its undercut.
@@ -424,11 +452,12 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     // queue is rated: those the estimate does not write off as far too weak.
     let mut order: Vec<(f64, usize)> = found.iter().enumerate().map(|(i, c)| (merit(c, rate.then(|| estimate(c, &load))), i)).collect();
     order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let budget = if rate { (4 * goal.limit).clamp(16, MOST_RATED) } else { usize::MAX };
+    #[allow(clippy::manual_clamp)] // max and min, not clamp: they never panic
+    let budget = if rate { (4 * goal.limit).max(16).min(MOST_RATED) } else { usize::MAX };
     let mut picked: Vec<(f64, usize, Option<(f64, f64)>)> = Vec::new();
     let (mut spent, mut strong) = (0, 0);
     for (quick, i) in order {
-        let c = &found[i];
+        let Some(c) = found.get(i) else { continue };
         if !rate {
             picked.push((quick, i, None));
             continue;
@@ -449,9 +478,9 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     }
     let mut out: Vec<Suggestion> = picked
         .into_iter()
-        .map(|(score, i, rated)| {
-            let c = &found[i];
-            Suggestion {
+        .filter_map(|(score, i, rated)| {
+            let c = found.get(i)?;
+            Some(Suggestion {
                 teeth: c.g1.teeth,
                 teeth2: c.g2.teeth,
                 module: c.g1.module,
@@ -470,7 +499,7 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
                 strong_enough: rated.filter(|_| given).map(|r| margin(r) >= 1.0),
                 hunting: gcd(c.g1.teeth, c.g2.teeth) == 1,
                 score,
-            }
+            })
         })
         .collect();
     out.sort_by(|a, b| {
@@ -490,8 +519,9 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
 /// Limits on each stage of a gearbox for [`split_ratio`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StageLimits {
-    /// Fewest and most teeth on a gear.
+    /// Fewest teeth on a gear.
     pub min_teeth: u32,
+    /// Most teeth on a gear.
     pub max_teeth: u32,
     /// Largest ratio one stage may have.
     pub max_stage_ratio: f64,
@@ -505,10 +535,12 @@ impl Default for StageLimits {
     }
 }
 
+/// One gear pair of a [`Split`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stage {
-    /// Driving and driven teeth of the stage (the driver is the larger when the total is under 1).
+    /// Driving teeth of the stage (the driver is the larger when the total is under 1).
     pub teeth: u32,
+    /// Driven teeth of the stage.
     pub teeth2: u32,
     /// teeth2 / teeth.
     pub ratio: f64,
@@ -521,9 +553,9 @@ pub struct Stage {
 pub struct Split {
     /// The stages, the lowest ratio first.
     pub stages: Vec<Stage>,
-    /// The product of the stage ratios, and how far it is from the total asked for as a
-    /// fraction of it (signed).
+    /// The product of the stage ratios.
     pub ratio: f64,
+    /// How far the product is from the total asked for, as a fraction of it (signed).
     pub error: f64,
 }
 
@@ -538,7 +570,8 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
         return Vec::new();
     }
     if total < 1.0 {
-        // A speed increaser: the reducer for 1 / total, run backwards.
+        // A speed increaser: the reducer for 1 / total, run backwards (that total is over 1, so
+        // this calls itself once at most).
         let mut out = split_ratio(1.0 / total, stages, limits);
         for s in &mut out {
             for st in &mut s.stages {
@@ -579,8 +612,7 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     }
     near.sort_by(|a, b| cost(a.0, a.1).total_cmp(&cost(b.0, b.1)));
     near.truncate(400);
-    // Partial gearboxes, the most promising kept at each stage.
-    const BEAM: usize = 300;
+    // Partial gearboxes, the most promising (`BEAM`) kept at each stage.
     let mut beam: Vec<(Vec<(u32, u32)>, f64, f64)> = vec![(Vec::new(), 1.0, 0.0)];
     for _ in 1..n {
         let mut next = Vec::new();
@@ -607,7 +639,7 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
         for z1 in l.min_teeth..=l.max_teeth {
             let ideal = need * f64::from(z1);
             for z2 in [ideal.floor() as u32, ideal.ceil() as u32] {
-                if z2 < z1.max(l.min_teeth) || z2 > l.max_teeth || f64::from(z2) / f64::from(z1) > cap + 1e-9 {
+                if !(z1.max(l.min_teeth)..=l.max_teeth).contains(&z2) || f64::from(z2) / f64::from(z1) > cap + 1e-9 {
                     continue;
                 }
                 let mut all = st.clone();

@@ -12,10 +12,11 @@
 //!
 //! The horizontal-expansion (XY) compensation model: a printed outline comes out fatter than
 //! drawn by about the same amount δ everywhere, so the teeth are drawn δ inside where they should
-//! end up. An involute moved δ along its normals is the same involute turned δ / r_b about the
-//! centre, so each flank is thinned by exactly that (2·δ / cos α_t more backlash on the pitch
+//! end up. An involute moved δ along its normals is the same involute turned `δ / r_b` about the
+//! centre, so each flank is thinned by exactly that (`2·δ / cos α_t` more backlash on the pitch
 //! circle), the tip circle comes down by δ and the root circle goes down by δ (the rack's
 //! dedendum grows by δ / m, the root fillet with it). Bores and shafts are not compensated.
+#![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -83,6 +84,7 @@ impl Spec {
     pub fn face_width_of2(&self) -> f64 {
         if self.face_width2 > 0.0 { self.face_width2 } else { self.face_width }
     }
+    /// Gear 1's (`second`: gear 2's) front or back shaft.
     pub fn shaft(&self, second: bool, front: bool) -> &Shaft {
         match (second, front) {
             (false, true) => &self.shaft_front,
@@ -91,6 +93,7 @@ impl Spec {
             (true, false) => &self.shaft2_back,
         }
     }
+    /// Gear 1's (`second`: gear 2's) hub hardware.
     pub fn hardware_of(&self, second: bool) -> &Hardware {
         if second { &self.hardware2 } else { &self.hardware }
     }
@@ -102,6 +105,7 @@ impl Spec {
     /// the tip land check. Tune `xy_compensation` to the printer (print a pair, measure the
     /// span over teeth against the "span over k teeth" fact).
     pub fn apply_print_defaults(&mut self, nozzle: f64, layer_height: f64) {
+        use crate::gear::plan::left_out::{uses, Opt};
         let nozzle = if nozzle.is_finite() && nozzle > 0.0 { nozzle } else { 0.4 };
         let layer = if layer_height.is_finite() && layer_height > 0.0 { layer_height } else { 0.2 };
         let m = self.module.max(1e-9);
@@ -109,7 +113,6 @@ impl Spec {
         // gears and elliptical pairs make their teeth with their own generators and get only the
         // backlash (a spline's flank clearance), the bore chamfer and the bearing fit; a rack or
         // a ring gear gets the compensation but no tip rounding, and so on.
-        use crate::gear::plan::left_out::{Opt, uses};
         if self.kind.tuned_teeth() && self.kind.involute() {
             self.rack = BasicRack::standard("print_fdm").unwrap_or(self.rack);
             self.pressure_angle = self.pressure_angle.max(25.0);
@@ -362,7 +365,7 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
         face,
         face_key: if (face - s.face_width).abs() <= 1e-12 { "face_width".into() } else { "face_width2".into() },
         phases: Vec::new(),
-        extra: Default::default(),
+        extra: crate::gear::equations::Vars::default(),
     });
     let outline = teeth_outline(f, g.teeth, phase);
     let twist_total = face * g.helix.tan() / g.r();
@@ -417,7 +420,7 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
     breaks.push(face);
     let mut steps = Vec::new();
     for w in breaks.windows(2) {
-        let (za, zb) = (w[0], w[1]);
+        let &[za, zb] = w else { continue };
         let region = match &foot {
             Some((r, h)) if zb <= *h * (1.0 + 1e-12) => r,
             _ => &full,
@@ -441,8 +444,8 @@ fn disc(r: f64) -> Region {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Outline {
-    let p = [V2::new(x0, y0), V2::new(x1, y0), V2::new(x1, y1), V2::new(x0, y1)];
-    Outline { segs: (0..4).map(|i| Seg::Line(p[i], p[(i + 1) % 4])).collect() }
+    let [a, b, c, d] = [V2::new(x0, y0), V2::new(x1, y0), V2::new(x1, y1), V2::new(x0, y1)];
+    Outline { segs: vec![Seg::Line(a, b), Seg::Line(b, c), Seg::Line(c, d), Seg::Line(d, a)] }
 }
 
 fn cut(region: Region, z0: f64, height: f64) -> Step {
@@ -470,23 +473,37 @@ fn revolve_cut(profile: Vec<V2>) -> Step {
     Step::Revolve { profile, op: Op::Cut }
 }
 
-/// A step moved `dz` along its body's axis.
-pub(crate) fn shift_z(step: Step, dz: f64) -> Step {
-    match step {
-        Step::Prism { region, z0, height, twist, op } => Step::Prism { region, z0: z0 + dz, height, twist, op },
-        Step::Loft { sections, op } => Step::Loft { sections: sections.into_iter().map(|(o, h)| (o, h + dz)).collect(), op },
-        Step::Taper { outline, z0, height, twist, scale, op } => Step::Taper { outline, z0: z0 + dz, height, twist, scale, op },
-        Step::RingTaper { outline, rim, z0, height, twist, scale, op } => Step::RingTaper { outline, rim, z0: z0 + dz, height, twist, scale, op },
-        Step::Revolve { profile, op } => Step::Revolve { profile: profile.into_iter().map(|q| V2::new(q.x, q.y + dz)).collect(), op },
-        Step::Coil { section, pitch, z0, height, left, op } => {
-            Step::Coil { section: section.into_iter().map(|q| V2::new(q.x, q.y + dz)).collect(), pitch, z0: z0 + dz, height, left, op }
+/// A step moved `dz` along its body's axis. Walked with an explicit list of the steps left to
+/// move, not by recursion, so a group nested however deep can't overflow the stack.
+pub(crate) fn shift_z(mut step: Step, dz: f64) -> Step {
+    {
+        let mut todo: Vec<&mut Step> = vec![&mut step];
+        while let Some(st) = todo.pop() {
+            match st {
+                Step::Prism { z0, .. } | Step::Taper { z0, .. } | Step::RingTaper { z0, .. } => *z0 += dz,
+                Step::Loft { sections, .. } => {
+                    for (_, h) in sections {
+                        *h += dz;
+                    }
+                }
+                Step::Revolve { profile, .. } => {
+                    for q in profile {
+                        q.y += dz;
+                    }
+                }
+                Step::Coil { section, z0, .. } => {
+                    for q in section {
+                        q.y += dz;
+                    }
+                    *z0 += dz;
+                }
+                // A placed step moves with its frame.
+                Step::Placed { frame, .. } => frame.origin[2] += dz,
+                Step::Group { steps, .. } => todo.extend(steps.iter_mut()),
+            }
         }
-        Step::Placed { mut frame, step } => {
-            frame.origin[2] += dz;
-            Step::Placed { frame, step }
-        }
-        Step::Group { steps, op } => Step::Group { steps: steps.into_iter().map(|st| shift_z(st, dz)).collect(), op },
     }
+    step
 }
 
 /// The largest radius of the toothed steps built so far (a gear's tip radius).
@@ -516,23 +533,30 @@ pub(crate) fn tip_radius(steps: &[Step]) -> f64 {
 /// One gear of a set, as the hub, shaft and hardware steps see it: its body runs from z = 0 to
 /// `face`.
 pub(crate) struct Member<'a> {
+    /// The member as warnings name it.
     pub who: &'a str,
     /// The set's second member (mate, planet): `shaft2_*`, `hardware2`.
     pub second: bool,
+    /// Its bore.
     pub bore: &'a Bore,
+    /// Root radius.
     pub root: f64,
     /// Tip radius (0: not known; no tooth chamfers).
     pub tip: f64,
+    /// Face width: the body's front face.
     pub face: f64,
 }
 
 /// The shafts a member really gets, and how far its bore runs.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Built {
+    /// The front shaft, if built.
     pub front: Option<Shaft>,
+    /// The back shaft, if built.
     pub back: Option<Shaft>,
-    /// The bore's ends (the outermost faces along the axis).
+    /// The bore's low end (the outermost face along -z).
     pub lo: f64,
+    /// The bore's high end (the outermost face along +z).
     pub hi: f64,
 }
 

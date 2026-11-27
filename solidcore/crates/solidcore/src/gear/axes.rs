@@ -85,7 +85,9 @@ pub const MODULES_2: [f64; 17] = [1.125, 1.375, 1.75, 2.25, 2.75, 3.5, 4.5, 5.5,
 /// A shaft axis: a point on it and its unit direction, in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Axis {
+    /// A point on the axis.
     pub origin: [f64; 3],
+    /// The axis's unit direction.
     pub dir: [f64; 3],
 }
 
@@ -132,15 +134,37 @@ pub enum Relation {
     Coincident,
     /// Parallel, `distance` apart: `foot1` is axis 1's origin, `foot2` the point of axis 2
     /// nearest it.
-    Parallel { distance: f64, foot1: [f64; 3], foot2: [f64; 3] },
+    Parallel {
+        /// How far apart the axes are.
+        distance: f64,
+        /// Axis 1's origin.
+        foot1: [f64; 3],
+        /// The point of axis 2 nearest `foot1`.
+        foot2: [f64; 3],
+    },
     /// Meeting at `apex`.
-    Intersecting { angle: f64, apex: [f64; 3] },
+    Intersecting {
+        /// The angle between the directions (degrees).
+        angle: f64,
+        /// Where the axes meet.
+        apex: [f64; 3],
+    },
     /// Neither: `offset` apart along the common perpendicular from `foot1` (on axis 1) to
     /// `foot2` (on axis 2).
-    Skew { angle: f64, offset: f64, foot1: [f64; 3], foot2: [f64; 3] },
+    Skew {
+        /// The angle between the directions (degrees).
+        angle: f64,
+        /// The length of the common perpendicular.
+        offset: f64,
+        /// The common perpendicular's foot on axis 1.
+        foot1: [f64; 3],
+        /// The common perpendicular's foot on axis 2.
+        foot2: [f64; 3],
+    },
 }
 
 impl Relation {
+    /// The relation's key: "coincident", "parallel", "intersecting" or "skew".
     pub fn name(&self) -> &'static str {
         match self {
             Relation::Coincident => "coincident",
@@ -197,7 +221,9 @@ pub fn relate(a1: &Axis, a2: &Axis) -> Relation {
 /// Whether a gear family suits a pair of axes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
+    /// The gear family.
     pub kind: Kind,
+    /// Whether it fits the axes.
     pub fits: bool,
     /// The family to reach for first with these axes.
     pub natural: bool,
@@ -232,10 +258,13 @@ fn candidate(kind: Kind, rel: Option<&Relation>) -> Candidate {
     };
     match kind {
         Kind::Spur | Kind::Helical | Kind::Herringbone | Kind::Internal | Kind::Rack => yes(false, single),
-        Kind::Planetary | Kind::CycloidalDrive | Kind::Spline => match rel {
-            Relation::Coincident => yes(kind == Kind::Planetary, "built about the shared axis"),
-            _ => no(format!("{}: this set is coaxial, it needs input and output on one line", lie(rel))),
-        },
+        Kind::Planetary | Kind::CycloidalDrive | Kind::Spline => {
+            if matches!(rel, Relation::Coincident) {
+                yes(kind == Kind::Planetary, "built about the shared axis")
+            } else {
+                no(format!("{}: this set is coaxial, it needs input and output on one line", lie(rel)))
+            }
+        }
         Kind::Pair | Kind::Cycloidal => match rel {
             Relation::Parallel { .. } => yes(kind == Kind::Pair, "sized to the distance between the axes"),
             Relation::Coincident => no("the axes are the same line: a pair needs them apart".into()),
@@ -271,8 +300,8 @@ fn candidate(kind: Kind, rel: Option<&Relation>) -> Candidate {
             _ => no(format!("{}: a bevel planetary set needs the planet's shaft to meet the sun's", lie(rel))),
         },
         Kind::Differential => no("a differential is designed from its own settings (axle, ratio, style), not from two shafts".into()),
-        Kind::Hypoid | Kind::CrossedHelical | Kind::Worm => match rel {
-            Relation::Skew { angle, .. } => {
+        Kind::Hypoid | Kind::CrossedHelical | Kind::Worm => {
+            if let Relation::Skew { angle, .. } = rel {
                 let square = (angle - 90.0).abs() <= SQUARE;
                 match kind {
                     Kind::Worm if !square => no(format!("the axes cross at {}°: a worm and wheel need 90°", num(fold(*angle)))),
@@ -281,36 +310,40 @@ fn candidate(kind: Kind, rel: Option<&Relation>) -> Candidate {
                     Kind::CrossedHelical => yes(!square, "helix angles are solved to the offset"),
                     _ => yes(false, "throat radii are solved to the offset"),
                 }
+            } else {
+                no(format!("{}: this set needs skew axes (crossing without meeting)", lie(rel)))
             }
-            _ => no(format!("{}: this set needs skew axes (crossing without meeting)", lie(rel))),
-        },
+        }
     }
 }
 
 /// The family to use when none is asked for.
 pub fn natural(rel: Option<&Relation>) -> Kind {
-    candidates(rel).into_iter().find(|c| c.natural).map(|c| c.kind).unwrap_or(Kind::Spur)
+    candidates(rel).into_iter().find(|c| c.natural).map_or(Kind::Spur, |c| c.kind)
 }
 
 /// What drives the solve besides the axes and the spec's own numbers.
 #[derive(Clone, Debug, PartialEq, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent switches a form sets one by one
 pub struct Drive {
     /// Gear 2's teeth ÷ gear 1's (worm: wheel teeth ÷ starts; cycloidal: wheel ÷ pinion).
     /// `None`: the spec's tooth counts as they are.
     pub ratio: Option<f64>,
     /// The module may be chosen (otherwise the spec's is kept).
     pub module_free: bool,
-    /// Gear 1's and gear 2's tooth counts may be chosen.
+    /// Gear 1's tooth count may be chosen.
     pub teeth_free: bool,
+    /// Gear 2's tooth count may be chosen.
     pub teeth2_free: bool,
     /// The worm's starts may be chosen.
     pub starts_free: bool,
     /// Bevels: the outer cone distance (apex to the large ends' pitch circles), instead of the
     /// module.
     pub cone_distance: Option<f64>,
-    /// Put gear 1 (gear 2) on the other side: bevels sit on the other ray from the apex; skew
-    /// sets take the supplementary shaft angle; a parallel or single gear faces the other way.
+    /// Put gear 1 on the other side: bevels sit on the other ray from the apex; skew sets take
+    /// the supplementary shaft angle; a parallel or single gear faces the other way.
     pub flip1: bool,
+    /// Put gear 2 on the other side (as `flip1` does gear 1).
     pub flip2: bool,
     /// Gear 1 on axis 2 and gear 2 on axis 1.
     pub swap: bool,
@@ -320,16 +353,27 @@ pub struct Drive {
 
 /// Which of the spec's numbers the axes (and the solve) decided, for a form to show read-only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[allow(clippy::struct_excessive_bools)] // one flag per number a form shows read-only
 pub struct Derived {
+    /// The module.
     pub module: bool,
+    /// Gear 1's teeth.
     pub teeth: bool,
+    /// Gear 2's teeth.
     pub teeth2: bool,
+    /// The centre distance.
     pub center_distance: bool,
+    /// The shaft angle.
     pub shaft_angle: bool,
+    /// The offset between skew axes.
     pub offset: bool,
+    /// The helix angle.
     pub helix: bool,
+    /// The worm's pitch diameter.
     pub worm_diameter: bool,
+    /// The worm's starts.
     pub starts: bool,
+    /// Gear 1's profile shift.
     pub shift: bool,
 }
 
@@ -338,6 +382,7 @@ pub struct Derived {
 pub struct Solved {
     /// The set, with its placement.
     pub spec: Spec,
+    /// How the axes lie (`None`: only one axis was given).
     pub relation: Option<Relation>,
     /// Where gear 1 and gear 2 turn: each frame's origin is on its axis and its z along it
     /// (the same frame twice for a single gear or a coaxial set).
@@ -346,6 +391,7 @@ pub struct Solved {
     pub facts: Vec<Fact>,
     /// How the choices were made, for people.
     pub notes: Vec<String>,
+    /// Which of the spec's numbers the axes and the solve decided.
     pub derived: Derived,
 }
 
@@ -571,22 +617,19 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             out.facts.push(fact("shaft angle (from the axes)", sigma.to_degrees(), Unit::Deg));
             out.derived.shaft_angle = true;
             out.derived.offset = true;
-            let sigma = match kind {
-                Kind::Worm => {
-                    worm(offset, &mut spec, drive, &mut out)?;
-                    FRAC_PI_2
+            let sigma = if kind == Kind::Worm {
+                worm(offset, &mut spec, drive, &mut out)?;
+                FRAC_PI_2
+            } else {
+                if !(5.0..=175.0).contains(&sigma.to_degrees()) {
+                    return Err(format!("the axes cross at {}°: this set needs 5° to 175°", num(sigma.to_degrees())));
                 }
-                _ => {
-                    if !(5.0..=175.0).contains(&sigma.to_degrees()) {
-                        return Err(format!("the axes cross at {}°: this set needs 5° to 175°", num(sigma.to_degrees())));
-                    }
-                    // Crossed helicals past square: the mirror set (left-hand helices) at the
-                    // acute angle, gear 2's axis the same line pointing the other way.
-                    spec.shaft_angle = sigma.to_degrees();
-                    let solve_at = if kind == Kind::CrossedHelical && sigma > FRAC_PI_2 + 1e-9 { sigma - std::f64::consts::PI } else { sigma };
-                    skew(offset, solve_at, &mut spec, drive, &mut out)?;
-                    sigma
-                }
+                // Crossed helicals past square: the mirror set (left-hand helices) at the
+                // acute angle, gear 2's axis the same line pointing the other way.
+                spec.shaft_angle = sigma.to_degrees();
+                let solve_at = if kind == Kind::CrossedHelical && sigma > FRAC_PI_2 + 1e-9 { sigma - std::f64::consts::PI } else { sigma };
+                skew(offset, solve_at, &mut spec, drive, &mut out)?;
+                sigma
             };
             let world = Frame { origin: foot1, x, z };
             if kind == Kind::Hypoid {
@@ -603,7 +646,10 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 let mut tries = 0;
                 let (l1, l2, g1, lx, ly, lz) = loop {
                     let local = crate::gear::plan(&Spec { placement: None, ..spec.clone() })?;
-                    let (l1, l2) = (local.bodies[0].frame, local.bodies[1].frame);
+                    let [b1, b2, ..] = local.bodies.as_slice() else {
+                        return Err("the hypoid set came out without its two gears".into());
+                    };
+                    let (l1, l2) = (b1.frame, b2.frame);
                     let (g1, g2) = feet(l1.origin, l1.z, l2.origin, l2.z).ok_or("the hypoid's own axes don't cross skew")?;
                     let lx = mul(sub(g2, g1), 1.0 / dot(sub(g2, g1), sub(g2, g1)).sqrt());
                     let lz = l1.z;
@@ -676,7 +722,7 @@ fn pick_teeth(ratio: f64, spec: &Spec, drive: &Drive, kind: Kind) -> (u32, u32) 
 /// reach `a` exactly, split evenly unless gear 1's shift is given.
 fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), String> {
     let cb = spec.helix.to_radians().cos();
-    let ratio = drive.ratio.unwrap_or(f64::from(spec.teeth2) / f64::from(spec.teeth));
+    let ratio = drive.ratio.unwrap_or_else(|| f64::from(spec.teeth2) / f64::from(spec.teeth));
     let (free1, free2) = (drive.teeth_free, drive.teeth2_free);
     let modules: Vec<(f64, bool)> = if drive.module_free {
         MODULES.iter().map(|m| (*m, false)).chain(MODULES_2.iter().map(|m| (*m, true))).collect()
@@ -879,13 +925,12 @@ fn worm(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
         let q = |m: f64| diameter(m) / m;
         let all = MODULES.iter().chain(MODULES_2.iter()).copied();
         let best = all.filter(|m| (6.0..=20.0).contains(&q(*m))).min_by(|x, y| (q(*x) - 10.0).abs().total_cmp(&(q(*y) - 10.0).abs()));
-        spec.module = match best {
-            Some(m) => m,
-            None => {
-                let m = 2.0 * a / (zw + 10.0 + 2.0 * spec.shift);
-                out.notes.push(format!("no standard module gives a usable worm at this offset: using the exact module {}", num(m)));
-                m
-            }
+        spec.module = if let Some(m) = best {
+            m
+        } else {
+            let m = 2.0 * a / (zw + 10.0 + 2.0 * spec.shift);
+            out.notes.push(format!("no standard module gives a usable worm at this offset: using the exact module {}", num(m)));
+            m
         };
         out.derived.module = true;
     }
@@ -958,7 +1003,11 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
     let (mut a, mut b) = (lo, hi);
     for _ in 0..200 {
         let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
-        if span(m1) < span(m2) { b = m2 } else { a = m1 }
+        if span(m1) < span(m2) {
+            b = m2;
+        } else {
+            a = m1;
+        }
     }
     let b_min = 0.5 * (a + b);
     let shifts = if kind == Kind::Hypoid { 0.0 } else { spec.shift + spec.shift2 };
@@ -971,13 +1020,12 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
     let floor = if kind == Kind::Hypoid { e / (span(hi) + shifts) } else { 0.0 };
     if drive.module_free {
         let all = MODULES.iter().chain(MODULES_2.iter()).copied();
-        spec.module = match all.filter(|m| m * least <= e * (1.0 + 1e-12) && *m >= floor).max_by(f64::total_cmp) {
-            Some(m) => m,
-            None => {
-                let m = e / least * (1.0 - 1e-9);
-                out.notes.push(format!("no standard module spans this offset with these teeth: using the exact module {}", num(m)));
-                m
-            }
+        spec.module = if let Some(m) = all.filter(|m| m * least <= e * (1.0 + 1e-12) && *m >= floor).max_by(f64::total_cmp) {
+            m
+        } else {
+            let m = e / least * (1.0 - 1e-9);
+            out.notes.push(format!("no standard module spans this offset with these teeth: using the exact module {}", num(m)));
+            m
         };
         out.derived.module = true;
     }
@@ -1013,7 +1061,11 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
         }
         for _ in 0..200 {
             let mid = 0.5 * (near + far);
-            if span(mid) < target { near = mid } else { far = mid }
+            if span(mid) < target {
+                near = mid;
+            } else {
+                far = mid;
+            }
         }
         Some(0.5 * (near + far))
     };

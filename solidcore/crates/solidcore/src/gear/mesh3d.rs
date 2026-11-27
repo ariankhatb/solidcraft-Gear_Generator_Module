@@ -123,7 +123,7 @@ pub fn polygon(o: &Outline, counts: &[usize]) -> Vec<V2> {
             }
             Seg::Spline(p) => natural_spline(p, *n, &mut pts),
             Seg::Circle(c, r) => {
-                pts.extend((0..=*n).map(|i| *c + V2::polar(*r, TAU * i as f64 / *n as f64)))
+                pts.extend((0..=*n).map(|i| *c + V2::polar(*r, TAU * i as f64 / *n as f64)));
             }
         }
         // Each segment starts where the one before ends: that point once.
@@ -172,7 +172,10 @@ fn fill_buckets(buckets: &mut [Vec<u32>], i: usize, lo: f64, hi: f64) {
         return;
     }
     for k in i0..=i1 {
-        let idx = k.rem_euclid(BUCKETS as i64) as usize;
+        let Some(idx) = k.checked_rem_euclid(BUCKETS as i64) else {
+            continue;
+        };
+        let idx = idx as usize;
         if let Some(b) = buckets.get_mut(idx) {
             if b.last() != Some(&(i as u32)) {
                 b.push(i as u32);

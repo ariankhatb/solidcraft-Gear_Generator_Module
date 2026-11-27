@@ -8,30 +8,41 @@
 //! no rigid links between gears that are one body.
 
 use super::{Assembly, AssemblyLink, AssemblyMember, Body, Op, Plan, Step};
-use crate::gear::geom::{Region, V2};
+use crate::gear::geom::{Region, Seg, V2};
 
 /// One rigid member of a planned set: the plan's bodies (indices into [`Plan::bodies`]) that are
 /// one part, unioned in order. A train plans a cluster's gears and its shaft as one body
 /// already; a plan that keeps them apart has them joined here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rigid {
+    /// Its bodies' names, joined with ` + `.
     pub name: String,
+    /// Its bodies (indices into [`Plan::bodies`]), in order.
     pub bodies: Vec<usize>,
 }
 
 /// The plan's rigid members, in the order of their first bodies: every body that is no
 /// cluster's its own; a cluster's bodies one member.
 pub fn members(p: &Plan) -> Vec<Rigid> {
-    let cluster_of = |b: usize| p.members.iter().find(|m| m.body == Some(b)).and_then(|m| m.cluster);
+    let cluster_of = |b: usize| {
+        p.members
+            .iter()
+            .find(|m| m.body == Some(b))
+            .and_then(|m| m.cluster)
+    };
     let mut done = vec![false; p.bodies.len()];
     let mut out = Vec::new();
     for b in 0..p.bodies.len() {
-        if done[b] {
+        if done.get(b).copied().unwrap_or(true) {
             continue;
         }
         let bodies: Vec<usize> = match cluster_of(b).and_then(|c| p.clusters.get(c)) {
             Some(list) => {
-                let mut v: Vec<usize> = list.iter().filter_map(|m| p.members.get(*m).and_then(|m| m.body)).filter(|k| *k < p.bodies.len()).collect();
+                let mut v: Vec<usize> = list
+                    .iter()
+                    .filter_map(|m| p.members.get(*m).and_then(|m| m.body))
+                    .filter(|k| *k < p.bodies.len())
+                    .collect();
                 v.sort_unstable();
                 v.dedup();
                 if !v.contains(&b) {
@@ -42,9 +53,16 @@ pub fn members(p: &Plan) -> Vec<Rigid> {
             None => vec![b],
         };
         for k in &bodies {
-            done[*k] = true;
+            if let Some(d) = done.get_mut(*k) {
+                *d = true;
+            }
         }
-        let name = bodies.iter().map(|k| p.bodies[*k].name.as_str()).collect::<Vec<_>>().join(" + ");
+        let name = bodies
+            .iter()
+            .filter_map(|k| p.bodies.get(*k))
+            .map(|b| b.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" + ");
         out.push(Rigid { name, bodies });
     }
     out
@@ -63,17 +81,20 @@ pub fn assembly(p: &Plan, rigid: &[Rigid]) -> Assembly {
     let mut stands: Vec<usize> = Vec::new();
     for (i, m) in a.members.iter().enumerate() {
         let Some(r) = rigid_of(m.body) else { continue };
-        match stands.iter().position(|x| *x == r) {
-            Some(k) => {
-                map[i] = Some(k);
-                // A cluster held anywhere is held.
-                members[k].grounded |= m.grounded;
+        let Some(slot) = map.get_mut(i) else { continue };
+        if let Some(k) = stands.iter().position(|x| *x == r) {
+            *slot = Some(k);
+            // A cluster held anywhere is held.
+            if let Some(stand) = members.get_mut(k) {
+                stand.grounded |= m.grounded;
             }
-            None => {
-                map[i] = Some(members.len());
-                stands.push(r);
-                members.push(AssemblyMember { body: r, ..m.clone() });
-            }
+        } else {
+            *slot = Some(members.len());
+            stands.push(r);
+            members.push(AssemblyMember {
+                body: r,
+                ..m.clone()
+            });
         }
     }
     for m in &mut members {
@@ -90,9 +111,35 @@ pub fn assembly(p: &Plan, rigid: &[Rigid]) -> Assembly {
                 return None;
             }
             Some(match l.clone() {
-                AssemblyLink::Gear { ra, rb, internal, reverse, .. } => AssemblyLink::Gear { a: nx, b: ny, ra, rb, internal, reverse },
-                AssemblyLink::RackPinion { pitch_radius, .. } => AssemblyLink::RackPinion { pinion: nx, rack: ny, pitch_radius },
-                AssemblyLink::Worm { starts, wheel_teeth, .. } => AssemblyLink::Worm { worm: nx, wheel: ny, starts, wheel_teeth },
+                AssemblyLink::Gear {
+                    ra,
+                    rb,
+                    internal,
+                    reverse,
+                    ..
+                } => AssemblyLink::Gear {
+                    a: nx,
+                    b: ny,
+                    ra,
+                    rb,
+                    internal,
+                    reverse,
+                },
+                AssemblyLink::RackPinion { pitch_radius, .. } => AssemblyLink::RackPinion {
+                    pinion: nx,
+                    rack: ny,
+                    pitch_radius,
+                },
+                AssemblyLink::Worm {
+                    starts,
+                    wheel_teeth,
+                    ..
+                } => AssemblyLink::Worm {
+                    worm: nx,
+                    wheel: ny,
+                    starts,
+                    wheel_teeth,
+                },
                 AssemblyLink::Rigid { .. } => AssemblyLink::Rigid { a: nx, b: ny },
             })
         })
@@ -128,7 +175,11 @@ pub fn op_of(step: &Step) -> Op {
 /// hypoid's) is tried once: its sections are as many as the kernel needs to line them up tooth to
 /// tooth.
 pub fn attempts(step: &Step) -> Vec<(Step, f64)> {
-    let mut out: Vec<(Step, f64)> = if trims(step) { NUDGES.iter().map(|n| (step.clone(), *n)).collect() } else { vec![(step.clone(), 0.0)] };
+    let mut out: Vec<(Step, f64)> = if trims(step) {
+        NUDGES.iter().map(|n| (step.clone(), *n)).collect()
+    } else {
+        vec![(step.clone(), 0.0)]
+    };
     if let Step::Loft { sections, op } = step {
         if sections.len() <= 12 {
             let n = sections.len();
@@ -137,10 +188,25 @@ pub fn attempts(step: &Step) -> Vec<(Step, f64)> {
                 if every_other.last() != Some(&(n - 1)) {
                     every_other.push(n - 1);
                 }
-                out.push((Step::Loft { sections: every_other.iter().map(|k| sections[*k].clone()).collect(), op: *op }, 0.0));
+                out.push((
+                    Step::Loft {
+                        sections: every_other
+                            .iter()
+                            .filter_map(|k| sections.get(*k).cloned())
+                            .collect(),
+                        op: *op,
+                    },
+                    0.0,
+                ));
             }
-            if n > 2 {
-                out.push((Step::Loft { sections: vec![sections[0].clone(), sections[n - 1].clone()], op: *op }, 0.0));
+            if let (true, Some(first), Some(last)) = (n > 2, sections.first(), sections.last()) {
+                out.push((
+                    Step::Loft {
+                        sections: vec![first.clone(), last.clone()],
+                        op: *op,
+                    },
+                    0.0,
+                ));
             }
         }
     }
@@ -159,13 +225,28 @@ pub fn nudged(profile: &[V2], nudge: f64) -> Vec<V2> {
 /// mirror in place of two sweeps. The plane's height, in the body's frame.
 pub fn mirrored_half(body: &Body, i: usize, step: &Step) -> Option<f64> {
     let (
-        Some(Step::Prism { region: r0, z0: a, height: h, twist: t, op: Op::New }),
-        Some(Step::Prism { region: r1, z0: b, height: h1, twist: t1, op: Op::Join }),
+        Some(Step::Prism {
+            region: r0,
+            z0: a,
+            height: h,
+            twist: t,
+            op: Op::New,
+        }),
+        Some(Step::Prism {
+            region: r1,
+            z0: b,
+            height: h1,
+            twist: t1,
+            op: Op::Join,
+        }),
     ) = (body.steps.first(), body.steps.get(1))
     else {
         return None;
     };
-    let turned = Region { outer: r0.outer.iter().map(|o| o.rotated(*t)).collect(), holes: r0.holes.iter().map(|o| o.rotated(*t)).collect() };
+    let turned = Region {
+        outer: r0.outer.iter().map(|o| o.rotated(*t)).collect(),
+        holes: r0.holes.iter().map(|o| o.rotated(*t)).collect(),
+    };
     let same = i == 1
         && matches!(step, Step::Prism { .. })
         && t.abs() > 1e-12
@@ -183,8 +264,7 @@ pub fn region_parts(r: &Region) -> Vec<(usize, Vec<usize>)> {
     let rings: Vec<Vec<V2>> = r.outer.iter().map(|o| o.polyline(0.05)).collect();
     let inside = |ring: &[V2], q: V2| {
         let mut c = false;
-        for w in ring.windows(2) {
-            let (a, b) = (w[0], w[1]);
+        for (&a, &b) in ring.iter().zip(ring.iter().skip(1)) {
             if (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y) {
                 c = !c;
             }
@@ -193,10 +273,16 @@ pub fn region_parts(r: &Region) -> Vec<(usize, Vec<usize>)> {
     };
     let mut parts: Vec<(usize, Vec<usize>)> = (0..r.outer.len()).map(|k| (k, Vec::new())).collect();
     for (h, hole) in r.holes.iter().enumerate() {
-        let Some(q) = hole.segs.first().map(|s| s.start()) else { continue };
-        let home = (0..rings.len())
-            .filter(|k| inside(&rings[*k], q))
-            .min_by(|a, b| r.outer[*a].area().abs().total_cmp(&r.outer[*b].area().abs()))
+        let Some(q) = hole.segs.first().map(Seg::start) else {
+            continue;
+        };
+        let area = |k: usize| r.outer.get(k).map_or(0.0, |o| o.area().abs());
+        let home = rings
+            .iter()
+            .enumerate()
+            .filter(|(_, ring)| inside(ring, q))
+            .map(|(k, _)| k)
+            .min_by(|a, b| area(*a).total_cmp(&area(*b)))
             .unwrap_or(0);
         if let Some(p) = parts.get_mut(home) {
             p.1.push(h);

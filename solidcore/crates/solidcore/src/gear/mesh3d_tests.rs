@@ -3,8 +3,8 @@
 //! apart); half a pitch out of phase they collide. Run with `--nocapture` for every case's
 //! numbers.
 
-use crate::gear::mesh3d::{Pair, Run, Stat, expected_gap as want_gap, motion};
-use crate::gear::plan::{Kind, Spec, plan};
+use crate::gear::mesh3d::{expected_gap as want_gap, motion, Pair, Run, Stat};
+use crate::gear::plan::{plan, Kind, Spec};
 
 /// Driver angles per run (two tooth pitches).
 const STEPS: usize = 16;
@@ -27,11 +27,22 @@ pub fn measure(label: &str, s: &Spec) -> Row {
     assert_eq!(p.bodies.len(), 2, "{label}");
     let m = s.module;
     let (ratio, half, pitch) = motion(s);
-    let mut pair = Pair::for_run(&p.bodies[0], &p.bodies[1], 0.03 * m, 0.1 * m, ratio, -pitch, 2.0 * pitch);
+    let mut pair = Pair::for_run(
+        &p.bodies[0],
+        &p.bodies[1],
+        0.03 * m,
+        0.1 * m,
+        ratio,
+        -pitch,
+        2.0 * pitch,
+    );
     let run = pair.run(ratio, 0.0, 0.0, 2.0 * pitch, STEPS);
     let off = pair.at(0.0, half);
     if std::env::var("MESH3D_WHERE").is_ok() {
-        for (what, place, at) in [("deepest", run.place, run.at), ("nearest", run.gap_place, run.gap_at)] {
+        for (what, place, at) in [
+            ("deepest", run.place, run.at),
+            ("nearest", run.gap_place, run.gap_at),
+        ] {
             pair.a.spin = at;
             pair.b.spin = ratio * at;
             let (la, lb) = (pair.a.local(place), pair.b.local(place));
@@ -45,8 +56,14 @@ pub fn measure(label: &str, s: &Spec) -> Row {
                     .collect();
                 eprintln!(
                     "    +-{e}: in body 1 {:?} in body 2 {:?}",
-                    around.iter().map(|q| pair.a.contains(*q) as u8).collect::<Vec<_>>(),
-                    around.iter().map(|q| pair.b.contains(*q) as u8).collect::<Vec<_>>()
+                    around
+                        .iter()
+                        .map(|q| pair.a.contains(*q) as u8)
+                        .collect::<Vec<_>>(),
+                    around
+                        .iter()
+                        .map(|q| pair.b.contains(*q) as u8)
+                        .collect::<Vec<_>>()
                 );
             }
             eprintln!(
@@ -61,7 +78,16 @@ pub fn measure(label: &str, s: &Spec) -> Row {
         }
     }
     let (want_lo, want_hi) = want_gap(s);
-    Row { label: label.to_string(), m, backlash: s.backlash, want_lo, want_hi, run, off, warnings: p.warnings }
+    Row {
+        label: label.to_string(),
+        m,
+        backlash: s.backlash,
+        want_lo,
+        want_hi,
+        run,
+        off,
+        warnings: p.warnings,
+    }
 }
 
 /// A flank is a spline within `PROFILE_TOLERANCE` of its curve and the checker's surfaces are
@@ -94,9 +120,27 @@ impl Row {
     pub fn check(&self) {
         self.show();
         let (r, m) = (&self.run, self.m);
-        assert!(r.penetration <= DEPTH * m, "{}: flanks cross by {} mm at driver angle {}", self.label, r.penetration, r.at);
-        assert!(r.gap_max <= self.want_hi + GAP * m, "{}: flanks {} mm apart (the backlash asks for {})", self.label, r.gap_max, self.want_hi);
-        assert!(r.gap_min >= self.want_lo - GAP * m, "{}: flanks only {} mm apart (the backlash asks for {})", self.label, r.gap_min, self.want_lo);
+        assert!(
+            r.penetration <= DEPTH * m,
+            "{}: flanks cross by {} mm at driver angle {}",
+            self.label,
+            r.penetration,
+            r.at
+        );
+        assert!(
+            r.gap_max <= self.want_hi + GAP * m,
+            "{}: flanks {} mm apart (the backlash asks for {})",
+            self.label,
+            r.gap_max,
+            self.want_hi
+        );
+        assert!(
+            r.gap_min >= self.want_lo - GAP * m,
+            "{}: flanks only {} mm apart (the backlash asks for {})",
+            self.label,
+            r.gap_min,
+            self.want_lo
+        );
         assert!(
             self.off.penetration > 0.1 * m && self.off.volume > 0.02 * m * m * m,
             "{}: half a pitch out of phase should collide: {:?}",
@@ -113,38 +157,135 @@ fn d(k: Kind) -> Spec {
 fn bevels() -> Vec<(&'static str, Spec)> {
     vec![
         ("bevel default 20:30", d(Kind::Bevel)),
-        ("bevel mitre 24:24", Spec { teeth: 24, teeth2: 24, ..d(Kind::Bevel) }),
-        ("bevel 60deg 16:40", Spec { teeth: 16, teeth2: 40, shaft_angle: 60.0, ..d(Kind::Bevel) }),
-        ("bevel 120deg 18:27 backlash", Spec { teeth: 18, teeth2: 27, shaft_angle: 120.0, backlash: 0.1, ..d(Kind::Bevel) }),
-        ("bevel 13:31 m3 backlash", Spec { teeth: 13, teeth2: 31, module: 3.0, backlash: 0.1, face_width: 15.0, ..d(Kind::Bevel) }),
+        (
+            "bevel mitre 24:24",
+            Spec {
+                teeth: 24,
+                teeth2: 24,
+                ..d(Kind::Bevel)
+            },
+        ),
+        (
+            "bevel 60deg 16:40",
+            Spec {
+                teeth: 16,
+                teeth2: 40,
+                shaft_angle: 60.0,
+                ..d(Kind::Bevel)
+            },
+        ),
+        (
+            "bevel 120deg 18:27 backlash",
+            Spec {
+                teeth: 18,
+                teeth2: 27,
+                shaft_angle: 120.0,
+                backlash: 0.1,
+                ..d(Kind::Bevel)
+            },
+        ),
+        (
+            "bevel 13:31 m3 backlash",
+            Spec {
+                teeth: 13,
+                teeth2: 31,
+                module: 3.0,
+                backlash: 0.1,
+                face_width: 15.0,
+                ..d(Kind::Bevel)
+            },
+        ),
     ]
 }
 
 fn spirals() -> Vec<(&'static str, Spec)> {
     vec![
         ("spiral default 17:34 35deg", d(Kind::SpiralBevel)),
-        ("spiral left 20deg 15:31", Spec { spiral_angle: -20.0, teeth: 15, teeth2: 31, ..d(Kind::SpiralBevel) }),
-        ("spiral 60deg shaft 19:28", Spec { shaft_angle: 60.0, teeth: 19, teeth2: 28, ..d(Kind::SpiralBevel) }),
+        (
+            "spiral left 20deg 15:31",
+            Spec {
+                spiral_angle: -20.0,
+                teeth: 15,
+                teeth2: 31,
+                ..d(Kind::SpiralBevel)
+            },
+        ),
+        (
+            "spiral 60deg shaft 19:28",
+            Spec {
+                shaft_angle: 60.0,
+                teeth: 19,
+                teeth2: 28,
+                ..d(Kind::SpiralBevel)
+            },
+        ),
         (
             "spiral 120deg shaft 20:29 backlash",
-            Spec { shaft_angle: 120.0, backlash: 0.1, spiral_angle: 30.0, teeth: 20, teeth2: 29, ..d(Kind::SpiralBevel) },
+            Spec {
+                shaft_angle: 120.0,
+                backlash: 0.1,
+                spiral_angle: 30.0,
+                teeth: 20,
+                teeth2: 29,
+                ..d(Kind::SpiralBevel)
+            },
         ),
-        ("spiral mitre 45deg 21:21 backlash", Spec { teeth: 21, teeth2: 21, spiral_angle: 45.0, backlash: 0.1, ..d(Kind::SpiralBevel) }),
+        (
+            "spiral mitre 45deg 21:21 backlash",
+            Spec {
+                teeth: 21,
+                teeth2: 21,
+                spiral_angle: 45.0,
+                backlash: 0.1,
+                ..d(Kind::SpiralBevel)
+            },
+        ),
     ]
 }
 
 fn crossed() -> Vec<(&'static str, Spec)> {
     vec![
         ("crossed default 15:25 45/45", d(Kind::CrossedHelical)),
-        ("crossed 30/60 18:23", Spec { helix: 30.0, teeth: 18, teeth2: 23, ..d(Kind::CrossedHelical) }),
-        ("crossed 60deg shaft 17:29", Spec { shaft_angle: 60.0, helix: 20.0, teeth: 17, teeth2: 29, ..d(Kind::CrossedHelical) }),
+        (
+            "crossed 30/60 18:23",
+            Spec {
+                helix: 30.0,
+                teeth: 18,
+                teeth2: 23,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
+        (
+            "crossed 60deg shaft 17:29",
+            Spec {
+                shaft_angle: 60.0,
+                helix: 20.0,
+                teeth: 17,
+                teeth2: 29,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
         (
             "crossed 120deg shaft 16:24 backlash",
-            Spec { shaft_angle: 120.0, helix: 50.0, backlash: 0.1, teeth: 16, teeth2: 24, ..d(Kind::CrossedHelical) },
+            Spec {
+                shaft_angle: 120.0,
+                helix: 50.0,
+                backlash: 0.1,
+                teeth: 16,
+                teeth2: 24,
+                ..d(Kind::CrossedHelical)
+            },
         ),
         (
             "crossed opposite hands 20:20 backlash",
-            Spec { shaft_angle: 30.0, helix: 50.0, teeth: 20, teeth2: 20, backlash: 0.1, ..d(Kind::CrossedHelical) },
+            Spec {
+                shaft_angle: 30.0,
+                helix: 50.0,
+                teeth: 20,
+                teeth2: 20,
+                backlash: 0.1,
+                ..d(Kind::CrossedHelical)
+            },
         ),
     ]
 }
@@ -152,10 +293,44 @@ fn crossed() -> Vec<(&'static str, Spec)> {
 fn worms() -> Vec<(&'static str, Spec)> {
     vec![
         ("worm default 1:30", d(Kind::Worm)),
-        ("worm 2-start z41", Spec { starts: 2, teeth: 41, ..d(Kind::Worm) }),
-        ("worm 4-start q8 left", Spec { starts: 4, teeth: 36, worm_diameter: 16.0, helix: -1.0, ..d(Kind::Worm) }),
-        ("worm left m3 z25 backlash", Spec { helix: -1.0, backlash: 0.1, teeth: 25, module: 3.0, ..d(Kind::Worm) }),
-        ("worm 3-start 25deg shift backlash", Spec { starts: 3, backlash: 0.1, shift: 0.3, pressure_angle: 25.0, ..d(Kind::Worm) }),
+        (
+            "worm 2-start z41",
+            Spec {
+                starts: 2,
+                teeth: 41,
+                ..d(Kind::Worm)
+            },
+        ),
+        (
+            "worm 4-start q8 left",
+            Spec {
+                starts: 4,
+                teeth: 36,
+                worm_diameter: 16.0,
+                helix: -1.0,
+                ..d(Kind::Worm)
+            },
+        ),
+        (
+            "worm left m3 z25 backlash",
+            Spec {
+                helix: -1.0,
+                backlash: 0.1,
+                teeth: 25,
+                module: 3.0,
+                ..d(Kind::Worm)
+            },
+        ),
+        (
+            "worm 3-start 25deg shift backlash",
+            Spec {
+                starts: 3,
+                backlash: 0.1,
+                shift: 0.3,
+                pressure_angle: 25.0,
+                ..d(Kind::Worm)
+            },
+        ),
     ]
 }
 
@@ -193,11 +368,55 @@ fn worms_mesh() {
 #[ignore]
 fn probe() {
     for (label, s) in [
-        ("x 120 j0", Spec { shaft_angle: 120.0, helix: 50.0, teeth: 16, teeth2: 24, ..d(Kind::CrossedHelical) }),
-        ("x 120 j.1", Spec { shaft_angle: 120.0, helix: 50.0, backlash: 0.1, teeth: 16, teeth2: 24, ..d(Kind::CrossedHelical) }),
-        ("x 120 60/60 j.1", Spec { shaft_angle: 120.0, helix: 60.0, backlash: 0.1, teeth: 16, teeth2: 24, ..d(Kind::CrossedHelical) }),
-        ("x 90 45 j.1", Spec { backlash: 0.1, ..d(Kind::CrossedHelical) }),
-        ("x 90 30/60 j.1", Spec { helix: 30.0, backlash: 0.1, teeth: 18, teeth2: 23, ..d(Kind::CrossedHelical) }),
+        (
+            "x 120 j0",
+            Spec {
+                shaft_angle: 120.0,
+                helix: 50.0,
+                teeth: 16,
+                teeth2: 24,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
+        (
+            "x 120 j.1",
+            Spec {
+                shaft_angle: 120.0,
+                helix: 50.0,
+                backlash: 0.1,
+                teeth: 16,
+                teeth2: 24,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
+        (
+            "x 120 60/60 j.1",
+            Spec {
+                shaft_angle: 120.0,
+                helix: 60.0,
+                backlash: 0.1,
+                teeth: 16,
+                teeth2: 24,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
+        (
+            "x 90 45 j.1",
+            Spec {
+                backlash: 0.1,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
+        (
+            "x 90 30/60 j.1",
+            Spec {
+                helix: 30.0,
+                backlash: 0.1,
+                teeth: 18,
+                teeth2: 23,
+                ..d(Kind::CrossedHelical)
+            },
+        ),
         (
             "x 90 30/60 j.1 stub",
             Spec {
@@ -205,7 +424,11 @@ fn probe() {
                 backlash: 0.1,
                 teeth: 18,
                 teeth2: 23,
-                rack: crate::gear::involute::BasicRack { addendum: 0.8, dedendum: 1.0, root_radius: 0.3 },
+                rack: crate::gear::involute::BasicRack {
+                    addendum: 0.8,
+                    dedendum: 1.0,
+                    root_radius: 0.3,
+                },
                 ..d(Kind::CrossedHelical)
             },
         ),
@@ -218,21 +441,40 @@ fn probe() {
 /// member is built), and interference for a member turned half a pitch.
 #[test]
 fn window_check_covers_3d_sets() {
-    use crate::gear::mesh2d::{Verdict, check_mesh};
+    use crate::gear::mesh2d::{check_mesh, Verdict};
     for (label, s) in [
         ("bevel", d(Kind::Bevel)),
         ("spiral bevel", d(Kind::SpiralBevel)),
         ("crossed helical", d(Kind::CrossedHelical)),
         ("hypoid", d(Kind::Hypoid)),
         ("worm", d(Kind::Worm)),
-        ("worm backlash", Spec { backlash: 0.1, ..d(Kind::Worm) }),
-        ("spiral bevel backlash, gear 2 only", Spec { backlash: 0.1, only: 2, ..d(Kind::SpiralBevel) }),
+        (
+            "worm backlash",
+            Spec {
+                backlash: 0.1,
+                ..d(Kind::Worm)
+            },
+        ),
+        (
+            "spiral bevel backlash, gear 2 only",
+            Spec {
+                backlash: 0.1,
+                only: 2,
+                ..d(Kind::SpiralBevel)
+            },
+        ),
     ] {
         let mut p = plan(&s).unwrap();
         let t = std::time::Instant::now();
         let r = check_mesh(&p);
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        eprintln!("{label:<36} {ms:6.1} ms  {}", r.iter().map(|x| x.message.clone()).collect::<Vec<_>>().join(" | "));
+        eprintln!(
+            "{label:<36} {ms:6.1} ms  {}",
+            r.iter()
+                .map(|x| x.message.clone())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
         assert_eq!(r.len(), 1, "{label}");
         assert_eq!(r[0].verdict, Verdict::Ok, "{label}: {}", r[0].message);
         // (The hypoid's bodies are the largest: a 41-tooth ring gear lofted on a flat cone and
@@ -248,7 +490,12 @@ fn window_check_covers_3d_sets() {
         let y = f.y();
         f.x = [0, 1, 2].map(|i| f.x[i] * half.cos() + y[i] * half.sin());
         let r = check_mesh(&p);
-        assert_eq!(r[0].verdict, Verdict::Interferes, "{label} half a pitch out: {}", r[0].message);
+        assert_eq!(
+            r[0].verdict,
+            Verdict::Interferes,
+            "{label} half a pitch out: {}",
+            r[0].message
+        );
     }
 }
 
@@ -257,8 +504,16 @@ fn window_check_covers_3d_sets() {
 #[test]
 fn big_worm_wheels_loft_in_few_sections() {
     for z in [30, 120, 400] {
-        let p = plan(&Spec { teeth: z, ..d(Kind::Worm) }).unwrap();
-        let n = p.facts.iter().find(|f| f.label == "wheel loft sections").map_or(0.0, |f| f.value);
+        let p = plan(&Spec {
+            teeth: z,
+            ..d(Kind::Worm)
+        })
+        .unwrap();
+        let n = p
+            .facts
+            .iter()
+            .find(|f| f.label == "wheel loft sections")
+            .map_or(0.0, |f| f.value);
         assert!(n <= 11.0, "z{z}: {n} sections");
     }
 }
@@ -267,7 +522,7 @@ fn big_worm_wheels_loft_in_few_sections() {
 /// default set is a false alarm or a real fault, either way a bug).
 #[test]
 fn window_check_passes_every_default_set() {
-    use crate::gear::mesh2d::{Verdict, check_mesh};
+    use crate::gear::mesh2d::{check_mesh, Verdict};
     let mut bad = Vec::new();
     for k in Kind::ALL.iter().copied() {
         let Ok(p) = plan(&d(k)) else { continue };
@@ -287,11 +542,25 @@ fn window_check_passes_every_default_set() {
 /// every face gear as interfering by 0.5 mm.)
 #[test]
 fn face_gear_window_check_meets_the_rack_as_drawn() {
-    use crate::gear::mesh2d::{Verdict, check_mesh};
+    use crate::gear::mesh2d::{check_mesh, Verdict};
     for (label, s) in [
         ("face gear default", d(Kind::FaceGear)),
-        ("face gear 20:60 m1.5", Spec { teeth: 20, teeth2: 60, module: 1.5, ..d(Kind::FaceGear) }),
-        ("face gear backlash", Spec { backlash: 0.1, ..d(Kind::FaceGear) }),
+        (
+            "face gear 20:60 m1.5",
+            Spec {
+                teeth: 20,
+                teeth2: 60,
+                module: 1.5,
+                ..d(Kind::FaceGear)
+            },
+        ),
+        (
+            "face gear backlash",
+            Spec {
+                backlash: 0.1,
+                ..d(Kind::FaceGear)
+            },
+        ),
     ] {
         let mut p = plan(&s).unwrap_or_else(|e| panic!("{label}: {e}"));
         let r = check_mesh(&p);
@@ -302,7 +571,12 @@ fn face_gear_window_check_meets_the_rack_as_drawn() {
         let half = 0.5 * g.period;
         g.center.x += half;
         let r = check_mesh(&p);
-        assert_eq!(r[0].verdict, Verdict::Interferes, "{label} half a pitch out: {}", r[0].message);
+        assert_eq!(
+            r[0].verdict,
+            Verdict::Interferes,
+            "{label} half a pitch out: {}",
+            r[0].message
+        );
     }
 }
 
@@ -319,7 +593,13 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
         planets: 3,
         ..Spec::defaults_for(Kind::BevelPlanetary)
     };
-    for s in [d(Kind::Pair), d(Kind::Helical), d(Kind::Bevel), d(Kind::Planetary), ring] {
+    for s in [
+        d(Kind::Pair),
+        d(Kind::Helical),
+        d(Kind::Bevel),
+        d(Kind::Planetary),
+        ring,
+    ] {
         let p = plan(&s).unwrap();
         for b in &p.bodies {
             let solid = Solid::new(b, 0.3);
@@ -332,8 +612,62 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
             assert_eq!(rows.len(), all.len(), "{}: one point per z", b.name);
             for q in rows {
                 let want = all[&q[2].to_bits()];
-                assert!((q[0].hypot(q[1]) - want).abs() <= 1e-12 * want.max(1.0), "{} at z {}: {} against {want}", b.name, q[2], q[0].hypot(q[1]));
+                assert!(
+                    (q[0].hypot(q[1]) - want).abs() <= 1e-12 * want.max(1.0),
+                    "{} at z {}: {} against {want}",
+                    b.name,
+                    q[2],
+                    q[0].hypot(q[1])
+                );
             }
         }
     }
+}
+
+/// A loft whose sections are not made of the same segments is no material (it used to panic).
+#[test]
+fn loft_of_unlike_sections_is_empty() {
+    use crate::gear::geom::{Outline, Seg, V2};
+    use crate::gear::mesh3d::Solid;
+    use crate::gear::plan::{Body, Frame, Op, Step};
+    let square = Outline {
+        segs: vec![
+            Seg::Line(V2::new(-1.0, -1.0), V2::new(1.0, -1.0)),
+            Seg::Line(V2::new(1.0, -1.0), V2::new(1.0, 1.0)),
+            Seg::Line(V2::new(1.0, 1.0), V2::new(-1.0, 1.0)),
+            Seg::Line(V2::new(-1.0, 1.0), V2::new(-1.0, -1.0)),
+        ],
+    };
+    let body = Body {
+        name: "loft".into(),
+        frame: Frame::at([0.0; 3]),
+        steps: vec![Step::Loft {
+            sections: vec![(square, 0.0), (Outline::circle(V2::ZERO, 1.0), 1.0)],
+            op: Op::New,
+        }],
+    };
+    let solid = Solid::new(&body, 0.1);
+    assert!(!solid.contains([0.0, 0.0, 0.5]));
+    assert!(solid.material_points(0.1).is_empty());
+}
+
+/// A 3D mesh check of a plan with no two bodies says nothing meets (it used to panic).
+#[test]
+fn check_without_bodies_is_no_contact() {
+    use crate::gear::mesh2d::Verdict;
+    use crate::gear::mesh3d::{check, MeshPair3};
+    use crate::gear::plan::Plan;
+    let m = MeshPair3 {
+        a: 0,
+        b: 1,
+        bodies: None,
+        ratio: -1.0,
+        period: 0.5,
+        gap: (0.0, 0.1),
+        scale: 1.0,
+        labels: None,
+    };
+    let r = check(&Plan::default(), &m);
+    assert_eq!(r.verdict, Verdict::NoContact);
+    assert_eq!(r.penetration_mm, 0.0);
 }

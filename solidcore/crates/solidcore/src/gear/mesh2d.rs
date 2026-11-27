@@ -477,9 +477,9 @@ fn pass(a: &Member, b: &Member, t: f64, o: V2) -> (f64, f64, f64) {
             for _ in 0..40 {
                 let mid = 0.5 * (lo + hi);
                 if b.inside(local(q0.lerp(q1, mid))) == in0 {
-                    lo = mid
+                    lo = mid;
                 } else {
-                    hi = mid
+                    hi = mid;
                 }
             }
             let x = w0.lerp(w1, 0.5 * (lo + hi));

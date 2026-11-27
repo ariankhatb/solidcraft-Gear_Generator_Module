@@ -13,17 +13,19 @@
 //! (pair, bevel, worm...) the set itself. Bearings are seats of the clearance body placed by
 //! [`bearing_point`] (see [`crate::gear::clearance`]).
 
-use crate::gear::axes::{self, Axis, Drive, Relation, Solved, dot, num};
+use crate::gear::axes::{self, dot, num, Axis, Drive, Relation, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Fact, Frame, Kind, Spec, Unit};
-use crate::gear::sketch_rules::{Circle, fit_module, is_style, train_spec};
+use crate::gear::sketch_rules::{fit_module, is_style, train_spec, Circle};
 
 /// One selected shaft and the size asked for the gear on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shaft {
+    /// The shaft's axis.
     pub axis: Axis,
     /// The gear's pitch diameter (mm).
     pub pitch_diameter: Option<f64>,
+    /// The gear's tooth count.
     pub teeth: Option<u32>,
 }
 
@@ -32,26 +34,41 @@ pub struct Shaft {
 pub struct Ask {
     /// A tooth style or a family (`None`: spur teeth, the set the shafts imply).
     pub kind: Option<Kind>,
+    /// The module (mm).
     pub module: Option<f64>,
     /// Gear 2's teeth over gear 1's, for two shafts without both sizes.
     pub ratio: Option<f64>,
     /// How far along shaft 1 (from its origin, along its direction) the gears sit (mm).
     pub along: f64,
+    /// The face width (mm).
     pub face_width: Option<f64>,
     /// Helix angle for helical and herringbone teeth (default 20°) and gear 1's hand.
     pub helix: Option<f64>,
+    /// Gear 1's helix is left-handed.
     pub left_hand: bool,
 }
 
 /// The point `along` mm along `axis` from its origin: where a bearing on a selected shaft goes.
 pub fn bearing_point(axis: &Axis, along: f64) -> [f64; 3] {
-    [0, 1, 2].map(|i| axis.origin[i] + along * axis.dir[i])
+    let (o, u) = (axis.origin, axis.dir);
+    [
+        o[0] + along * u[0],
+        o[1] + along * u[1],
+        o[2] + along * u[2],
+    ]
 }
 
 /// The module and teeth of a gear of pitch diameter `d` (helix `helix_deg`): with both given
 /// they must agree; teeth alone take the module that makes `d`; a module alone the nearest whole
 /// teeth; neither the largest standard module (as drawn circles are sized).
-fn sized(who: &str, d: f64, helix_deg: f64, module: Option<f64>, teeth: Option<u32>, notes: &mut Vec<String>) -> Result<(f64, u32), String> {
+fn sized(
+    who: &str,
+    d: f64,
+    helix_deg: f64,
+    module: Option<f64>,
+    teeth: Option<u32>,
+    notes: &mut Vec<String>,
+) -> Result<(f64, u32), String> {
     if !(d.is_finite() && d > 0.0) {
         return Err(format!("{who}: the pitch diameter must be greater than 0"));
     }
@@ -63,9 +80,18 @@ fn sized(who: &str, d: f64, helix_deg: f64, module: Option<f64>, teeth: Option<u
                 // The pitch circle is the one drawn: say so, and what fits it.
                 let fit = d * cb / m;
                 let teeth_fit = if (fit - fit.round()).abs() < 1e-6 && fit.round() >= 3.0 {
-                    format!("set {} teeth ({} × module {} = Ø{})", fit.round(), fit.round(), num(m), num(d))
+                    format!(
+                        "set {} teeth ({} × module {} = Ø{})",
+                        fit.round(),
+                        fit.round(),
+                        num(m),
+                        num(d)
+                    )
                 } else {
-                    format!("set module {} for {z} teeth", num(d * cb / f64::from(z.max(1))))
+                    format!(
+                        "set module {} for {z} teeth",
+                        num(d * cb / f64::from(z.max(1)))
+                    )
                 };
                 return Err(format!(
                     "{who}: its pitch circle is Ø{} as drawn, but {z} teeth at module {} make Ø{} (gears that mesh share one module): {teeth_fit}, or redraw the circle Ø{}",
@@ -79,23 +105,39 @@ fn sized(who: &str, d: f64, helix_deg: f64, module: Option<f64>, teeth: Option<u
         }
         (None, Some(z)) => {
             let m = d * cb / f64::from(z.max(1));
-            notes.push(format!("{who}: module {} gives {z} teeth on Ø{}", num(m), num(d)));
+            notes.push(format!(
+                "{who}: module {} gives {z} teeth on Ø{}",
+                num(m),
+                num(d)
+            ));
             Ok((m, z))
         }
         (Some(m), None) => {
             let z = (d * cb / m).round().max(3.0) as u32;
             let got = m * f64::from(z) / cb;
             if (got - d).abs() > 1e-6 {
-                notes.push(format!("{who}: Ø{} asked, Ø{} built ({z} teeth at module {})", num(d), num(got), num(m)));
+                notes.push(format!(
+                    "{who}: Ø{} asked, Ø{} built ({z} teeth at module {})",
+                    num(d),
+                    num(got),
+                    num(m)
+                ));
             }
             Ok((m, z))
         }
         (None, None) => {
             let (m, z, standard) = fit_module(&[(d, 1.0 / cb)], 8);
             if !standard {
-                notes.push(format!("{who}: no standard module gives Ø{}: module {} does", num(d), num(m)));
+                notes.push(format!(
+                    "{who}: no standard module gives Ø{}: module {} does",
+                    num(d),
+                    num(m)
+                ));
             }
-            Ok((m, z[0]))
+            let Some(&z) = z.first() else {
+                return Err(format!("{who}: no module gives Ø{}", num(d)));
+            };
+            Ok((m, z))
         }
     }
 }
@@ -112,7 +154,9 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
     let style = ask.kind.filter(|k| is_style(*k));
     let family = ask.kind.filter(|k| !is_style(*k));
     let helix = match style {
-        Some(Kind::Helical | Kind::Herringbone) => ask.helix.map(f64::abs).filter(|h| *h > 0.0).unwrap_or(20.0),
+        Some(Kind::Helical | Kind::Herringbone) => {
+            ask.helix.map(f64::abs).filter(|h| *h > 0.0).unwrap_or(20.0)
+        }
         _ if family.is_some() => ask.helix.unwrap_or(base.helix),
         _ => 0.0,
     };
@@ -120,20 +164,27 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
     match shafts {
         [one] => {
             let kind = ask.kind.unwrap_or(Kind::Spur);
-            let mut spec = Spec { kind, helix: if is_style(kind) { helix } else { base.helix }, ..base.clone() };
+            let mut spec = Spec {
+                kind,
+                helix: if is_style(kind) { helix } else { base.helix },
+                ..base.clone()
+            };
             if let Some(f) = ask.face_width {
                 spec.face_width = f;
             }
-            let drive = Drive { along: ask.along, ..Drive::default() };
-            match one.pitch_diameter {
-                Some(d) => (spec.module, spec.teeth) = sized("gear 1", d, spec.helix, ask.module, one.teeth, &mut notes)?,
-                None => {
-                    if let Some(m) = ask.module {
-                        spec.module = m;
-                    }
-                    if let Some(z) = one.teeth {
-                        spec.teeth = z;
-                    }
+            let drive = Drive {
+                along: ask.along,
+                ..Drive::default()
+            };
+            if let Some(d) = one.pitch_diameter {
+                (spec.module, spec.teeth) =
+                    sized("gear 1", d, spec.helix, ask.module, one.teeth, &mut notes)?;
+            } else {
+                if let Some(m) = ask.module {
+                    spec.module = m;
+                }
+                if let Some(z) = one.teeth {
+                    spec.teeth = z;
                 }
             }
             let mut out = axes::solve(&one.axis, None, Some(kind), &spec, &drive)?;
@@ -144,7 +195,9 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
             let rel = axes::relate(&s1.axis, &s2.axis);
             let kind = match (family, &rel) {
                 (Some(k), _) => k,
-                (None, Relation::Coincident) => return Err("the two shafts are one line: select two different shafts".into()),
+                (None, Relation::Coincident) => {
+                    return Err("the two shafts are one line: select two different shafts".into())
+                }
                 (None, Relation::Parallel { .. }) => Kind::Pair,
                 (None, Relation::Intersecting { .. }) if helix != 0.0 => Kind::SpiralBevel,
                 (None, Relation::Intersecting { .. }) => Kind::Bevel,
@@ -152,10 +205,14 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
             };
             // The base's settings (bores, shafts, tooth form...), with the family's own numbers
             // when the base was made for another type.
-            let mut spec = Spec { kind, ..base.clone() };
+            let mut spec = Spec {
+                kind,
+                ..base.clone()
+            };
             if base.kind != kind {
                 let d = Spec::defaults_for(kind);
-                (spec.helix, spec.spiral_angle, spec.starts, spec.offset) = (d.helix, d.spiral_angle, d.starts, d.offset);
+                (spec.helix, spec.spiral_angle, spec.starts, spec.offset) =
+                    (d.helix, d.spiral_angle, d.starts, d.offset);
             }
             if kind == Kind::Pair {
                 spec.helix = helix;
@@ -212,12 +269,18 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
                     // A size fixes that gear's module and teeth; on parallel shafts the other
                     // gear fills the spacing.
                     if let Some(d) = d1 {
-                        (spec.module, spec.teeth) = sized("gear 1", d, spec.helix, ask.module, s1.teeth, &mut notes)?;
+                        (spec.module, spec.teeth) =
+                            sized("gear 1", d, spec.helix, ask.module, s1.teeth, &mut notes)?;
                         (drive.module_free, drive.teeth_free) = (false, false);
                     }
                     if let Some(d) = d2 {
-                        let m = if d1.is_some() { Some(spec.module) } else { ask.module };
-                        (spec.module, spec.teeth2) = sized("gear 2", d, spec.helix, m, s2.teeth, &mut notes)?;
+                        let m = if d1.is_some() {
+                            Some(spec.module)
+                        } else {
+                            ask.module
+                        };
+                        (spec.module, spec.teeth2) =
+                            sized("gear 2", d, spec.helix, m, s2.teeth, &mut notes)?;
                         (drive.module_free, drive.teeth2_free) = (false, false);
                     }
                     if let Relation::Parallel { distance, .. } = rel {
@@ -250,18 +313,31 @@ pub fn set_on_shafts(shafts: &[Shaft], ask: &Ask, base: &Spec) -> Result<Solved,
 
 /// An angle between two lines, in degrees, as the acute one.
 fn fold(deg: f64) -> f64 {
-    if deg > 90.0 { 180.0 - deg } else { deg }
+    if deg > 90.0 {
+        180.0 - deg
+    } else {
+        deg
+    }
 }
 
 /// Three or more parallel shafts: a gear train (see the module docs).
-fn train_on(shafts: &[Shaft], ask: &Ask, style: Option<Kind>, helix: f64, base: &Spec, mut notes: Vec<String>) -> Result<Solved, String> {
+fn train_on(
+    shafts: &[Shaft],
+    ask: &Ask,
+    style: Option<Kind>,
+    helix: f64,
+    base: &Spec,
+    mut notes: Vec<String>,
+) -> Result<Solved, String> {
     if let Some(k) = ask.kind.filter(|k| !is_style(*k)) {
         return Err(format!(
             "three or more shafts make a gear train, whose type is its teeth (spur, helical or herringbone), not a {}",
             k.label().to_lowercase()
         ));
     }
-    let a1 = shafts[0].axis;
+    let Some(a1) = shafts.first().map(|s| s.axis) else {
+        return Err("a gear train needs its shafts: select three or more".into());
+    };
     for (k, s) in shafts.iter().enumerate().skip(1) {
         let rel = axes::relate(&a1, &s.axis);
         if !matches!(rel, Relation::Parallel { .. } | Relation::Coincident) {
@@ -281,46 +357,59 @@ fn train_on(shafts: &[Shaft], ask: &Ask, style: Option<Kind>, helix: f64, base: 
     let centres: Vec<V2> = shafts
         .iter()
         .map(|s| {
-            let q = [0, 1, 2].map(|i| s.axis.origin[i] - origin[i]);
+            let o = s.axis.origin;
+            let q = [o[0] - origin[0], o[1] - origin[1], o[2] - origin[2]];
             V2::new(dot(q, x), dot(q, y))
         })
         .collect();
     // Each gear's radius: as given (or teeth at the module), the rest filling the gap to the
     // gear before it, then (before the first given) to the gear after it.
     let cb = helix.to_radians().cos();
-    let mut r: Vec<Option<f64>> =
-        shafts.iter().map(|s| s.pitch_diameter.or_else(|| Some(ask.module? * f64::from(s.teeth?) / cb)).map(|d| d / 2.0)).collect();
+    let mut r: Vec<Option<f64>> = shafts
+        .iter()
+        .map(|s| {
+            s.pitch_diameter
+                .or_else(|| Some(ask.module? * f64::from(s.teeth?) / cb))
+                .map(|d| d / 2.0)
+        })
+        .collect();
     if r.iter().all(Option::is_none) {
         return Err(
             "give at least one shaft's pitch diameter (or its teeth with a module): the rest fill the spacing between the shafts in order".into()
         );
     }
     let n = r.len();
-    for i in 1..n {
-        if r[i].is_none() {
-            if let Some(prev) = r[i - 1] {
-                r[i] = Some(centres[i].dist(centres[i - 1]) - prev);
+    // Gear i's radius filling the gap to gear j's, when i has none and j has one.
+    let fill = |r: &mut [Option<f64>], i: usize, j: usize| {
+        if let (Some(None), Some(&Some(other)), Some(ci), Some(cj)) =
+            (r.get(i).copied(), r.get(j), centres.get(i), centres.get(j))
+        {
+            if let Some(slot) = r.get_mut(i) {
+                *slot = Some(ci.dist(*cj) - other);
             }
         }
+    };
+    for i in 1..n {
+        fill(&mut r, i, i - 1);
     }
     for i in (0..n - 1).rev() {
-        if r[i].is_none() {
-            if let Some(next) = r[i + 1] {
-                r[i] = Some(centres[i].dist(centres[i + 1]) - next);
-            }
-        }
+        fill(&mut r, i, i + 1);
     }
-    let mut circles = Vec::with_capacity(n);
-    for (i, (c, r)) in centres.iter().zip(&r).enumerate() {
+    let mut circles = Vec::new();
+    for (i, ((c, r), s)) in centres.iter().zip(&r).zip(shafts).enumerate() {
         let r = r.unwrap_or(0.0);
-        if !(r > 0.0) {
+        if r.is_nan() || r <= 0.0 {
             return Err(format!(
                 "gear {} has no room: the gear before it reaches past its shaft; give its pitch diameter, or move the shafts apart",
                 i + 1
             ));
         }
-        if shafts[i].pitch_diameter.is_none() {
-            notes.push(format!("gear {}: Ø{} fills the spacing to its neighbour", i + 1, num(2.0 * r)));
+        if s.pitch_diameter.is_none() {
+            notes.push(format!(
+                "gear {}: Ø{} fills the spacing to its neighbour",
+                i + 1,
+                num(2.0 * r)
+            ));
         }
         circles.push(Circle { c: *c, r });
     }
@@ -336,7 +425,24 @@ fn train_on(shafts: &[Shaft], ask: &Ask, style: Option<Kind>, helix: f64, base: 
     notes.extend(more);
     spec.origin = [0.0; 3];
     spec.placement = Some(frame);
-    let facts: Vec<Fact> = (1..n).map(|i| Fact { label: format!("shafts 1–{} distance", i + 1), value: centres[i].len(), unit: Unit::Mm }).collect();
-    let gear1 = frame.compose(&Frame::at([centres[0].x, centres[0].y, 0.0]));
-    Ok(Solved { spec, relation: None, frames: [gear1; 2], facts, notes, derived: Default::default() })
+    let facts: Vec<Fact> = centres
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, c)| Fact {
+            label: format!("shafts 1–{} distance", i + 1),
+            value: c.len(),
+            unit: Unit::Mm,
+        })
+        .collect();
+    let c0 = centres.first().copied().unwrap_or(V2::ZERO);
+    let gear1 = frame.compose(&Frame::at([c0.x, c0.y, 0.0]));
+    Ok(Solved {
+        spec,
+        relation: None,
+        frames: [gear1; 2],
+        facts,
+        notes,
+        derived: axes::Derived::default(),
+    })
 }

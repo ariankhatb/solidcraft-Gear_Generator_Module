@@ -676,7 +676,7 @@ fn train(
                 shaft: on,
                 shaft_span: span,
                 shaft_diameter: a.shaft_diameter.or(line_ask.shaft_diameter),
-                helix: a.helix.or(match its_role {
+                helix: a.helix.or_else(|| match its_role {
                     Some(Role::Gear(Kind::Spur)) if a.role.is_some() => Some(0.0),
                     Some(Role::Gear(k @ (Kind::Helical | Kind::Herringbone)))
                         if a.role.is_some() && k != style =>
@@ -685,7 +685,7 @@ fn train(
                     }
                     _ => None,
                 }),
-                herringbone: a.herringbone.or(match its_role {
+                herringbone: a.herringbone.or_else(|| match its_role {
                     Some(Role::Gear(Kind::Herringbone)) if a.role.is_some() => Some(true),
                     Some(Role::Gear(Kind::Spur | Kind::Helical))
                         if a.role.is_some() && style == Kind::Herringbone =>

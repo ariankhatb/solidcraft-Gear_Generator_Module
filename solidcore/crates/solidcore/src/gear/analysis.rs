@@ -24,17 +24,25 @@ use crate::gear::plan::{Assembly, AssemblyLink, Kind, Plan, Spec};
 /// What kind of mesh a link is (or, for [`StepKind::Shaft`], a shared shaft).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MeshKind {
+    /// Spur gears on parallel shafts.
     Spur,
+    /// Helical gears on parallel shafts.
     Helical,
+    /// Herringbone (V-toothed) gears on parallel shafts.
     Herringbone,
     /// A gear inside a ring gear (both turn the same way).
     Internal,
     /// A pinion and a rack (the rack slides).
     Rack,
+    /// Straight bevel gears on shafts that meet.
     Bevel,
+    /// Spiral bevel gears on shafts that meet.
     SpiralBevel,
+    /// A hypoid pair on offset shafts.
     Hypoid,
+    /// Helical gears on crossed shafts.
     CrossedHelical,
+    /// A worm and its wheel.
     Worm,
     /// A chain or belt between two wheels (both turn the same way).
     Wrap,
@@ -62,6 +70,7 @@ impl MeshKind {
 /// One step of a path between two members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
+    /// Teeth meshing (or a chain or belt), of this kind.
     Mesh(MeshKind),
     /// Joined as one: a shared shaft or a rigid link (ratio 1, no loss).
     Shaft,
@@ -71,13 +80,19 @@ pub enum StepKind {
 /// its axis).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
+    /// The same way round.
     Same,
+    /// The other way round.
     Opposite,
 }
 
 impl Direction {
     fn of(r: f64) -> Direction {
-        if r >= 0.0 { Direction::Same } else { Direction::Opposite }
+        if r >= 0.0 {
+            Direction::Same
+        } else {
+            Direction::Opposite
+        }
     }
 }
 
@@ -86,8 +101,11 @@ impl Direction {
 pub struct Step {
     /// The link (an index into [`Assembly::links`]).
     pub link: usize,
+    /// The member it starts at.
     pub from: usize,
+    /// The member it ends at.
     pub to: usize,
+    /// What kind of step it is.
     pub kind: StepKind,
     /// Teeth of the `from` and `to` sides when the link holds tooth counts (a worm: its starts).
     pub teeth: Option<(u32, u32)>,
@@ -104,13 +122,16 @@ pub struct Step {
 /// The ratio between two members ([`ratio_between`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RatioReport {
+    /// The driving member.
     pub from: usize,
+    /// The driven member.
     pub to: usize,
     /// `to`'s motion per unit of `from`'s, signed (rad/rad; mm/rad when `to` is a rack; rad/mm
-    /// when `from` is one): ω_to / ω_from.
+    /// when `from` is one): `ω_to / ω_from`.
     pub ratio: f64,
+    /// Which way `to` turns compared with `from`.
     pub direction: Direction,
-    /// |ω_from / ω_to|: the reduction (> 1 slows down). Infinite when `to` doesn't move.
+    /// `|ω_from / ω_to|`: the reduction (> 1 slows down). Infinite when `to` doesn't move.
     pub reduction: f64,
     /// `to` slides (a rack) and `from` turns: its travel per turn of `from` (mm, signed).
     pub mm_per_rev: Option<f64>,
@@ -127,6 +148,7 @@ pub struct RatioReport {
 /// The state of one member when the drivetrain is driven ([`drive_table`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberState {
+    /// The member (an index into the assembly's members).
     pub member: usize,
     /// Its body (an index into [`Plan::bodies`]).
     pub body: usize,
@@ -154,6 +176,7 @@ pub struct MemberState {
     pub locked: bool,
     /// The steps from the driver to it.
     pub path: Vec<Step>,
+    /// Why it is locked or not reached, for people.
     pub note: Option<String>,
 }
 
@@ -161,13 +184,15 @@ pub struct MemberState {
 /// ([`overall_ratio`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct OverallRatio {
+    /// The ratio from the driver to the output.
     pub report: RatioReport,
     /// The meshes along the path (shared shafts left out), each with its own ratio.
     pub stages: Vec<Step>,
-    /// The target asked for: a reduction |ω_in / ω_out| (for a rack output: mm per turn).
+    /// The target asked for: a reduction `|ω_in / ω_out|` (for a rack output: mm per turn).
     pub target: Option<f64>,
     /// (got − target) / target.
     pub error: Option<f64>,
+    /// How the target was read, for people.
     pub note: Option<String>,
 }
 
@@ -181,6 +206,7 @@ pub struct MeshCheck {
     pub gears: Option<(usize, usize)>,
     /// The members it joins.
     pub members: (usize, usize),
+    /// What kind of mesh it is.
     pub kind: MeshKind,
     /// Tooth counts (a worm: starts, wheel teeth).
     pub teeth: Option<(u32, u32)>,
@@ -188,11 +214,14 @@ pub struct MeshCheck {
     pub ratio: f64,
     /// Transverse contact ratio, and total with the overlap, where the plan works them out.
     pub contact_ratio: Option<f64>,
+    /// Total contact ratio (transverse plus overlap).
     pub total_contact_ratio: Option<f64>,
     /// The tooth counts' greatest common factor; 1 is a hunting-tooth pair (every tooth meets
     /// every tooth of its mate).
     pub common_factor: Option<u32>,
+    /// The common factor is 1.
     pub hunting: Option<bool>,
+    /// What to look at, for people.
     pub notes: Vec<String>,
 }
 
@@ -200,21 +229,34 @@ pub struct MeshCheck {
 /// overrides. Worm efficiency comes from its lead angle and friction ([`worm_efficiency`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Efficiencies {
+    /// A spur mesh's efficiency (0 to 1).
     pub spur: f64,
+    /// A helical mesh's efficiency.
     pub helical: f64,
+    /// A herringbone mesh's efficiency.
     pub herringbone: f64,
+    /// An internal mesh's efficiency.
     pub internal: f64,
+    /// A rack and pinion's efficiency.
     pub rack: f64,
+    /// A straight bevel mesh's efficiency.
     pub bevel: f64,
+    /// A spiral bevel mesh's efficiency.
     pub spiral_bevel: f64,
+    /// A hypoid mesh's efficiency.
     pub hypoid: f64,
+    /// A crossed helical mesh's efficiency.
     pub crossed_helical: f64,
+    /// A chain or belt's efficiency.
     pub wrap: f64,
     /// Worm: friction coefficient μ, normal pressure angle (degrees), and the lead angle
     /// (degrees; `None`: from the starts and `worm_diameter_quotient`, tan λ = starts / q).
     pub worm_friction: f64,
+    /// Worm: the normal pressure angle (degrees).
     pub worm_pressure_angle: f64,
+    /// Worm: the lead angle (degrees; `None`: from the starts and the diameter quotient).
     pub worm_lead_angle: Option<f64>,
+    /// Worm: the diameter quotient q (pitch diameter over module).
     pub worm_diameter_quotient: f64,
     /// The kind of an outside mesh on parallel shafts (spur, helical or herringbone).
     pub parallel: MeshKind,
@@ -270,12 +312,20 @@ impl Efficiencies {
         let parallel = match s.kind {
             Kind::Herringbone => MeshKind::Herringbone,
             Kind::Helical => MeshKind::Helical,
-            _ if s.helix.abs() > 1e-9 && matches!(s.kind, Kind::Spur | Kind::Pair | Kind::Planetary | Kind::Internal | Kind::Rack) => {
+            _ if s.helix.abs() > 1e-9
+                && matches!(
+                    s.kind,
+                    Kind::Spur | Kind::Pair | Kind::Planetary | Kind::Internal | Kind::Rack
+                ) =>
+            {
                 MeshKind::Helical
             }
             _ => MeshKind::Spur,
         };
-        let mut e = Efficiencies { parallel, ..Efficiencies::default() };
+        let mut e = Efficiencies {
+            parallel,
+            ..Efficiencies::default()
+        };
         if matches!(&s.train, Some(t) if t.gears.iter().any(|g| g.herringbone)) {
             e.parallel = MeshKind::Herringbone;
         } else if matches!(&s.train, Some(t) if t.gears.iter().any(|g| g.helix.abs() > 1e-9)) {
@@ -326,10 +376,17 @@ impl Efficiencies {
     /// [`Efficiencies::worm`] for assembly link `link`: its own lead angle where
     /// [`Efficiencies::worm_leads`] gives one.
     pub fn worm_of(&self, link: Option<usize>, starts: u32) -> WormEfficiency {
-        if let Some(lead) = link.and_then(|k| self.worm_leads.iter().rev().find(|(i, _)| *i == k)).map(|(_, l)| *l) {
+        if let Some(lead) = link
+            .and_then(|k| self.worm_leads.iter().rev().find(|(i, _)| *i == k))
+            .map(|(_, l)| *l)
+        {
             return worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle);
         }
-        let lead = self.worm_lead_angle.unwrap_or_else(|| (f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9)).atan().to_degrees());
+        let lead = self.worm_lead_angle.unwrap_or_else(|| {
+            (f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9))
+                .atan()
+                .to_degrees()
+        });
         worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle)
     }
 }
@@ -351,17 +408,26 @@ pub struct WormEfficiency {
 /// (degrees): driven from the worm η = (cos αn − μ tan λ) / (cos αn + μ cot λ); from the wheel
 /// η' = (cos αn − μ cot λ) / (cos αn + μ tan λ), self-locking when that is ≤ 0.
 pub fn worm_efficiency(lead_angle: f64, friction: f64, pressure_angle: f64) -> WormEfficiency {
-    let (t, c, mu) = (lead_angle.to_radians().tan().max(1e-12), pressure_angle.to_radians().cos(), friction.max(0.0));
+    let (t, c, mu) = (
+        lead_angle.to_radians().tan().max(1e-12),
+        pressure_angle.to_radians().cos(),
+        friction.max(0.0),
+    );
     let forward = ((c - mu * t) / (c + mu / t)).clamp(0.0, 1.0);
     let back_raw = (c - mu / t) / (c + mu * t);
-    WormEfficiency { lead_angle, forward, back: back_raw.clamp(0.0, 1.0), self_locking: back_raw <= 0.0 }
+    WormEfficiency {
+        lead_angle,
+        forward,
+        back: back_raw.clamp(0.0, 1.0),
+        self_locking: back_raw <= 0.0,
+    }
 }
 
 /// The greatest common factor of two tooth counts.
 pub fn common_factor(a: u32, b: u32) -> u32 {
     let (mut a, mut b) = (a, b);
     while b != 0 {
-        (a, b) = (b, a % b);
+        (a, b) = (b, a.checked_rem(b).unwrap_or(0));
     }
     a
 }
@@ -381,8 +447,8 @@ fn linear_members(asm: &Assembly) -> Vec<bool> {
     let mut v = vec![false; asm.members.len()];
     for l in &asm.links {
         if let AssemblyLink::RackPinion { rack, .. } = *l {
-            if rack < v.len() {
-                v[rack] = true;
+            if let Some(x) = v.get_mut(rack) {
+                *x = true;
             }
         }
     }
@@ -390,30 +456,64 @@ fn linear_members(asm: &Assembly) -> Vec<bool> {
 }
 
 /// What a link is, its tooth counts in its member order, and its worm side (when a worm).
-pub(crate) fn classify(asm: &Assembly, k: usize, e: &Efficiencies) -> (StepKind, Option<(u32, u32)>, Option<usize>) {
-    let l = &asm.links[k];
+pub(crate) fn classify(
+    asm: &Assembly,
+    k: usize,
+    e: &Efficiencies,
+) -> (StepKind, Option<(u32, u32)>, Option<usize>) {
+    // (No such link: nothing to mesh, as a shared shaft.)
+    let Some(l) = asm.links.get(k) else {
+        return (StepKind::Shaft, None, None);
+    };
     let given = e.kinds.iter().rev().find(|(i, _)| *i == k).map(|(_, m)| *m);
     match *l {
         AssemblyLink::Rigid { .. } => (StepKind::Shaft, None, None),
-        AssemblyLink::RackPinion { .. } => (StepKind::Mesh(given.unwrap_or(MeshKind::Rack)), None, None),
-        AssemblyLink::Worm { worm, starts, wheel_teeth, .. } => {
-            (StepKind::Mesh(given.unwrap_or(MeshKind::Worm)), Some((starts, wheel_teeth)), Some(worm))
+        AssemblyLink::RackPinion { .. } => {
+            (StepKind::Mesh(given.unwrap_or(MeshKind::Rack)), None, None)
         }
+        AssemblyLink::Worm {
+            worm,
+            starts,
+            wheel_teeth,
+            ..
+        } => (
+            StepKind::Mesh(given.unwrap_or(MeshKind::Worm)),
+            Some((starts, wheel_teeth)),
+            Some(worm),
+        ),
         AssemblyLink::Gear { a, b, ra, rb, .. } => {
             let teeth = whole(ra).zip(whole(rb));
             let kind = given.unwrap_or_else(|| {
-                let (Some(ma), Some(mb)) = (asm.members.get(a), asm.members.get(b)) else { return e.parallel };
+                let (Some(ma), Some(mb)) = (asm.members.get(a), asm.members.get(b)) else {
+                    return e.parallel;
+                };
                 let (da, db) = (ma.axis.dir, mb.axis.dir);
                 let par = dot(da, db);
                 if par.abs() > 1.0 - 1e-9 {
                     // The same way round in space: a ring gear (or a chain).
-                    if l.ratio() * par > 0.0 { e.parallel_same } else { e.parallel }
+                    if l.ratio() * par > 0.0 {
+                        e.parallel_same
+                    } else {
+                        e.parallel
+                    }
                 } else {
-                    let w = [ma.axis.origin[0] - mb.axis.origin[0], ma.axis.origin[1] - mb.axis.origin[1], ma.axis.origin[2] - mb.axis.origin[2]];
-                    let n = [da[1] * db[2] - da[2] * db[1], da[2] * db[0] - da[0] * db[2], da[0] * db[1] - da[1] * db[0]];
+                    let w = [
+                        ma.axis.origin[0] - mb.axis.origin[0],
+                        ma.axis.origin[1] - mb.axis.origin[1],
+                        ma.axis.origin[2] - mb.axis.origin[2],
+                    ];
+                    let n = [
+                        da[1] * db[2] - da[2] * db[1],
+                        da[2] * db[0] - da[0] * db[2],
+                        da[0] * db[1] - da[1] * db[0],
+                    ];
                     let gap = dot(w, n).abs() / dot(n, n).sqrt();
                     let scale = dot(w, w).sqrt().max(1.0);
-                    if gap < 1e-6 * scale { e.meeting } else { e.skew }
+                    if gap < 1e-6 * scale {
+                        e.meeting
+                    } else {
+                        e.skew
+                    }
                 }
             });
             let worm = (kind == MeshKind::Worm).then_some(if ra <= rb { a } else { b });
@@ -424,7 +524,7 @@ pub(crate) fn classify(asm: &Assembly, k: usize, e: &Efficiencies) -> (StepKind,
 
 /// Walk link `k` from member `from` (one of its ends): the step.
 fn step(asm: &Assembly, k: usize, from: usize, e: &Efficiencies) -> Option<Step> {
-    let l = &asm.links[k];
+    let l = asm.links.get(k)?;
     let (a, b) = l.members();
     let forward = a == from;
     let to = if forward { b } else { a };
@@ -435,18 +535,32 @@ fn step(asm: &Assembly, k: usize, from: usize, e: &Efficiencies) -> Option<Step>
     let ratio = if forward { r } else { 1.0 / r };
     let (kind, teeth, worm) = classify(asm, k, e);
     let teeth = teeth.map(|(x, y)| if forward { (x, y) } else { (y, x) });
-    let override_eff = e.per_link.iter().rev().find(|(i, _)| *i == k).map(|(_, v)| *v);
+    let override_eff = e
+        .per_link
+        .iter()
+        .rev()
+        .find(|(i, _)| *i == k)
+        .map(|(_, v)| *v);
     let (efficiency, self_locking) = match (kind, worm) {
         (StepKind::Shaft, _) => (override_eff.unwrap_or(1.0), false),
         (StepKind::Mesh(MeshKind::Worm), Some(w)) => {
-            let starts = teeth.map(|(x, y)| x.min(y)).unwrap_or(1);
+            let starts = teeth.map_or(1, |(x, y)| x.min(y));
             let we = e.worm_of(Some(k), starts);
             let eff = if from == w { we.forward } else { we.back };
             (override_eff.unwrap_or(eff), we.self_locking)
         }
         (StepKind::Mesh(m), _) => (override_eff.unwrap_or_else(|| e.of(m, 1)), false),
     };
-    Some(Step { link: k, from, to, kind, teeth, ratio, efficiency, self_locking })
+    Some(Step {
+        link: k,
+        from,
+        to,
+        kind,
+        teeth,
+        ratio,
+        efficiency,
+        self_locking,
+    })
 }
 
 /// A breadth-first walk of the links from `root`: each reached member's motion per unit of
@@ -459,31 +573,50 @@ struct Walk {
 
 fn walk(asm: &Assembly, root: usize, e: &Efficiencies) -> Walk {
     let n = asm.members.len();
-    let mut w = Walk { speed: vec![None; n], via: vec![None; n], conflict: None };
+    let mut w = Walk {
+        speed: vec![None; n],
+        via: vec![None; n],
+        conflict: None,
+    };
     if root >= n {
         return w;
     }
-    w.speed[root] = Some(1.0);
+    if let Some(s) = w.speed.get_mut(root) {
+        *s = Some(1.0);
+    }
     let mut queue = std::collections::VecDeque::from([root]);
     let mut used = vec![false; asm.links.len()];
     while let Some(m) = queue.pop_front() {
-        let here = w.speed[m].unwrap_or(1.0);
+        let here = w.speed.get(m).copied().flatten().unwrap_or(1.0);
         for (k, link) in asm.links.iter().enumerate() {
             let (a, b) = link.members();
-            if used[k] || a >= n || b >= n || a == b || (a != m && b != m) {
+            if used.get(k).copied().unwrap_or(true)
+                || a >= n
+                || b >= n
+                || a == b
+                || (a != m && b != m)
+            {
                 continue;
             }
-            let Some(s) = step(asm, k, m, e) else { continue };
-            used[k] = true;
+            let Some(s) = step(asm, k, m, e) else {
+                continue;
+            };
+            if let Some(u) = used.get_mut(k) {
+                *u = true;
+            }
             let across = here * s.ratio;
-            match w.speed[s.to] {
+            match w.speed.get(s.to).copied().flatten() {
                 None => {
-                    w.speed[s.to] = Some(across);
                     let to = s.to;
-                    w.via[to] = Some(s);
-                    queue.push_back(to);
+                    if let (Some(sp), Some(via)) = (w.speed.get_mut(to), w.via.get_mut(to)) {
+                        *sp = Some(across);
+                        *via = Some(s);
+                        queue.push_back(to);
+                    }
                 }
-                Some(have) if (have - across).abs() > 1e-9 * have.abs().max(across.abs()).max(1.0) => {
+                Some(have)
+                    if (have - across).abs() > 1e-9 * have.abs().max(across.abs()).max(1.0) =>
+                {
                     if w.conflict.is_none() {
                         w.conflict = Some(format!(
                             "the drivetrain can't turn: a loop of meshes through members {} and {} doesn't agree (member {} would turn {:.6} one way round and {:.6} the other)",
@@ -506,7 +639,7 @@ impl Walk {
     fn path(&self, to: usize) -> Vec<Step> {
         let mut v = Vec::new();
         let mut x = to;
-        while let Some(s) = &self.via[x] {
+        while let Some(Some(s)) = self.via.get(x) {
             v.push(s.clone());
             x = s.from;
         }
@@ -515,7 +648,7 @@ impl Walk {
     }
 }
 
-/// The ratio between members `a` and `b` (ω_b / ω_a, each about its own axis) and the path of
+/// The ratio between members `a` and `b` (`ω_b / ω_a`, each about its own axis) and the path of
 /// meshes and shared shafts between them, with the default [`Efficiencies`]. An error when
 /// either isn't a member, they aren't joined, one is held, or the links between them hold a
 /// loop whose ratios don't agree (then nothing joined to it turns).
@@ -524,29 +657,50 @@ pub fn ratio_between(asm: &Assembly, a: usize, b: usize) -> Result<RatioReport, 
 }
 
 /// [`ratio_between`] with the styles and efficiencies of `e`.
-pub fn ratio_between_with(asm: &Assembly, a: usize, b: usize, e: &Efficiencies) -> Result<RatioReport, String> {
+pub fn ratio_between_with(
+    asm: &Assembly,
+    a: usize,
+    b: usize,
+    e: &Efficiencies,
+) -> Result<RatioReport, String> {
     let n = asm.members.len();
     for x in [a, b] {
         if x >= n {
-            return Err(format!("there is no member {} (the drivetrain has {n})", x + 1));
+            return Err(format!(
+                "there is no member {} (the drivetrain has {n})",
+                x + 1
+            ));
         }
     }
     let w = walk(asm, a, e);
     if let Some(c) = &w.conflict {
         return Err(c.clone());
     }
-    let Some(ratio) = w.speed[b] else {
-        return Err(format!("members {} and {} aren't connected: no chain of meshes or shared shafts joins them", a + 1, b + 1));
+    let Some(ratio) = w.speed.get(b).copied().flatten() else {
+        return Err(format!(
+            "members {} and {} aren't connected: no chain of meshes or shared shafts joins them",
+            a + 1,
+            b + 1
+        ));
     };
     let path = w.path(b);
     let mut notes = Vec::new();
     for x in std::iter::once(a).chain(path.iter().map(|s| s.to)) {
-        let m = &asm.members[x];
+        let Some(m) = asm.members.get(x) else {
+            continue;
+        };
         if m.grounded {
-            return Err(format!("member {} is held (grounded): it doesn't turn, so neither does what it joins", x + 1));
+            return Err(format!(
+                "member {} is held (grounded): it doesn't turn, so neither does what it joins",
+                x + 1
+            ));
         }
         if let Some(c) = m.carrier {
-            notes.push(format!("member {} turns relative to its carrier (member {}); the carrier is taken as held", x + 1, c + 1));
+            notes.push(format!(
+                "member {} turns relative to its carrier (member {}); the carrier is taken as held",
+                x + 1,
+                c + 1
+            ));
         }
     }
     for s in &path {
@@ -556,29 +710,63 @@ pub fn ratio_between_with(asm: &Assembly, a: usize, b: usize, e: &Efficiencies) 
             } else {
                 "is self-locking: the wheel can't drive it back"
             };
-            notes.push(format!("the worm between members {} and {} {w}", s.from + 1, s.to + 1));
+            notes.push(format!(
+                "the worm between members {} and {} {w}",
+                s.from + 1,
+                s.to + 1
+            ));
         }
     }
     let linear = linear_members(asm);
     let efficiency = path.iter().map(|s| s.efficiency).product();
-    let reduction = if ratio == 0.0 { f64::INFINITY } else { 1.0 / ratio.abs() };
-    let mm_per_rev = (linear[b] && !linear[a]).then_some(ratio * TAU);
-    let rev_per_mm = (linear[a] && !linear[b]).then_some(ratio / TAU);
-    Ok(RatioReport { from: a, to: b, ratio, direction: Direction::of(ratio), reduction, mm_per_rev, rev_per_mm, path, efficiency, notes })
+    let reduction = if ratio == 0.0 {
+        f64::INFINITY
+    } else {
+        1.0 / ratio.abs()
+    };
+    let is_linear = |x: usize| linear.get(x).copied().unwrap_or(false);
+    let mm_per_rev = (is_linear(b) && !is_linear(a)).then_some(ratio * TAU);
+    let rev_per_mm = (is_linear(a) && !is_linear(b)).then_some(ratio / TAU);
+    Ok(RatioReport {
+        from: a,
+        to: b,
+        ratio,
+        direction: Direction::of(ratio),
+        reduction,
+        mm_per_rev,
+        rev_per_mm,
+        path,
+        efficiency,
+        notes,
+    })
 }
 
 /// [`ratio_between_with`] over a planned set: also an error when the plan's mesh graph has a
 /// loop whose ratios don't agree joined to `a` ([`Plan::assembly_issues`]; the assembly leaves
 /// its closing mesh out, so the links alone would hide it).
-pub fn plan_ratio_between(spec: &Spec, p: &Plan, a: usize, b: usize) -> Result<RatioReport, String> {
+pub fn plan_ratio_between(
+    spec: &Spec,
+    p: &Plan,
+    a: usize,
+    b: usize,
+) -> Result<RatioReport, String> {
     plan_ratio_between_with(p, a, b, &Efficiencies::for_spec(spec))
 }
 
 /// [`plan_ratio_between`] with the styles and efficiencies of `e` (for a drivetrain of items,
 /// each link's own stage kind: [`crate::gear::plan::system::SystemPlan::efficiencies`]).
-pub fn plan_ratio_between_with(p: &Plan, a: usize, b: usize, e: &Efficiencies) -> Result<RatioReport, String> {
+pub fn plan_ratio_between_with(
+    p: &Plan,
+    a: usize,
+    b: usize,
+    e: &Efficiencies,
+) -> Result<RatioReport, String> {
     for issue in &p.assembly_issues {
-        if issue.members.iter().any(|&m| m == a || p.assembly.ratio(a, m).is_some()) {
+        if issue
+            .members
+            .iter()
+            .any(|&m| m == a || p.assembly.ratio(a, m).is_some())
+        {
             return Err(format!("the drivetrain can't turn: {}", issue.message));
         }
     }
@@ -590,20 +778,32 @@ pub fn plan_ratio_between_with(p: &Plan, a: usize, b: usize, e: &Efficiencies) -
 /// from the driver. A sliding driver (a rack) is read as `rpm` mm/s and `torque` N. Members not
 /// joined to the driver are listed unreached; a self-locking worm driven from its wheel stops
 /// everything beyond it; a loop whose ratios don't agree locks everything joined to it.
-pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Efficiencies) -> Vec<MemberState> {
+pub fn drive_table(
+    asm: &Assembly,
+    driver: usize,
+    rpm: f64,
+    torque: f64,
+    e: &Efficiencies,
+) -> Vec<MemberState> {
     let n = asm.members.len();
     let linear = linear_members(asm);
     let w = walk(asm, driver, e);
     // The driver's speed (rad/s, or mm/s for a rack) and power (W).
-    let (w_in, p_in) = if driver < n && linear[driver] { (rpm, torque * rpm / 1000.0) } else { (rpm * TAU / 60.0, torque * rpm * TAU / 60.0) };
-    (0..n)
-        .map(|i| {
-            let m = &asm.members[i];
+    let is_linear = |x: usize| linear.get(x).copied().unwrap_or(false);
+    let (w_in, p_in) = if is_linear(driver) {
+        (rpm, torque * rpm / 1000.0)
+    } else {
+        (rpm * TAU / 60.0, torque * rpm * TAU / 60.0)
+    };
+    asm.members
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
             let mut st = MemberState {
                 member: i,
                 body: m.body,
                 reached: false,
-                linear: linear[i],
+                linear: is_linear(i),
                 rpm: 0.0,
                 linear_speed: None,
                 direction: None,
@@ -615,7 +815,7 @@ pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Eff
                 path: Vec::new(),
                 note: None,
             };
-            let Some(s) = w.speed[i] else {
+            let Some(s) = w.speed.get(i).copied().flatten() else {
                 st.note = Some(if driver >= n {
                     format!("there is no member {}", driver + 1)
                 } else {
@@ -627,7 +827,7 @@ pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Eff
             st.direction = Some(Direction::of(s));
             st.path = w.path(i);
             let v = s * w_in;
-            if linear[i] {
+            if is_linear(i) {
                 st.linear_speed = Some(v);
             } else {
                 st.rpm = v * 60.0 / TAU;
@@ -635,7 +835,7 @@ pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Eff
             if let Some(c) = &w.conflict {
                 st.locked = true;
                 st.note = Some(c.clone());
-            } else if let Some(x) = std::iter::once(i).chain(st.path.iter().map(|s| s.from)).find(|x| asm.members[*x].grounded) {
+            } else if let Some(x) = std::iter::once(i).chain(st.path.iter().map(|s| s.from)).find(|x| asm.members.get(*x).is_some_and(|m| m.grounded)) {
                 st.locked = true;
                 st.note = Some(format!("member {} is held (grounded): nothing it joins turns", x + 1));
             } else if let Some(sl) = st.path.iter().find(|s| s.self_locking && s.efficiency == 0.0) {
@@ -646,19 +846,19 @@ pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Eff
             if st.locked {
                 st.rpm = 0.0;
                 st.linear_speed = st.linear_speed.map(|_| 0.0);
-                st.force = linear[i].then_some(0.0);
+                st.force = is_linear(i).then_some(0.0);
                 return st;
             }
             st.efficiency = st.path.iter().map(|s| s.efficiency).product();
             st.power = p_in * st.efficiency;
             if v.abs() > 1e-15 {
-                if linear[i] {
+                if is_linear(i) {
                     // mm/s → m/s.
                     st.force = Some(st.power / (v / 1000.0));
                 } else {
                     st.torque = st.power / v;
                 }
-            } else if linear[i] {
+            } else if is_linear(i) {
                 st.force = Some(0.0);
             }
             st
@@ -668,31 +868,69 @@ pub fn drive_table(asm: &Assembly, driver: usize, rpm: f64, torque: f64, e: &Eff
 
 /// The meshes from `driver` to `output` (shared shafts left out), each with its own ratio: the
 /// stages of a gearbox. Their ratios multiply to the overall one.
-pub fn stage_ratios(asm: &Assembly, driver: usize, output: usize, e: &Efficiencies) -> Result<Vec<Step>, String> {
-    Ok(ratio_between_with(asm, driver, output, e)?.path.into_iter().filter(|s| s.kind != StepKind::Shaft).collect())
+pub fn stage_ratios(
+    asm: &Assembly,
+    driver: usize,
+    output: usize,
+    e: &Efficiencies,
+) -> Result<Vec<Step>, String> {
+    Ok(ratio_between_with(asm, driver, output, e)?
+        .path
+        .into_iter()
+        .filter(|s| s.kind != StepKind::Shaft)
+        .collect())
 }
 
 /// The overall ratio from `driver` to `output`, its stages, and, given a `target` reduction
-/// |ω_in / ω_out| (for a rack output: mm per turn), the error against it with a note.
-pub fn overall_ratio(asm: &Assembly, driver: usize, output: usize, target: Option<f64>, e: &Efficiencies) -> Result<OverallRatio, String> {
+/// `|ω_in / ω_out|` (for a rack output: mm per turn), the error against it with a note.
+pub fn overall_ratio(
+    asm: &Assembly,
+    driver: usize,
+    output: usize,
+    target: Option<f64>,
+    e: &Efficiencies,
+) -> Result<OverallRatio, String> {
     let report = ratio_between_with(asm, driver, output, e)?;
-    let stages = report.path.iter().filter(|s| s.kind != StepKind::Shaft).cloned().collect();
-    let got = report.mm_per_rev.map(f64::abs).unwrap_or(report.reduction);
+    let stages = report
+        .path
+        .iter()
+        .filter(|s| s.kind != StepKind::Shaft)
+        .cloned()
+        .collect();
+    let got = report.mm_per_rev.map_or(report.reduction, f64::abs);
     let (error, note) = match target {
         Some(t) if t > 0.0 && t.is_finite() => {
             let err = (got - t) / t;
-            let what = if report.mm_per_rev.is_some() { "travel per turn" } else { "reduction" };
+            let what = if report.mm_per_rev.is_some() {
+                "travel per turn"
+            } else {
+                "reduction"
+            };
             let note = if err.abs() < 1e-9 {
                 format!("the {what} is {got:.6}: exactly the target")
             } else {
-                format!("the {what} is {got:.6} against a target of {t:.6}: {:+.3}% off", err * 100.0)
+                format!(
+                    "the {what} is {got:.6} against a target of {t:.6}: {:+.3}% off",
+                    err * 100.0
+                )
             };
             (Some(err), Some(note))
         }
-        Some(t) => (None, Some(format!("a target of {t} isn't a ratio: give a positive number"))),
+        Some(t) => (
+            None,
+            Some(format!(
+                "a target of {t} isn't a ratio: give a positive number"
+            )),
+        ),
         None => (None, None),
     };
-    Ok(OverallRatio { report, stages, target, error, note })
+    Ok(OverallRatio {
+        report,
+        stages,
+        target,
+        error,
+        note,
+    })
 }
 
 fn hunting_notes(c: &mut MeshCheck) {
@@ -703,7 +941,7 @@ fn hunting_notes(c: &mut MeshCheck) {
     if f > 1 {
         c.notes.push(format!(
             "{za} and {zb} teeth share a factor of {f}: each tooth meets only {} of its mate's {zb} teeth, so wear and any tooth error repeat; a tooth more or less on one gear makes a hunting-tooth pair",
-            zb / f
+            zb.checked_div(f).unwrap_or(zb)
         ));
     }
 }
@@ -711,9 +949,13 @@ fn hunting_notes(c: &mut MeshCheck) {
 fn contact_notes(c: &mut MeshCheck) {
     if let Some(e) = c.total_contact_ratio.or(c.contact_ratio) {
         if e < 1.0 {
-            c.notes.push(format!("contact ratio {e:.3} is below 1: the teeth lose contact between pairs"));
+            c.notes.push(format!(
+                "contact ratio {e:.3} is below 1: the teeth lose contact between pairs"
+            ));
         } else if e < 1.2 {
-            c.notes.push(format!("contact ratio {e:.3} is below 1.2: rough, noisy running"));
+            c.notes.push(format!(
+                "contact ratio {e:.3} is below 1.2: rough, noisy running"
+            ));
         }
     }
 }
@@ -722,11 +964,14 @@ fn contact_notes(c: &mut MeshCheck) {
 /// hunting-tooth check. Contact ratios need the teeth's geometry: see [`plan_mesh_checks`].
 pub fn mesh_checks(asm: &Assembly, e: &Efficiencies) -> Vec<MeshCheck> {
     let mut v = Vec::new();
-    for k in 0..asm.links.len() {
+    for (k, link) in asm.links.iter().enumerate() {
         let (kind, teeth, _) = classify(asm, k, e);
         let StepKind::Mesh(kind) = kind else { continue };
-        let members = asm.links[k].members();
-        let ratio = teeth.map(|(a, b)| f64::from(b) / f64::from(a.max(1))).unwrap_or_else(|| asm.links[k].ratio().abs().recip());
+        let members = link.members();
+        let ratio = teeth.map_or_else(
+            || link.ratio().abs().recip(),
+            |(a, b)| f64::from(b) / f64::from(a.max(1)),
+        );
         let mut c = MeshCheck {
             link: Some(k),
             gears: None,
@@ -759,7 +1004,9 @@ pub fn plan_mesh_checks(spec: &Spec, p: &Plan) -> Vec<MeshCheck> {
         use crate::gear::plan::train::LinkKind;
         let mut v = Vec::new();
         for l in t.links.iter().filter(|l| l.kind != LinkKind::Compound) {
-            let (Some(ga), Some(gb)) = (t.gears.get(l.a), t.gears.get(l.b)) else { continue };
+            let (Some(ga), Some(gb)) = (t.gears.get(l.a), t.gears.get(l.b)) else {
+                continue;
+            };
             let member = |g: usize| member_of_gear(p, g).unwrap_or(g);
             let members = (member(l.a), member(l.b));
             let link = p.assembly.links.iter().position(|x| {
@@ -768,7 +1015,11 @@ pub fn plan_mesh_checks(spec: &Spec, p: &Plan) -> Vec<MeshCheck> {
                     (a, b) == members || (b, a) == members
                 }
             });
-            let kind = if l.kind == LinkKind::Internal { MeshKind::Internal } else { e.parallel };
+            let kind = if l.kind == LinkKind::Internal {
+                MeshKind::Internal
+            } else {
+                e.parallel
+            };
             let pair = format!("gears {}–{}", l.a + 1, l.b + 1);
             let contact = fact(p, &format!("{pair} contact ratio"));
             let total = fact(p, &format!("{pair} total contact ratio")).or(contact);
@@ -794,7 +1045,9 @@ pub fn plan_mesh_checks(spec: &Spec, p: &Plan) -> Vec<MeshCheck> {
     let mut v = mesh_checks(&p.assembly, &e);
     for c in &mut v {
         let (contact, total) = match spec.kind {
-            Kind::Planetary if c.kind == MeshKind::Internal => (fact(p, "planet–ring contact ratio"), None),
+            Kind::Planetary if c.kind == MeshKind::Internal => {
+                (fact(p, "planet–ring contact ratio"), None)
+            }
             Kind::Planetary => (fact(p, "sun–planet contact ratio"), None),
             _ => (fact(p, "contact ratio"), fact(p, "total contact ratio")),
         };

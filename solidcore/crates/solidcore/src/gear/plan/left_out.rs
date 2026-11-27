@@ -13,35 +13,57 @@ use super::{Kind, Plan, Spec};
 /// One option (or a few fields that go together) that a type may leave out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opt {
+    /// `tip_round`: rounded tooth tips.
     TipRound,
+    /// `xy_compensation`: horizontal-expansion compensation.
     XyCompensation,
+    /// `elephant_foot`: the first layers' relief.
     ElephantFoot,
+    /// `nozzle`: the printer's nozzle size.
     Nozzle,
+    /// `clearance`: the root clearance.
     Clearance,
+    /// `tip_shortening`.
     TipShortening,
+    /// `tip_diameter`: gear 1's tip diameter.
     TipDiameter,
+    /// `tip_diameter2`: gear 2's tip diameter.
     TipDiameter2,
+    /// `tip_relief`.
     TipRelief,
+    /// `crowning`.
     Crowning,
+    /// `backlash2`: gear 2's own backlash.
     Backlash2,
     /// `face_width2` and `face_offset2`.
     Face2,
+    /// `bore`: gear 1's bore.
     Bore,
+    /// `hub_diameter`.
     HubDiameter,
+    /// `hub_length`.
     HubLength,
     /// `holes` (and `hole_diameter` with them).
     Holes,
+    /// `shaft_front`: gear 1's integral shaft on its front.
     FrontShaft,
+    /// `shaft_back`: gear 1's integral shaft on its back.
     BackShaft,
     /// `hardware`: set screws, nut traps, inserts, clamp slit and screw, bearing pocket.
     Hardware,
+    /// `bore2`: gear 2's bore.
     Bore2,
+    /// `shaft2_front`: gear 2's integral shaft on its front.
     FrontShaft2,
+    /// `shaft2_back`: gear 2's integral shaft on its back.
     BackShaft2,
+    /// `hardware2`: gear 2's hardware.
     Hardware2,
     /// `tooth_chamfer_front` and `tooth_chamfer_back`.
     ToothChamfers,
+    /// `bore_chamfer`.
     BoreChamfer,
+    /// `hub_chamfer`.
     HubChamfer,
 }
 
@@ -105,7 +127,16 @@ impl Opt {
 
     /// Gear 2's (mate, planets, the worm, the ring gear of a hypoid set, a spline's hub).
     pub fn second(self) -> bool {
-        matches!(self, Opt::TipDiameter2 | Opt::Backlash2 | Opt::Face2 | Opt::Bore2 | Opt::FrontShaft2 | Opt::BackShaft2 | Opt::Hardware2)
+        matches!(
+            self,
+            Opt::TipDiameter2
+                | Opt::Backlash2
+                | Opt::Face2
+                | Opt::Bore2
+                | Opt::FrontShaft2
+                | Opt::BackShaft2
+                | Opt::Hardware2
+        )
     }
 
     /// Part of the tooth form (the rest make the body round the teeth).
@@ -130,7 +161,12 @@ impl Opt {
     /// or `bearing_fit` alone don't count).
     pub fn is_set(self, s: &Spec) -> bool {
         let hardware = |h: &crate::gear::hub::Hardware| {
-            h.set_screw > 0.0 || h.nut_width > 0.0 || h.insert_diameter > 0.0 || h.clamp_slit > 0.0 || h.clamp_screw > 0.0 || h.bearing_od > 0.0
+            h.set_screw > 0.0
+                || h.nut_width > 0.0
+                || h.insert_diameter > 0.0
+                || h.clamp_slit > 0.0
+                || h.clamp_screw > 0.0
+                || h.bearing_od > 0.0
         };
         match self {
             Opt::TipRound => s.tip_round > 0.0,
@@ -156,7 +192,9 @@ impl Opt {
             Opt::FrontShaft2 => s.shaft2_front.exists(),
             Opt::BackShaft2 => s.shaft2_back.exists(),
             Opt::Hardware2 => hardware(&s.hardware2),
-            Opt::ToothChamfers => s.tooth_chamfer_front.size > 0.0 || s.tooth_chamfer_back.size > 0.0,
+            Opt::ToothChamfers => {
+                s.tooth_chamfer_front.size > 0.0 || s.tooth_chamfer_back.size > 0.0
+            }
             Opt::BoreChamfer => s.bore_chamfer > 0.0,
             Opt::HubChamfer => s.hub_chamfer > 0.0,
         }
@@ -168,16 +206,27 @@ impl Opt {
 /// ("… left out (why)").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Why {
+    /// The reason, for the warning.
     pub reason: &'static str,
+    /// It doesn't apply to the teeth (else it is left out of the body).
     pub teeth: bool,
 }
 
+// (Wrapped: every arm of [`why_left_out`] is an `Option<Why>`.)
+#[allow(clippy::unnecessary_wraps)]
 const fn teeth(reason: &'static str) -> Option<Why> {
-    Some(Why { reason, teeth: true })
+    Some(Why {
+        reason,
+        teeth: true,
+    })
 }
 
+#[allow(clippy::unnecessary_wraps)]
 const fn body(reason: &'static str) -> Option<Why> {
-    Some(Why { reason, teeth: false })
+    Some(Why {
+        reason,
+        teeth: false,
+    })
 }
 
 const OWN_FORM: Option<Why> = teeth("they have their own form");
@@ -186,14 +235,20 @@ const NO_MATE: Option<Why> = body("there is no gear 2: mating teeth 0");
 
 /// Why the spec's type leaves `o` out, or `None` when it uses it.
 pub fn why_left_out(s: &Spec, o: Opt) -> Option<Why> {
-    use Opt::*;
+    use Opt::{
+        BackShaft, BackShaft2, Backlash2, Bore, Bore2, BoreChamfer, Clearance, Face2, FrontShaft,
+        FrontShaft2, Hardware, Hardware2, Holes, HubChamfer, HubDiameter, HubLength, TipDiameter,
+        TipDiameter2, TipShortening, ToothChamfers, XyCompensation,
+    };
     // Involute teeth cut from the spec's own rack: the clearance, the tip shortening and the
     // horizontal-expansion compensation (`Spec::involute`) reach them, nothing else.
     let rack_only = matches!(o, Clearance | TipShortening | XyCompensation);
     if s.train.is_some() {
         // Gear 1 takes gear 1's options, every other gear gear 2's.
         return match o {
-            TipDiameter | TipDiameter2 | Face2 => body("a gear train keeps the rack's tips and one face width"),
+            TipDiameter | TipDiameter2 | Face2 => {
+                body("a gear train keeps the rack's tips and one face width")
+            }
             _ => None,
         };
     }
@@ -224,16 +279,14 @@ pub fn why_left_out(s: &Spec, o: Opt) -> Option<Why> {
             _ => body("a rack is a plain toothed bar"),
         },
         Kind::Bevel | Kind::SpiralBevel | Kind::BevelPlanetary => match o {
-            Bore | Bore2 | HubDiameter | HubLength | FrontShaft | BackShaft | FrontShaft2 | BackShaft2 => None,
+            Bore | Bore2 | HubDiameter | HubLength | FrontShaft | BackShaft | FrontShaft2 | BackShaft2 | Face2 => None,
             ToothChamfers | BoreChamfer | HubChamfer => body("chamfers are not built on bevel gears: their ends are cones"),
-            Face2 => None,
             _ if o.tooth_form() => teeth("bevel teeth are cut by their own crown gear"),
             _ => body("bevel gears take a hub, bores and shafts only"),
         },
         Kind::Hypoid => match o {
-            Bore | Bore2 | HubDiameter | HubLength => None,
             // `face_width` is the ring gear's, `face_width2` and `face_offset2` the pinion's.
-            Face2 => None,
+            Bore | Bore2 | HubDiameter | HubLength | Face2 => None,
             _ if o.tooth_form() => teeth("hypoid teeth are generated from the ring gear's form"),
             _ => body("a hypoid set takes bores and the pinion's shank (hub diameter and length) only"),
         },
@@ -289,7 +342,11 @@ pub fn uses(s: &Spec, o: Opt) -> bool {
 
 /// Warns once a group (one reason) about the options that are set and left out.
 pub(crate) fn left_out(s: &Spec, p: &mut Plan) {
-    let what = if s.train.is_some() { "gear train".to_string() } else { s.kind.label().to_lowercase() };
+    let what = if s.train.is_some() {
+        "gear train".to_string()
+    } else {
+        s.kind.label().to_lowercase()
+    };
     // A spline's two members are its shaft and its hub: their options aren't told apart.
     let qualify = s.kind != Kind::Spline;
     let mut groups: Vec<(Why, Vec<String>)> = Vec::new();
@@ -297,8 +354,14 @@ pub(crate) fn left_out(s: &Spec, p: &mut Plan) {
         if !o.is_set(s) {
             continue;
         }
-        let Some(why) = why_left_out(s, o) else { continue };
-        let label = if o.second() && (qualify || o == Opt::Bore2) { format!("gear 2's {}", o.label()) } else { o.label().to_string() };
+        let Some(why) = why_left_out(s, o) else {
+            continue;
+        };
+        let label = if o.second() && (qualify || o == Opt::Bore2) {
+            format!("gear 2's {}", o.label())
+        } else {
+            o.label().to_string()
+        };
         match groups.iter_mut().find(|(w, _)| *w == why) {
             Some((_, list)) => {
                 if !list.contains(&label) {
@@ -310,9 +373,17 @@ pub(crate) fn left_out(s: &Spec, p: &mut Plan) {
     }
     for (why, list) in groups {
         if why.teeth {
-            p.warn(format!("{what}: {} don't apply to its teeth ({}); left out", list.join(", "), why.reason));
+            p.warn(format!(
+                "{what}: {} don't apply to its teeth ({}); left out",
+                list.join(", "),
+                why.reason
+            ));
         } else {
-            p.warn(format!("{what}: {} left out ({})", list.join(", "), why.reason));
+            p.warn(format!(
+                "{what}: {} left out ({})",
+                list.join(", "),
+                why.reason
+            ));
         }
     }
 }

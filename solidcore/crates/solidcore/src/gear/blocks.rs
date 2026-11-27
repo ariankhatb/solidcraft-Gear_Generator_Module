@@ -15,15 +15,20 @@
 //!   turn at another speed than the shaft's gears (an idler, a gear driven back at another
 //!   ratio) is not joined to it: it turns free on the shaft, bored [`FREE_FIT`] over its Ø.
 
-use crate::gear::axes::{Axis, add, cross, dot, len, mul, sub, unit};
+use crate::gear::axes::{add, cross, dot, len, mul, sub, unit, Axis};
 use crate::gear::items::{
-    ANGLE_TOL, BevelStyle, BlockSettings, Bore, FacePreset, FaceSides, GearGeom, GearItem, GearRef, GearSettings, ItemKind, ItemLink, LinkKind,
-    ModuleBlock, ShaftMode, Thing, face_extent, gear_geoms, resolve_module, tol,
+    face_extent, gear_geoms, resolve_module, tol, BevelStyle, BlockSettings, Bore, FacePreset,
+    FaceSides, GearGeom, GearItem, GearRef, GearSettings, ItemKind, ItemLink, LinkKind,
+    ModuleBlock, ShaftMode, Thing, ANGLE_TOL,
 };
 use crate::gear::plan::Spec;
 use crate::gear::sketch_rules::auto_module;
 
 type V = [f64; 3];
+
+/// One axis of a block's shafts: a point on it, its direction, its gears, and how far they reach
+/// along it each way (and whether that end stops at a bevel gear's apex side).
+type AxisRun = (V, V, Vec<GearRef>, (f64, bool), (f64, bool));
 
 fn positive(v: Option<f64>) -> Option<f64> {
     v.filter(|x| x.is_finite() && *x > 0.0)
@@ -38,7 +43,13 @@ pub fn block_of(blocks: &[ModuleBlock], item: usize) -> Option<usize> {
 fn takes_helix(kind: ItemKind) -> bool {
     matches!(
         kind,
-        ItemKind::Spur | ItemKind::Helical | ItemKind::Herringbone | ItemKind::Compound | ItemKind::Internal | ItemKind::Rack | ItemKind::Planetary
+        ItemKind::Spur
+            | ItemKind::Helical
+            | ItemKind::Herringbone
+            | ItemKind::Compound
+            | ItemKind::Internal
+            | ItemKind::Rack
+            | ItemKind::Planetary
     )
 }
 
@@ -52,9 +63,7 @@ fn takes_helix(kind: ItemKind) -> bool {
 pub fn block_settings(b: &BlockSettings, kind: ItemKind, s: &GearSettings) -> GearSettings {
     let mut out = *s;
     if let Some(h) = b.helix.filter(|h| h.is_finite()) {
-        if s.helix.is_none()
-            && takes_helix(kind)
-        {
+        if s.helix.is_none() && takes_helix(kind) {
             out.helix = Some(h);
             out.v = s.v || b.herringbone;
         }
@@ -63,20 +72,28 @@ pub fn block_settings(b: &BlockSettings, kind: ItemKind, s: &GearSettings) -> Ge
         (out.bevel_style, out.spiral_angle) = block_spiral(b, s.bevel_style, s.spiral_angle);
     }
     if let Some(w) = positive(b.face_width) {
-        if s.face.a.is_none()
-            && s.face.b.is_none()
-        {
+        if s.face.a.is_none() && s.face.b.is_none() {
             out.face = match s.face.preset {
-                FacePreset::AOnly => FaceSides { preset: FacePreset::AOnly, a: Some(w), b: None },
-                FacePreset::BOnly => FaceSides { preset: FacePreset::BOnly, a: None, b: Some(w) },
-                _ => FaceSides { preset: FacePreset::Symmetric, a: Some(w / 2.0), b: None },
+                FacePreset::AOnly => FaceSides {
+                    preset: FacePreset::AOnly,
+                    a: Some(w),
+                    b: None,
+                },
+                FacePreset::BOnly => FaceSides {
+                    preset: FacePreset::BOnly,
+                    a: None,
+                    b: Some(w),
+                },
+                _ => FaceSides {
+                    preset: FacePreset::Symmetric,
+                    a: Some(w / 2.0),
+                    b: None,
+                },
             };
         }
     }
     if let Some(d) = positive(b.shaft_diameter) {
-        if b.shaft == ShaftMode::BoreOnly
-            && s.bore == Bore::Auto
-        {
+        if b.shaft == ShaftMode::BoreOnly && s.bore == Bore::Auto {
             out.bore = Bore::Diameter(d);
         }
     }
@@ -87,8 +104,14 @@ pub fn block_settings(b: &BlockSettings, kind: ItemKind, s: &GearSettings) -> Ge
 /// pair with no spiral angle of its own (Auto) is spiral at the block's helix angle (chevron when
 /// the block's teeth are herringbone); a spiral or chevron pair with none takes the block's
 /// angle. A pair's own spiral angle (0: straight) stays, and a block helix of 0 changes nothing.
-pub fn block_spiral(b: &BlockSettings, style: BevelStyle, spiral: Option<f64>) -> (BevelStyle, Option<f64>) {
-    let Some(h) = b.helix.filter(|h| h.is_finite() && h.abs() > 1e-9) else { return (style, spiral) };
+pub fn block_spiral(
+    b: &BlockSettings,
+    style: BevelStyle,
+    spiral: Option<f64>,
+) -> (BevelStyle, Option<f64>) {
+    let Some(h) = b.helix.filter(|h| h.is_finite() && h.abs() > 1e-9) else {
+        return (style, spiral);
+    };
     if spiral.is_some() {
         return (style, spiral);
     }
@@ -106,16 +129,20 @@ pub fn with_blocks(items: &[GearItem], blocks: &[ModuleBlock]) -> Vec<GearItem> 
         .iter()
         .enumerate()
         .map(|(i, it)| {
-            let Some(k) = block_of(blocks, i) else { return it.clone() };
-            let b = &blocks[k].settings;
+            let Some(block) = block_of(blocks, i).and_then(|k| blocks.get(k)) else {
+                return it.clone();
+            };
+            let b = &block.settings;
             let mut out = it.clone();
             let n = it.gear_count().max(it.gears.len()).max(1);
-            out.gears = (0..n).map(|g| block_settings(b, it.kind, &it.settings(g))).collect();
+            out.gears = (0..n)
+                .map(|g| block_settings(b, it.kind, &it.settings(g)))
+                .collect();
             // A bevel pair drawn as a side view is sized from its gears' teeth and module (no
             // circle gives its size): the block's module is theirs, or it is sized at the
             // stand-in module and its teeth can't be met at the block's.
             if crate::gear::items::sized_by_settings(it.kind, &it.things) {
-                if let Some(m) = blocks[k].module.filter(|m| *m > 0.0 && m.is_finite()) {
+                if let Some(m) = block.module.filter(|m| *m > 0.0 && m.is_finite()) {
                     for g in &mut out.gears {
                         g.module = Some(m);
                     }
@@ -133,7 +160,12 @@ pub fn with_blocks(items: &[GearItem], blocks: &[ModuleBlock]) -> Vec<GearItem> 
 /// in a block), where it sets them.
 pub fn block_spec(blocks: &[ModuleBlock], gears: &[GearRef], base: &Spec) -> Spec {
     let mut s = base.clone();
-    if let Some(b) = gears.iter().find_map(|r| block_of(blocks, r.item)).map(|k| &blocks[k].settings) {
+    if let Some(b) = gears
+        .iter()
+        .find_map(|r| block_of(blocks, r.item))
+        .and_then(|k| blocks.get(k))
+        .map(|b| &b.settings)
+    {
         if let Some(pa) = positive(b.pressure_angle) {
             s.pressure_angle = pa;
         }
@@ -146,8 +178,16 @@ pub fn block_spec(blocks: &[ModuleBlock], gears: &[GearRef], base: &Spec) -> Spe
 
 /// Which items each tooth chamfer goes on: each block's own (its members), and the set's
 /// (`set`, mm) on every item in no block with a chamfer of its own. Sizes of 0 are left out.
-pub fn chamfer_groups(count: usize, blocks: &[ModuleBlock], set: Option<f64>) -> Vec<(f64, Vec<usize>)> {
-    let own = |i: usize| block_of(blocks, i).and_then(|k| positive(blocks[k].settings.tooth_chamfer));
+pub fn chamfer_groups(
+    count: usize,
+    blocks: &[ModuleBlock],
+    set: Option<f64>,
+) -> Vec<(f64, Vec<usize>)> {
+    let own = |i: usize| {
+        block_of(blocks, i)
+            .and_then(|k| blocks.get(k))
+            .and_then(|b| positive(b.settings.tooth_chamfer))
+    };
     let mut out = Vec::new();
     if let Some(c) = positive(set) {
         let rest: Vec<usize> = (0..count).filter(|i| own(*i).is_none()).collect();
@@ -156,8 +196,12 @@ pub fn chamfer_groups(count: usize, blocks: &[ModuleBlock], set: Option<f64>) ->
         }
     }
     for (k, b) in blocks.iter().enumerate() {
-        let Some(c) = positive(b.settings.tooth_chamfer) else { continue };
-        let members: Vec<usize> = (0..count).filter(|i| block_of(blocks, *i) == Some(k)).collect();
+        let Some(c) = positive(b.settings.tooth_chamfer) else {
+            continue;
+        };
+        let members: Vec<usize> = (0..count)
+            .filter(|i| block_of(blocks, *i) == Some(k))
+            .collect();
         if !members.is_empty() {
             out.push((c, members));
         }
@@ -169,7 +213,17 @@ pub fn chamfer_groups(count: usize, blocks: &[ModuleBlock], set: Option<f64>) ->
 /// no gears) with their places kept: a pass over every gear of a set (the tooth chamfer) then
 /// reaches only those.
 pub fn only_items(items: &[GearItem], keep: &[usize]) -> Vec<GearItem> {
-    items.iter().enumerate().map(|(i, it)| if keep.contains(&i) { it.clone() } else { GearItem::new(&it.id, ItemKind::Spur) }).collect()
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| {
+            if keep.contains(&i) {
+                it.clone()
+            } else {
+                GearItem::new(&it.id, ItemKind::Spur)
+            }
+        })
+        .collect()
 }
 
 /// A shaft a block with a shaft Ø makes along one axis its gears are on.
@@ -182,7 +236,9 @@ pub struct BlockShaft {
     /// Its ends (world): over the gears' faces and a margin past them (the shaft Ø, at least 3
     /// mm), or out to the bearing points picked on the axis.
     pub a: V,
+    /// Its other end (world).
     pub b: V,
+    /// Its diameter (the block's Ø, mm).
     pub diameter: f64,
     /// The block's gears on this axis that the links make turn at another speed than `gears`:
     /// not joined to the shaft, each turning free on it in a bore [`FREE_FIT`] over its Ø.
@@ -193,6 +249,7 @@ pub struct BlockShaft {
 }
 
 impl BlockShaft {
+    /// Its length from end to end (mm).
     pub fn length(&self) -> f64 {
         len(sub(self.b, self.a))
     }
@@ -213,11 +270,17 @@ fn coaxial(o: V, u: V, p: V, w: V, t: f64) -> bool {
 /// a Shaft item's line, or a parallel-axis gear's drawn shaft line.
 fn line_on(items: &[GearItem], o: V, u: V, t: f64) -> Option<usize> {
     items.iter().position(|it| {
-        matches!(it.kind, ItemKind::Shaft | ItemKind::Spur | ItemKind::Helical | ItemKind::Herringbone | ItemKind::Compound)
-            && it.things.iter().any(|x| match x {
-                Thing::Line { a, b, .. } => unit(sub(*b, *a)).is_some_and(|w| coaxial(o, u, *a, w, t)),
-                _ => false,
-            })
+        matches!(
+            it.kind,
+            ItemKind::Shaft
+                | ItemKind::Spur
+                | ItemKind::Helical
+                | ItemKind::Herringbone
+                | ItemKind::Compound
+        ) && it.things.iter().any(|x| match x {
+            Thing::Line { a, b, .. } => unit(sub(*b, *a)).is_some_and(|w| coaxial(o, u, *a, w, t)),
+            _ => false,
+        })
     })
 }
 
@@ -232,7 +295,7 @@ fn apex_side(it: &GearItem, geos: &[GearGeom], g: usize, r: f64) -> Option<(f64,
     if it.kind != ItemKind::Bevel || geos.len() != 2 {
         return None;
     }
-    let (me, mate) = (&geos[g], &geos[1 - g]);
+    let (me, mate) = (geos.get(g)?, geos.get(1_usize.checked_sub(g)?)?);
     let (u, v) = (unit(me.axis)?, unit(mate.axis)?);
     let n = cross(u, v);
     let nn = dot(n, n);
@@ -247,8 +310,14 @@ fn apex_side(it: &GearItem, geos: &[GearGeom], g: usize, r: f64) -> Option<(f64,
         return None;
     }
     let apex = add(me.centre, mul(u, t));
-    let theta = dot(unit(sub(me.centre, apex))?, unit(sub(mate.centre, apex))?).clamp(-1.0, 1.0).acos();
-    let clear = if theta >= std::f64::consts::FRAC_PI_2 { r / (0.5 * theta).tan() } else { 2.0 * r / theta.sin().max(1e-6) } + GAP;
+    let theta = dot(unit(sub(me.centre, apex))?, unit(sub(mate.centre, apex))?)
+        .clamp(-1.0, 1.0)
+        .acos();
+    let clear = if theta >= std::f64::consts::FRAC_PI_2 {
+        r / (0.5 * theta).tan()
+    } else {
+        2.0 * r / theta.sin().max(1e-6)
+    } + GAP;
     Some((t.signum(), (t.abs() - clear).max(0.0)))
 }
 
@@ -267,44 +336,81 @@ pub const FREE_FIT: f64 = 0.2;
 /// [`block_shafts`] with the request's links: of the gears on one axis, those the links make
 /// turn at another speed (or the other way) than the most of them are `free` on the shaft, not
 /// on it. Gears the links don't relate to those stay on it.
-pub fn block_shafts_linked(items: &[GearItem], links: &[ItemLink], blocks: &[ModuleBlock]) -> Vec<BlockShaft> {
+pub fn block_shafts_linked(
+    items: &[GearItem],
+    links: &[ItemLink],
+    blocks: &[ModuleBlock],
+) -> Vec<BlockShaft> {
     let items = with_blocks(items, blocks);
     let turning = turnings(&items, links);
     let mut out = Vec::new();
     for (k, b) in blocks.iter().enumerate() {
-        let Some(d) = positive(b.settings.shaft_diameter).filter(|_| b.settings.shaft == ShaftMode::Make) else { continue };
-        let mut members: Vec<usize> = b.members.iter().copied().filter(|i| block_of(blocks, *i) == Some(k) && *i < items.len()).collect();
+        let Some(d) =
+            positive(b.settings.shaft_diameter).filter(|_| b.settings.shaft == ShaftMode::Make)
+        else {
+            continue;
+        };
+        let mut members: Vec<usize> = b
+            .members
+            .iter()
+            .copied()
+            .filter(|i| block_of(blocks, *i) == Some(k) && *i < items.len())
+            .collect();
         members.sort_unstable();
         members.dedup();
         // The module the faces are reached at where a gear gives none: the block's, else the
         // Auto one for its gears (as the planning works it out).
         let auto = || {
-            let ds: Vec<(f64, f64)> = members.iter().flat_map(|i| gear_geoms(&items[*i])).filter_map(|g| g.radius.map(|r| (2.0 * r, 1.0))).collect();
+            let ds: Vec<(f64, f64)> = members
+                .iter()
+                .filter_map(|i| items.get(*i))
+                .flat_map(gear_geoms)
+                .filter_map(|g| g.radius.map(|r| (2.0 * r, 1.0)))
+                .collect();
             (!ds.is_empty()).then(|| auto_module(&ds, 8).0)
         };
         let block_module = positive(b.module).or_else(auto);
         // Each axis: a point on it, its direction, its gears, how far they reach along it, and
         // whether each end stops at a bevel gear's apex side (no margin past it there).
-        let mut axes: Vec<(V, V, Vec<GearRef>, (f64, bool), (f64, bool))> = Vec::new();
+        let mut axes: Vec<AxisRun> = Vec::new();
         for &i in &members {
-            let it = &items[i];
+            let Some(it) = items.get(i) else { continue };
             let geos = gear_geoms(it);
             for (g, geo) in geos.iter().enumerate() {
-                let Some(w) = unit(geo.axis).filter(|_| on_a_shaft(it, geo)) else { continue };
+                let Some(w) = unit(geo.axis).filter(|_| on_a_shaft(it, geo)) else {
+                    continue;
+                };
                 let s = it.settings(g);
-                let m = resolve_module(blocks, i, &s).module.or(block_module).unwrap_or(1.0);
+                let m = resolve_module(blocks, i, &s)
+                    .module
+                    .or(block_module)
+                    .unwrap_or(1.0);
                 let (fa, fb) = face_extent(&s, m);
                 let t = tol(geo.radius.unwrap_or(1.0));
-                let at = match axes.iter().position(|(o, u, ..)| coaxial(*o, *u, geo.centre, w, t)) {
-                    Some(x) => x,
-                    None => {
-                        axes.push((geo.centre, w, Vec::new(), (f64::INFINITY, false), (f64::NEG_INFINITY, false)));
-                        axes.len() - 1
-                    }
+                let at = if let Some(x) = axes
+                    .iter()
+                    .position(|(o, u, ..)| coaxial(*o, *u, geo.centre, w, t))
+                {
+                    x
+                } else {
+                    axes.push((
+                        geo.centre,
+                        w,
+                        Vec::new(),
+                        (f64::INFINITY, false),
+                        (f64::NEG_INFINITY, false),
+                    ));
+                    axes.len() - 1
                 };
-                let (o, u, gears, lo, hi) = &mut axes[at];
+                let Some((o, u, gears, lo, hi)) = axes.get_mut(at) else {
+                    continue;
+                };
                 let c = dot(sub(geo.centre, *o), *u);
-                let (mut ahead, mut behind) = if dot(w, *u) >= 0.0 { (fa, fb) } else { (fb, fa) };
+                let (mut ahead, mut behind) = if dot(w, *u) >= 0.0 {
+                    (fa, fb)
+                } else {
+                    (fb, fa)
+                };
                 // A bevel gear's shaft stops on its apex side short of where its mate's shaft
                 // crosses (run on, the two would cut each other back off both gears), with no
                 // margin past it there. It runs on out of the gear's back.
@@ -332,16 +438,24 @@ pub fn block_shafts_linked(items: &[GearItem], links: &[ItemLink], blocks: &[Mod
                 .iter()
                 .flat_map(|it| it.things.iter())
                 .filter_map(|t| match t {
-                    Thing::Point { p, .. } if line.distance(*p) <= tol(d) => Some(dot(sub(*p, o), u)),
+                    Thing::Point { p, .. } if line.distance(*p) <= tol(d) => {
+                        Some(dot(sub(*p, o), u))
+                    }
                     _ => None,
                 })
                 .collect();
             let ((lo, lo_apex), (hi, hi_apex)) = (lo, hi);
             let (lo, hi) = if bearings.is_empty() {
                 let margin = d.max(3.0);
-                (if lo_apex { lo } else { lo - margin }, if hi_apex { hi } else { hi + margin })
+                (
+                    if lo_apex { lo } else { lo - margin },
+                    if hi_apex { hi } else { hi + margin },
+                )
             } else {
-                (bearings.iter().copied().fold(lo, f64::min), bearings.iter().copied().fold(hi, f64::max))
+                (
+                    bearings.iter().copied().fold(lo, f64::min),
+                    bearings.iter().copied().fold(hi, f64::max),
+                )
             };
             let (gears, free) = on_and_free(&gears, u, &items, &turning);
             out.push(BlockShaft {
@@ -385,8 +499,11 @@ pub fn shaft_ids(shafts: &[BlockShaft]) -> Vec<Option<String>> {
 /// line already there given the block's Ø.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Expanded {
+    /// The items with the blocks' settings, the Shaft items added after them.
     pub items: Vec<GearItem>,
+    /// The links, with the Shaft links joining each made shaft to its gears.
     pub links: Vec<ItemLink>,
+    /// The blocks' shafts.
     pub shafts: Vec<BlockShaft>,
     /// The Shaft items added (indices into `items`, the same order as the shafts without an
     /// `existing` line).
@@ -397,23 +514,34 @@ pub struct Expanded {
 /// each gear on its axis; one with none infers them as for any Shaft item (the gears on its line).
 pub fn expand_blocks(items: &[GearItem], links: &[ItemLink], blocks: &[ModuleBlock]) -> Expanded {
     let shafts = block_shafts_linked(items, links, blocks);
-    let mut out = Expanded { items: with_blocks(items, blocks), links: links.to_vec(), shafts: Vec::new(), added: Vec::new() };
+    let mut out = Expanded {
+        items: with_blocks(items, blocks),
+        links: links.to_vec(),
+        shafts: Vec::new(),
+        added: Vec::new(),
+    };
     let given = !links.is_empty();
     for (s, id) in shafts.iter().zip(shaft_ids(&shafts)) {
         // A free-turning gear's bore (where the gear left it on Auto) clears the shaft.
         for r in &s.free {
-            if items.get(r.item).is_some_and(|it| it.settings(r.gear).bore == Bore::Auto) {
-                let it = &mut out.items[r.item];
+            if items
+                .get(r.item)
+                .is_some_and(|it| it.settings(r.gear).bore == Bore::Auto)
+            {
+                let Some(it) = out.items.get_mut(r.item) else {
+                    continue;
+                };
                 while it.gears.len() <= r.gear {
                     let next = it.settings(it.gears.len());
                     it.gears.push(next);
                 }
-                it.gears[r.gear].bore = Bore::Diameter(s.diameter + FREE_FIT);
+                if let Some(g) = it.gears.get_mut(r.gear) {
+                    g.bore = Bore::Diameter(s.diameter + FREE_FIT);
+                }
             }
         }
-        match s.existing {
-            Some(e) => {
-                let it = &mut out.items[e];
+        if let Some(e) = s.existing {
+            if let Some(it) = out.items.get_mut(e) {
                 if it.shaft_diameter.is_none() {
                     it.shaft_diameter = Some(s.diameter);
                 }
@@ -422,24 +550,35 @@ pub fn expand_blocks(items: &[GearItem], links: &[ItemLink], blocks: &[ModuleBlo
                 if it.kind == ItemKind::Shaft {
                     reach_over(it, s.a, s.b);
                 }
-                if given {
-                    let from = GearRef::new(e, 0);
-                    for r in s.gears.iter().filter(|r| r.item != e) {
-                        if !out.links.iter().any(|l| l.kind == LinkKind::Shaft && ((l.a == from && l.b == *r) || (l.b == from && l.a == *r))) {
-                            out.links.push(ItemLink { a: from, b: *r, kind: LinkKind::Shaft });
-                        }
+            }
+            if given {
+                let from = GearRef::new(e, 0);
+                for r in s.gears.iter().filter(|r| r.item != e) {
+                    if !out.links.iter().any(|l| {
+                        l.kind == LinkKind::Shaft
+                            && ((l.a == from && l.b == *r) || (l.b == from && l.a == *r))
+                    }) {
+                        out.links.push(ItemLink {
+                            a: from,
+                            b: *r,
+                            kind: LinkKind::Shaft,
+                        });
                     }
                 }
             }
-            None => {
-                let mut it = GearItem::new(&id.unwrap_or_default(), ItemKind::Shaft).with(vec![Thing::line(s.a, s.b)]);
-                it.shaft_diameter = Some(s.diameter);
-                let at = out.items.len();
-                out.items.push(it);
-                out.added.push(at);
-                if given {
-                    out.links.extend(s.gears.iter().map(|r| ItemLink { a: GearRef::new(at, 0), b: *r, kind: LinkKind::Shaft }));
-                }
+        } else {
+            let mut it = GearItem::new(&id.unwrap_or_default(), ItemKind::Shaft)
+                .with(vec![Thing::line(s.a, s.b)]);
+            it.shaft_diameter = Some(s.diameter);
+            let at = out.items.len();
+            out.items.push(it);
+            out.added.push(at);
+            if given {
+                out.links.extend(s.gears.iter().map(|r| ItemLink {
+                    a: GearRef::new(at, 0),
+                    b: *r,
+                    kind: LinkKind::Shaft,
+                }));
             }
         }
     }
@@ -450,10 +589,21 @@ pub fn expand_blocks(items: &[GearItem], links: &[ItemLink], blocks: &[ModuleBlo
 /// Shaft item `it`'s line (its first) lengthened, along itself, to reach over `a`..`b` (points on
 /// its axis) too.
 fn reach_over(it: &mut GearItem, a: V, b: V) {
-    let Some(Thing::Line { a: la, b: lb, .. }) = it.things.iter_mut().find(|t| matches!(t, Thing::Line { .. })) else { return };
+    let Some(Thing::Line { a: la, b: lb, .. }) = it
+        .things
+        .iter_mut()
+        .find(|t| matches!(t, Thing::Line { .. }))
+    else {
+        return;
+    };
     let Some(u) = unit(sub(*lb, *la)) else { return };
     let o = *la;
-    let ts = [0.0, dot(sub(*lb, o), u), dot(sub(a, o), u), dot(sub(b, o), u)];
+    let ts = [
+        0.0,
+        dot(sub(*lb, o), u),
+        dot(sub(a, o), u),
+        dot(sub(b, o), u),
+    ];
     let lo = ts.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = ts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     *la = add(o, mul(u, lo));
@@ -469,14 +619,20 @@ fn reach_over(it: &mut GearItem, a: V, b: V) {
 /// drawn with circles a little off) can't part them.
 fn turnings(items: &[GearItem], links: &[ItemLink]) -> Vec<(GearRef, usize, f64)> {
     let geoms: Vec<Vec<GearGeom>> = items.iter().map(gear_geoms).collect();
-    let refs: Vec<GearRef> = geoms.iter().enumerate().flat_map(|(i, g)| (0..g.len()).map(move |k| GearRef::new(i, k))).collect();
+    let refs: Vec<GearRef> = geoms
+        .iter()
+        .enumerate()
+        .flat_map(|(i, g)| (0..g.len()).map(move |k| GearRef::new(i, k)))
+        .collect();
     let at = |r: GearRef| refs.iter().position(|x| *x == r);
     let geo = |r: GearRef| geoms.get(r.item).and_then(|g| g.get(r.gear));
     // Every tie: the two gears, the second's speed per unit of the first's, and whether it is
     // rigid (one shaft).
     let mut ties: Vec<(usize, usize, f64, bool)> = Vec::new();
     let mut tie = |a: GearRef, b: GearRef, kind: LinkKind| {
-        let (Some(x), Some(y), Some(ga), Some(gb)) = (at(a), at(b), geo(a), geo(b)) else { return };
+        let (Some(x), Some(y), Some(ga), Some(gb)) = (at(a), at(b), geo(a), geo(b)) else {
+            return;
+        };
         let ratio = match kind {
             LinkKind::Shaft => unit(ga.axis).zip(unit(gb.axis)).map(|(u, w)| dot(u, w)),
             LinkKind::Mesh => mesh_ratio(ga, gb),
@@ -486,11 +642,15 @@ fn turnings(items: &[GearItem], links: &[ItemLink]) -> Vec<(GearRef, usize, f64)
         }
     };
     for (i, it) in items.iter().enumerate() {
-        let n = geoms[i].len();
+        let n = geoms.get(i).map_or(0, Vec::len);
         if n < 2 || matches!(it.kind, ItemKind::Planetary | ItemKind::Shaft) {
             continue;
         }
-        let kind = if it.kind == ItemKind::Compound { LinkKind::Shaft } else { LinkKind::Mesh };
+        let kind = if it.kind == ItemKind::Compound {
+            LinkKind::Shaft
+        } else {
+            LinkKind::Mesh
+        };
         for g in 1..n {
             tie(GearRef::new(i, 0), GearRef::new(i, g), kind);
         }
@@ -502,13 +662,15 @@ fn turnings(items: &[GearItem], links: &[ItemLink]) -> Vec<(GearRef, usize, f64)
     // a set that can turn agrees with, changes nothing).
     let mut speed: Vec<Option<(usize, f64)>> = vec![None; refs.len()];
     for start in 0..refs.len() {
-        if speed[start].is_some() {
+        if speed.get(start).is_some_and(Option::is_some) {
             continue;
         }
         let mut todo = Vec::new();
         set_rigidly(&mut speed, &ties, start, (start, 1.0), &mut todo);
         while let Some(x) = todo.pop() {
-            let Some((group, sx)) = speed[x] else { continue };
+            let Some(Some((group, sx))) = speed.get(x).copied() else {
+                continue;
+            };
             for &(a, b, k, _) in &ties {
                 let (next, s) = if a == x {
                     (b, sx * k)
@@ -517,23 +679,35 @@ fn turnings(items: &[GearItem], links: &[ItemLink]) -> Vec<(GearRef, usize, f64)
                 } else {
                     continue;
                 };
-                if speed[next].is_none() {
+                if speed.get(next).is_some_and(Option::is_none) {
                     set_rigidly(&mut speed, &ties, next, (group, s), &mut todo);
                 }
             }
         }
     }
-    refs.iter().zip(speed).filter_map(|(r, s)| s.map(|(g, v)| (*r, g, v))).collect()
+    refs.iter()
+        .zip(speed)
+        .filter_map(|(r, s)| s.map(|(g, v)| (*r, g, v)))
+        .collect()
 }
 
 /// Gear `x`'s speed (its group's) set, and at once every gear rigidly tied to it (on one shaft
 /// with it, through rigid ties only) from it; each is queued in `todo`.
-fn set_rigidly(speed: &mut [Option<(usize, f64)>], ties: &[(usize, usize, f64, bool)], x: usize, at: (usize, f64), todo: &mut Vec<usize>) {
-    speed[x] = Some(at);
+fn set_rigidly(
+    speed: &mut [Option<(usize, f64)>],
+    ties: &[(usize, usize, f64, bool)],
+    x: usize,
+    at: (usize, f64),
+    todo: &mut Vec<usize>,
+) {
+    let Some(sx) = speed.get_mut(x) else { return };
+    *sx = Some(at);
     todo.push(x);
     let mut stack = vec![x];
     while let Some(y) = stack.pop() {
-        let Some((group, sy)) = speed[y] else { continue };
+        let Some(Some((group, sy))) = speed.get(y).copied() else {
+            continue;
+        };
         for &(a, b, k, _) in ties.iter().filter(|t| t.3) {
             let (next, s) = if a == y {
                 (b, sy * k)
@@ -542,8 +716,8 @@ fn set_rigidly(speed: &mut [Option<(usize, f64)>], ties: &[(usize, usize, f64, b
             } else {
                 continue;
             };
-            if speed[next].is_none() {
-                speed[next] = Some((group, s));
+            if let Some(slot) = speed.get_mut(next).filter(|v| v.is_none()) {
+                *slot = Some((group, s));
                 todo.push(next);
                 stack.push(next);
             }
@@ -558,7 +732,11 @@ fn mesh_ratio(a: &GearGeom, b: &GearGeom) -> Option<f64> {
     let (ra, rb) = (a.radius?, b.radius?);
     let (ua, ub) = (unit(a.axis)?, unit(b.axis)?);
     // Two directions square to a's axis, in its pitch circle's plane.
-    let pick = if ua[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let pick = if ua[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let e1 = unit(cross(ua, pick))?;
     let e2 = cross(ua, e1);
     let on_a = |t: f64| add(a.centre, add(mul(e1, ra * t.cos()), mul(e2, ra * t.sin())));
@@ -571,11 +749,15 @@ fn mesh_ratio(a: &GearGeom, b: &GearGeom) -> Option<f64> {
     // The nearest point: the best of 720, narrowed down about it.
     let n = 720u32;
     let step = std::f64::consts::TAU / f64::from(n);
-    let mut t = (0..n).map(|k| f64::from(k) * step).min_by(|x, y| off_b(*x).total_cmp(&off_b(*y)))?;
+    let mut t = (0..n)
+        .map(|k| f64::from(k) * step)
+        .min_by(|x, y| off_b(*x).total_cmp(&off_b(*y)))?;
     let mut h = step;
     for _ in 0..40 {
         h /= 2.0;
-        t = [t - h, t, t + h].into_iter().min_by(|x, y| off_b(*x).total_cmp(&off_b(*y)))?;
+        t = [t - h, t, t + h]
+            .into_iter()
+            .min_by(|x, y| off_b(*x).total_cmp(&off_b(*y)))?;
     }
     let p = on_a(t);
     let (va, vb) = (cross(ua, sub(p, a.centre)), cross(ub, sub(p, b.centre)));
@@ -587,7 +769,12 @@ fn mesh_ratio(a: &GearGeom, b: &GearGeom) -> Option<f64> {
 /// gears the links make turn alike about `u` are one lot; the biggest lot (the first of equal
 /// ones) is on the shaft, with every gear the links don't relate to it; the others of its group
 /// turn free.
-fn on_and_free(gears: &[GearRef], u: V, items: &[GearItem], turning: &[(GearRef, usize, f64)]) -> (Vec<GearRef>, Vec<GearRef>) {
+fn on_and_free(
+    gears: &[GearRef],
+    u: V,
+    items: &[GearItem],
+    turning: &[(GearRef, usize, f64)],
+) -> (Vec<GearRef>, Vec<GearRef>) {
     // A gear's group and its speed about `u`.
     let about = |r: GearRef| -> Option<(usize, f64)> {
         let (_, group, s) = turning.iter().find(|(x, ..)| *x == r)?;
@@ -595,7 +782,9 @@ fn on_and_free(gears: &[GearRef], u: V, items: &[GearItem], turning: &[(GearRef,
         Some((*group, s * dot(w, u)))
     };
     // (Within a part in a thousand: drawn circles in a loop can be a little off.)
-    let alike = |a: (usize, f64), b: (usize, f64)| a.0 == b.0 && (a.1 - b.1).abs() <= 1e-3 * a.1.abs().max(b.1.abs()).max(1e-12);
+    let alike = |a: (usize, f64), b: (usize, f64)| {
+        a.0 == b.0 && (a.1 - b.1).abs() <= 1e-3 * a.1.abs().max(b.1.abs()).max(1e-12)
+    };
     let mut lots: Vec<((usize, f64), usize)> = Vec::new();
     for r in gears {
         let Some(t) = about(*r) else { continue };
@@ -610,7 +799,20 @@ fn on_and_free(gears: &[GearRef], u: V, items: &[GearItem], turning: &[(GearRef,
             kept = Some(*lot);
         }
     }
-    let Some((kept, _)) = kept else { return (gears.to_vec(), Vec::new()) };
-    let free: Vec<GearRef> = gears.iter().copied().filter(|r| about(*r).is_some_and(|t| t.0 == kept.0 && !alike(t, kept))).collect();
-    (gears.iter().copied().filter(|r| !free.contains(r)).collect(), free)
+    let Some((kept, _)) = kept else {
+        return (gears.to_vec(), Vec::new());
+    };
+    let free: Vec<GearRef> = gears
+        .iter()
+        .copied()
+        .filter(|r| about(*r).is_some_and(|t| t.0 == kept.0 && !alike(t, kept)))
+        .collect();
+    (
+        gears
+            .iter()
+            .copied()
+            .filter(|r| !free.contains(r))
+            .collect(),
+        free,
+    )
 }

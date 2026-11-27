@@ -39,7 +39,9 @@ use crate::gear::plan::{Body, Frame, Kind, Op, Plan, PreviewGear, Spec, Step, Un
 pub struct BearingSize {
     /// The bore (0: not known; the shaft check is skipped).
     pub bore: f64,
+    /// The outside diameter.
     pub od: f64,
+    /// The width along the axis.
     pub width: f64,
 }
 
@@ -48,7 +50,12 @@ pub struct BearingSize {
 pub enum Seat {
     /// On member `member` (1-based: the set's bodies in their order, gear 1 first), `along` mm
     /// along its axis (signed, the axis's own direction) from the middle of its teeth.
-    Along { member: u32, along: f64 },
+    Along {
+        /// The member, 1-based.
+        member: u32,
+        /// How far along its axis from the middle of its teeth (mm, signed).
+        along: f64,
+    },
     /// A point (world coordinates, mm), moved onto the nearest member's axis.
     Point([f64; 3]),
 }
@@ -96,8 +103,9 @@ pub struct PlacedBearing {
     pub member: usize,
     /// Where it is (world): its middle on the member's axis, z along the axis.
     pub frame: Frame,
-    /// The bearing's name ("608"; "custom" for a size given) and size.
+    /// The bearing's name ("608"; "custom" for a size given).
     pub name: String,
+    /// The bearing's size.
     pub size: BearingSize,
 }
 
@@ -124,8 +132,14 @@ impl Clearance {
     pub fn chosen_bearing(&self) -> Result<Option<(String, BearingSize)>, String> {
         if let Some(name) = &self.bearing {
             return match crate::gear::hub::bearing(name) {
-                Some((bore, od, width)) => Ok(Some((name.trim().to_string(), BearingSize { bore, od, width }))),
-                None => Err(format!("clearance: no standard bearing is called '{}'", name.trim())),
+                Some((bore, od, width)) => Ok(Some((
+                    name.trim().to_string(),
+                    BearingSize { bore, od, width },
+                ))),
+                None => Err(format!(
+                    "clearance: no standard bearing is called '{}'",
+                    name.trim()
+                )),
             };
         }
         Ok(self.bearing_size.map(|b| ("custom".to_string(), b)))
@@ -136,7 +150,13 @@ impl Clearance {
 /// made).
 pub fn check(c: &Clearance) -> Result<(), String> {
     let within = |v: f64, lo: f64, hi: f64, what: &str| {
-        if v.is_finite() && (lo..=hi).contains(&v) { Ok(()) } else { Err(format!("clearance: {what} must be between {lo} and {hi} mm")) }
+        if v.is_finite() && (lo..=hi).contains(&v) {
+            Ok(())
+        } else {
+            Err(format!(
+                "clearance: {what} must be between {lo} and {hi} mm"
+            ))
+        }
     };
     within(c.radial, 0.0, 50.0, "the radial clearance")?;
     within(c.axial, 0.0, 50.0, "the axial clearance")?;
@@ -166,7 +186,9 @@ pub fn check(c: &Clearance) -> Result<(), String> {
     }
     for (i, seat) in c.seats.iter().enumerate() {
         let ok = match seat {
-            Seat::Along { member, along } => *member >= 1 && along.is_finite() && along.abs() <= 1e5,
+            Seat::Along { member, along } => {
+                *member >= 1 && along.is_finite() && along.abs() <= 1e5
+            }
             Seat::Point(p) => p.iter().all(|v| v.is_finite() && v.abs() <= 1e7),
         };
         if !ok {
@@ -193,21 +215,37 @@ pub(crate) enum Motion {
 /// How each of a whole set's bodies (in plan order) moves.
 pub(crate) fn motions(kind: Kind, bodies: &[Body]) -> Vec<Motion> {
     let n = bodies.len();
-    (0..n)
-        .map(|i| match kind {
+    let Some(first) = bodies.first() else {
+        return Vec::new();
+    };
+    let second = bodies.get(1).unwrap_or(first);
+    bodies
+        .iter()
+        .enumerate()
+        .map(|(i, b)| match kind {
             Kind::Rack => Motion::Slides,
             Kind::Internal => Motion::Ring,
             Kind::Planetary if n >= 3 && i == n - 1 => Motion::Ring,
-            Kind::Planetary if i > 0 => orbit(&bodies[0].frame, &bodies[i].frame),
+            Kind::Planetary if i > 0 => orbit(&first.frame, &b.frame),
             Kind::CycloidalDrive if n >= 2 && i == 1 => Motion::Ring,
-            Kind::CycloidalDrive if n >= 2 && i == 0 => orbit(&bodies[1].frame, &bodies[0].frame),
+            Kind::CycloidalDrive if n >= 2 && i == 0 => orbit(&second.frame, &b.frame),
             // Sun first; members off its axis are planets; on it, the ring has the sun's
             // apex-pointing z (a second sun's points the other way).
             // The carrier turns about the sun's axis.
-            Kind::BevelPlanetary if bodies[i].name.contains(crate::gear::plan::bevel_planet::CARRIER) => Motion::Turns,
+            Kind::BevelPlanetary if b.name.contains(crate::gear::plan::bevel_planet::CARRIER) => {
+                Motion::Turns
+            }
             Kind::BevelPlanetary if i > 0 => {
-                let (sun, f) = (&bodies[0].frame, &bodies[i].frame);
-                if coaxial(sun, f) { if dot(sun.z, f.z) > 0.0 { Motion::Ring } else { Motion::Turns } } else { orbit(sun, f) }
+                let (sun, f) = (&first.frame, &b.frame);
+                if coaxial(sun, f) {
+                    if dot(sun.z, f.z) > 0.0 {
+                        Motion::Ring
+                    } else {
+                        Motion::Turns
+                    }
+                } else {
+                    orbit(sun, f)
+                }
             }
             _ => Motion::Turns,
         })
@@ -218,13 +256,22 @@ fn orbit(about: &Frame, f: &Frame) -> Motion {
     let d = sub(f.origin, about.origin);
     let along = dot(d, about.z);
     let off = sub(d, mul(about.z, along));
-    Motion::Orbits { about: *about, distance: dot(off, off).sqrt() }
+    Motion::Orbits {
+        about: *about,
+        distance: dot(off, off).sqrt(),
+    }
 }
+
+/// The width of the bands along a group's axis a tilted member's need is gathered in (mm).
+const BAND: f64 = 0.05;
 
 /// The point spacing round outlines (`h`) and along sweeps (`hz`) the envelopes are sampled at
 /// for a set of module `m` and a body `span` mm long.
 pub(crate) fn spacing(m: f64, span: f64) -> (f64, f64) {
-    ((0.04 * m).clamp(0.01, 0.25), (span / 120.0).clamp(0.05, 1.0))
+    (
+        (0.04 * m).clamp(0.01, 0.25),
+        (span / 120.0).clamp(0.05, 1.0),
+    )
 }
 
 /// One axis the clearance revolves about: points of material (position along the axis,
@@ -280,7 +327,13 @@ fn group_of(groups: &mut Vec<Group>, f: &Frame) -> usize {
     if let Some(i) = groups.iter().position(|g| coaxial(&g.frame, f)) {
         return i;
     }
-    groups.push(Group { frame: *f, pts: Vec::new(), wins: Vec::new(), bands: Vec::new(), hz: 0.0 });
+    groups.push(Group {
+        frame: *f,
+        pts: Vec::new(),
+        wins: Vec::new(),
+        bands: Vec::new(),
+        hz: 0.0,
+    });
     groups.len() - 1
 }
 
@@ -349,7 +402,9 @@ fn member_follows(s: &Spec, p: &Plan, bodies: &[Body]) -> Vec<Option<MemberFollo
                 _ => return None,
             };
             let src = p.teeth.iter().find(|t| t.member == member)?;
-            let crate::gear::equations::Form::External { f, .. } = &src.form else { return None };
+            let crate::gear::equations::Form::External { f, .. } = &src.form else {
+                return None;
+            };
             let tip = format!("{{g{member}_ra}}");
             let planet = s.kind == Kind::Planetary && i > 0;
             let (r_tpl, r_at) = if planet {
@@ -361,7 +416,12 @@ fn member_follows(s: &Spec, p: &Plan, bodies: &[Body]) -> Vec<Option<MemberFollo
             } else {
                 (tip, f.ra)
             };
-            Some(MemberFollow { r_tpl, r_at, face_key: src.face_key.clone(), face: src.face })
+            Some(MemberFollow {
+                r_tpl,
+                r_at,
+                face_key: src.face_key.clone(),
+                face: src.face,
+            })
         })
         .collect()
 }
@@ -391,7 +451,10 @@ impl GroupFollow {
             };
             (k, key.clone(), *face)
         });
-        VertexFollow { r: r.map(|(_, m, ..)| (m.r_tpl.clone(), m.r_at)), z: z.filter(|(k, ..)| *k != 0.0) }
+        VertexFollow {
+            r: r.map(|(_, m, ..)| (m.r_tpl.clone(), m.r_at)),
+            z: z.filter(|(k, ..)| *k != 0.0),
+        }
     }
 }
 
@@ -405,16 +468,38 @@ pub fn clearance_body(s: &Spec, p: &mut Plan) -> Result<Body, String> {
     let (bodies, preview): (&[Body], &[PreviewGear]) = if s.only == 0 {
         (&p.bodies, &p.preview)
     } else {
-        whole = crate::gear::plan::plan(&Spec { only: 0, clearance_body: None, ..s.clone() })?;
+        whole = crate::gear::plan::plan(&Spec {
+            only: 0,
+            clearance_body: None,
+            ..s.clone()
+        })?;
         (&whole.bodies, &whole.preview)
     };
     let mut facts = Vec::new();
     let mut warnings = Vec::new();
     // (Following the formulas: only for the whole set, whose plan holds the bodies' own teeth.)
-    let follows = if s.only == 0 { member_follows(s, p, bodies) } else { vec![None; bodies.len()] };
+    let follows = if s.only == 0 {
+        member_follows(s, p, bodies)
+    } else {
+        vec![None; bodies.len()]
+    };
     let mut placed = Vec::new();
-    let built_shafts = if s.only == 0 { on_built_shaft(p) } else { vec![false; bodies.len()] };
-    let (body, follow) = build(s, &c, bodies, preview, &follows, &built_shafts, &mut facts, &mut warnings, &mut placed)?;
+    let built_shafts = if s.only == 0 {
+        on_built_shaft(p)
+    } else {
+        vec![false; bodies.len()]
+    };
+    let (body, follow) = build(
+        s,
+        &c,
+        bodies,
+        preview,
+        &follows,
+        &built_shafts,
+        &mut facts,
+        &mut warnings,
+        &mut placed,
+    )?;
     p.clearance_follow = follow;
     p.bearings = placed;
     for (label, value, unit) in facts {
@@ -427,13 +512,24 @@ pub fn clearance_body(s: &Spec, p: &mut Plan) -> Result<Body, String> {
 }
 
 fn set_name(s: &Spec) -> String {
-    if s.name.trim().is_empty() { s.kind.label().to_string() } else { s.name.trim().to_string() }
+    if s.name.trim().is_empty() {
+        s.kind.label().to_string()
+    } else {
+        s.name.trim().to_string()
+    }
 }
 
 /// A body's name without the set's name in front.
 fn who_of(s: &Spec, body: &Body) -> String {
     let pre = format!("{} ", s.name.trim());
-    if s.name.trim().is_empty() { body.name.clone() } else { body.name.strip_prefix(&pre).unwrap_or(&body.name).to_string() }
+    if s.name.trim().is_empty() {
+        body.name.clone()
+    } else {
+        body.name
+            .strip_prefix(&pre)
+            .unwrap_or(&body.name)
+            .to_string()
+    }
 }
 
 fn bore_of(s: &Spec, role: u8) -> (Bore, bool, f64) {
@@ -443,7 +539,11 @@ fn bore_of(s: &Spec, role: u8) -> (Bore, bool, f64) {
         _ => return (Bore::default(), false, 0.0),
     };
     let integral = front.exists() || back.exists();
-    let d = if front.exists() { front.diameter } else { back.diameter };
+    let d = if front.exists() {
+        front.diameter
+    } else {
+        back.diameter
+    };
     (bore, integral, d)
 }
 
@@ -451,18 +551,35 @@ fn bore_of(s: &Spec, role: u8) -> (Bore, bool, f64) {
 /// with no teeth), or it is that bar: such a body's shaft clearance runs only as far as the
 /// bar's own envelope (no stub on past it), since the bar's own clearance is the shaft's.
 fn on_built_shaft(p: &Plan) -> Vec<bool> {
-    let bars: Vec<usize> =
-        p.shafts.iter().map(|sh| sh.body).filter(|b| p.members.iter().any(|m| m.body == Some(*b) && m.teeth == 0) && *b < p.bodies.len()).collect();
-    (0..p.bodies.len())
-        .map(|b| {
+    let bars: Vec<usize> = p
+        .shafts
+        .iter()
+        .map(|sh| sh.body)
+        .filter(|b| {
+            p.members.iter().any(|m| m.body == Some(*b) && m.teeth == 0) && *b < p.bodies.len()
+        })
+        .collect();
+    p.bodies
+        .iter()
+        .enumerate()
+        .map(|(b, body)| {
             if bars.contains(&b) {
                 return true;
             }
-            let f = p.bodies[b].frame;
-            let clusters: Vec<usize> = p.members.iter().filter(|m| m.body == Some(b)).filter_map(|m| m.cluster).collect();
+            let f = body.frame;
+            let clusters: Vec<usize> = p
+                .members
+                .iter()
+                .filter(|m| m.body == Some(b))
+                .filter_map(|m| m.cluster)
+                .collect();
             bars.iter().any(|&bar| {
-                let rigid = p.members.iter().any(|m| m.body == Some(bar) && m.cluster.is_some_and(|c| clusters.contains(&c)));
-                let g = p.bodies[bar].frame;
+                let rigid = p.members.iter().any(|m| {
+                    m.body == Some(bar) && m.cluster.is_some_and(|c| clusters.contains(&c))
+                });
+                let Some(g) = p.bodies.get(bar).map(|bb| bb.frame) else {
+                    return false;
+                };
                 let d = sub(f.origin, g.origin);
                 let off = len(sub(d, mul(g.z, dot(d, g.z))));
                 rigid && len(cross(f.z, g.z)) < 1e-6 && off < 0.05
@@ -498,30 +615,55 @@ fn build(
         b => b,
     };
     let motions = motions(s.kind, bodies);
-    let ext = if c.shaft_extension > 0.0 { c.shaft_extension } else { 2.0 * s.face_width };
+    let ext = if c.shaft_extension > 0.0 {
+        c.shaft_extension
+    } else {
+        2.0 * s.face_width
+    };
     let (rad, ax) = (c.radial, c.axial);
 
     // Every member: its material's points (each member on a thread of its own), its shaft.
     let sampled = crate::gear::par::map(bodies.len(), |i| {
-        let b = &bodies[i];
+        let b = bodies.get(i)?;
         let coarse = Solid::new(b, 1.0);
         let span = (coarse.z.1 - coarse.z.0).max(1e-3);
         let (h, hz) = spacing(s.module, span);
         // A bevel planetary set's carrier has no teeth: plain round parts, sampled four times
         // coarser (its margin grows with the spacing, so it is still cleared).
-        let (h, hz) = if b.name.contains(crate::gear::plan::bevel_planet::CARRIER) { (4.0 * h, 4.0 * hz) } else { (h, row_spacing(hz)) };
+        let (h, hz) = if b.name.contains(crate::gear::plan::bevel_planet::CARRIER) {
+            (4.0 * h, 4.0 * hz)
+        } else {
+            (h, row_spacing(hz))
+        };
         // A slide's box reads every point; anything else only each row's farthest from its axis
         // (the same envelope: a ring gear's rows hold millions of points).
         let solid = Solid::new(b, h);
-        let pts = if matches!(motions.get(i), Some(Motion::Slides)) { solid.material_points(hz) } else { solid.farthest_per_row(hz) };
-        let z = pts.iter().fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q[2]), a.1.max(q[2])));
-        (h, hz, pts, z)
+        let pts = if matches!(motions.get(i), Some(Motion::Slides)) {
+            solid.material_points(hz)
+        } else {
+            solid.farthest_per_row(hz)
+        };
+        let z = pts
+            .iter()
+            .fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q[2]), a.1.max(q[2])));
+        Some((h, hz, pts, z))
     });
     let mut members: Vec<Member> = Vec::new();
-    for (i, ((b, motion), (h, hz, pts, z))) in bodies.iter().zip(&motions).zip(sampled).enumerate() {
-        let first = Solid::new(&Body { name: String::new(), frame: b.frame, steps: b.steps.iter().take(1).cloned().collect() }, 1.0);
+    for (i, ((b, motion), sample)) in bodies.iter().zip(&motions).zip(sampled).enumerate() {
+        let Some((h, hz, pts, z)) = sample else {
+            continue;
+        };
+        let first = Solid::new(
+            &Body {
+                name: String::new(),
+                frame: b.frame,
+                steps: b.steps.iter().take(1).cloned().collect(),
+            },
+            1.0,
+        );
         let mid = 0.5 * (first.z.0 + first.z.1);
-        let planet = matches!(motion, Motion::Orbits { .. }) && matches!(s.kind, Kind::Planetary | Kind::BevelPlanetary);
+        let planet = matches!(motion, Motion::Orbits { .. })
+            && matches!(s.kind, Kind::Planetary | Kind::BevelPlanetary);
         let role = match motion {
             Motion::Ring => 0,
             _ if i == 0 => 1,
@@ -565,10 +707,8 @@ fn build(
                 // The slot: the rack's box, longer by its travel.
                 let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
                 for q in &m.pts {
-                    for k in 0..3 {
-                        lo[k] = lo[k].min(q[k]);
-                        hi[k] = hi[k].max(q[k]);
-                    }
+                    lo = [lo[0].min(q[0]), lo[1].min(q[1]), lo[2].min(q[2])];
+                    hi = [hi[0].max(q[0]), hi[1].max(q[1]), hi[2].max(q[2])];
                 }
                 let length = hi[0] - lo[0];
                 let travel = if c.travel > 0.0 { c.travel } else { length };
@@ -582,8 +722,20 @@ fn build(
                         Seg::Line(V2::new(x0, y1), V2::new(x0, y0)),
                     ],
                 };
-                prisms.push((f, Region { outer: vec![rect], holes: vec![] }, lo[2] - ax, hi[2] - lo[2] + 2.0 * ax));
-                facts.push((format!("clearance: {} slot length", m.who), x1 - x0, Unit::Mm));
+                prisms.push((
+                    f,
+                    Region {
+                        outer: vec![rect],
+                        holes: vec![],
+                    },
+                    lo[2] - ax,
+                    hi[2] - lo[2] + 2.0 * ax,
+                ));
+                facts.push((
+                    format!("clearance: {} slot length", m.who),
+                    x1 - x0,
+                    Unit::Mm,
+                ));
                 facts.push((format!("clearance: {} travel", m.who), travel, Unit::Mm));
                 continue;
             }
@@ -595,7 +747,9 @@ fn build(
         };
         let gi = group_of(&mut groups, &axis);
         m.group = Some(gi);
-        let g = &mut groups[gi];
+        let Some(g) = groups.get_mut(gi) else {
+            continue;
+        };
         g.hz = g.hz.max(m.hz);
         let mut zr = (f64::MAX, f64::MIN);
         let mut rmax = 0.0f64;
@@ -612,7 +766,13 @@ fn build(
         let mut push = |zg: f64, r: f64, margin: f64| {
             zr = (zr.0.min(zg), zr.1.max(zg));
             rmax = rmax.max(r);
-            g.pts.push(GroupPt { z: zg, r, margin, reach, win });
+            g.pts.push(GroupPt {
+                z: zg,
+                r,
+                margin,
+                reach,
+                win,
+            });
         };
         if tilted {
             // Swept round its own axis each row of points is a disc of its largest radius, and
@@ -627,24 +787,30 @@ fn build(
                 let row = rows.entry((q[2] / wide).floor() as i64).or_insert(0.0);
                 *row = row.max(q[0].hypot(q[1]));
             }
-            let (Some(&k0), Some(&k1)) = (rows.keys().next(), rows.keys().next_back()) else { continue };
+            let (Some(&k0), Some(&k1)) = (rows.keys().next(), rows.keys().next_back()) else {
+                continue;
+            };
             let w = ((ax + 0.5 * wide) / wide).ceil() as i64;
             let rims: Vec<(f64, f64)> = (k0 - w..=k1 + w)
                 .filter_map(|k| {
-                    let r = rows.range(k - w..=k + w).map(|(_, r)| *r).fold(0.0, f64::max);
+                    let r = rows
+                        .range(k - w..=k + w)
+                        .map(|(_, r)| *r)
+                        .fold(0.0, f64::max);
                     (r > 0.0).then_some(((k as f64 + 0.5) * wide, r))
                 })
                 .collect();
             let fine = sampling_allowance(m.h) + 0.5 * m.hz;
             // The samples' need in bands along the group's axis: each band's largest radius at
             // both its edges (every sample in it is within them, at that radius or less).
-            const BAND: f64 = 0.05;
-            let mut bands: std::collections::HashMap<i64, f64> = std::collections::HashMap::new();
+            let mut bands: std::collections::BTreeMap<i64, f64> = std::collections::BTreeMap::new();
             for (z, rho) in rims {
                 let rho = rho + rad;
                 // Round the rim at the point spacing: a tilted rim's steps go along the group's
                 // axis too.
-                let n = (std::f64::consts::TAU * rho / m.h.min(m.hz)).ceil().clamp(8.0, 4096.0) as usize;
+                let n = (std::f64::consts::TAU * rho / m.h.min(m.hz))
+                    .ceil()
+                    .clamp(8.0, 4096.0) as usize;
                 for k in 0..n {
                     let t = std::f64::consts::TAU * k as f64 / n as f64;
                     let d = sub(f.world([rho * t.cos(), rho * t.sin(), z]), g.frame.origin);
@@ -654,8 +820,7 @@ fn build(
                     *b = b.max(r);
                 }
             }
-            let mut bands: Vec<(i64, f64)> = bands.into_iter().collect();
-            bands.sort_by_key(|(k, _)| *k);
+            // (In order along the axis.)
             for (k, r) in bands {
                 push(k as f64 * BAND, r, fine);
                 push((k + 1) as f64 * BAND, r, fine);
@@ -680,16 +845,26 @@ fn build(
         };
         if let Some(Some(mf)) = follows.get(mi).filter(|_| !tilted) {
             if (rmax - mf.r_at).abs() <= 1e-6 * mf.r_at.max(1.0) {
-                let rule = &mut rules[gi];
-                rule.tips.push((rmax, mf.clone(), zr, margin + UNDER + OVER));
-                if rule.stretch.is_none() {
-                    rule.stretch = Some((teeth_g, mf.face_key.clone(), mf.face));
+                if let Some(rule) = rules.get_mut(gi) {
+                    rule.tips
+                        .push((rmax, mf.clone(), zr, margin + UNDER + OVER));
+                    if rule.stretch.is_none() {
+                        rule.stretch = Some((teeth_g, mf.face_key.clone(), mf.face));
+                    }
                 }
             }
         }
         let what = if orbit > 0.0 { "orbit" } else { "envelope" };
-        facts.push((format!("clearance: {} {what} diameter", m.who), 2.0 * (rmax + margin), Unit::Mm));
-        facts.push((format!("clearance: {} {what} length", m.who), zr.1 - zr.0 + 2.0 * ax, Unit::Mm));
+        facts.push((
+            format!("clearance: {} {what} diameter", m.who),
+            2.0 * (rmax + margin),
+            Unit::Mm,
+        ));
+        facts.push((
+            format!("clearance: {} {what} length", m.who),
+            zr.1 - zr.0 + 2.0 * ax,
+            Unit::Mm,
+        ));
         // The shaft: through the gear and on past it, unless it is integral (built with the
         // gear and in its points) or the member orbits on a carrier.
         let (bore, integral, integral_d) = bore_of(s, m.role);
@@ -707,11 +882,21 @@ fn build(
             let ext = if built { 0.0 } else { ext };
             let band = (zr.0 - ext, zr.1 + ext, d / 2.0 + rad);
             // Its ends: on past the gear's ends, by twice the face width unless given.
-            let more = if c.shaft_extension > 0.0 || built { 0.0 } else { 2.0 };
-            rules[gi].anchors.extend([(band.0, -more), (band.1, 1.0 + more)]);
+            let more = if c.shaft_extension > 0.0 || built {
+                0.0
+            } else {
+                2.0
+            };
+            if let Some(rule) = rules.get_mut(gi) {
+                rule.anchors.extend([(band.0, -more), (band.1, 1.0 + more)]);
+            }
             g.bands.push(band);
             m.shaft = Some(band);
-            facts.push((format!("clearance: {} shaft diameter", m.who), d + 2.0 * rad, Unit::Mm));
+            facts.push((
+                format!("clearance: {} shaft diameter", m.who),
+                d + 2.0 * rad,
+                Unit::Mm,
+            ));
         } else if integral {
             m.shaft = Some((zr.0, zr.1, integral_d / 2.0 + rad));
         }
@@ -723,7 +908,11 @@ fn build(
     // Bearing seats.
     if let Some((name, b)) = &bearing {
         facts.push((format!("clearance bearing {name} bore"), b.bore, Unit::Mm));
-        facts.push((format!("clearance bearing {name} outside diameter"), b.od, Unit::Mm));
+        facts.push((
+            format!("clearance bearing {name} outside diameter"),
+            b.od,
+            Unit::Mm,
+        ));
         facts.push((format!("clearance bearing {name} width"), b.width, Unit::Mm));
         let r = (b.od + c.bearing_fit) / 2.0;
         let mut mismatched = Vec::new();
@@ -733,29 +922,35 @@ fn build(
                 Seat::Along { member, along } => {
                     let k = *member as usize;
                     if k == 0 || k > members.len() {
-                        let list: Vec<String> = members.iter().enumerate().map(|(j, m)| format!("{} {}", j + 1, m.who)).collect();
-                        return Err(format!("clearance: bearing seat {n} is on member {k}, and this set has {}: {}", members.len(), list.join(", ")));
+                        let list: Vec<String> = members
+                            .iter()
+                            .enumerate()
+                            .map(|(j, m)| format!("{} {}", j + 1, m.who))
+                            .collect();
+                        return Err(format!(
+                            "clearance: bearing seat {n} is on member {k}, and this set has {}: {}",
+                            members.len(),
+                            list.join(", ")
+                        ));
                     }
                     (k - 1, *along)
                 }
-                Seat::Point(pt) => match nearest(&members, *pt) {
-                    Some((k, along, off)) => {
-                        if off > b.od {
-                            warn.push(format!(
-                                "clearance: bearing seat {n}'s point is {} mm off {}'s axis; it is moved onto the axis",
-                                num(off),
-                                members[k].who
-                            ));
-                        }
-                        (k, along)
-                    }
-                    None => {
+                Seat::Point(pt) => {
+                    let Some((k, along, off)) = nearest(&members, *pt) else {
                         warn.push(format!("clearance: bearing seat {n}: no member turns on an axis of its own to put it on; left out"));
                         continue;
+                    };
+                    if off > b.od {
+                        warn.push(format!(
+                            "clearance: bearing seat {n}'s point is {} mm off {}'s axis; it is moved onto the axis",
+                            num(off),
+                            members.get(k).map_or("", |m| m.who.as_str())
+                        ));
                     }
-                },
+                    (k, along)
+                }
             };
-            let m = &members[mi];
+            let Some(m) = members.get(mi) else { continue };
             let Some(gi) = m.group else {
                 warn.push(format!(
                     "clearance: bearing seat {n} is on {}, which has no axis in the housing (a slide or a ring left to the housing); left out",
@@ -770,11 +965,16 @@ fn build(
                 ));
                 continue;
             }
-            let g = &mut groups[gi];
+            let Some(g) = groups.get_mut(gi) else {
+                continue;
+            };
             // The dot, along the member's own axis from the middle of its teeth, in the group's
             // coordinates (the disc of a drive sits on the input's axis).
             let f = m.body.frame;
-            let centre = dot(sub(f.world([0.0, 0.0, m.mid + along]), g.frame.origin), g.frame.z);
+            let centre = dot(
+                sub(f.world([0.0, 0.0, m.mid + along]), g.frame.origin),
+                g.frame.z,
+            );
             let (z0, z1) = (centre - b.width / 2.0, centre + b.width / 2.0);
             // (From the middle of the teeth, which moves by half the face's change.)
             if let Some(rule) = rules.get_mut(gi) {
@@ -784,11 +984,19 @@ fn build(
             placed.push(PlacedBearing {
                 seat: n,
                 member: mi,
-                frame: Frame { origin: f.world([0.0, 0.0, m.mid + along]), x: f.x, z: f.z },
+                frame: Frame {
+                    origin: f.world([0.0, 0.0, m.mid + along]),
+                    x: f.x,
+                    z: f.z,
+                },
                 name: name.clone(),
                 size: *b,
             });
-            facts.push((format!("clearance: bearing seat {n} on {} at", m.who), along, Unit::Mm));
+            facts.push((
+                format!("clearance: bearing seat {n} on {} at", m.who),
+                along,
+                Unit::Mm,
+            ));
             match m.shaft {
                 Some((lo, hi, _)) if z0 >= lo - 1e-9 && z1 <= hi + 1e-9 => {}
                 Some((lo, hi, _)) => warn.push(format!(
@@ -800,12 +1008,18 @@ fn build(
                     num(hi - centre + along)
                 )),
                 None => {
-                    warn.push(format!("clearance: bearing seat {n} is on {}, which has no shaft (no bore, integral shaft or bearing bore)", m.who))
+                    warn.push(format!("clearance: bearing seat {n} is on {}, which has no shaft (no bore, integral shaft or bearing bore)", m.who));
                 }
             }
             let (zlo, zhi) = (
-                dot(sub(f.world([0.0, 0.0, m.teeth.0]), g.frame.origin), g.frame.z),
-                dot(sub(f.world([0.0, 0.0, m.teeth.1]), g.frame.origin), g.frame.z),
+                dot(
+                    sub(f.world([0.0, 0.0, m.teeth.0]), g.frame.origin),
+                    g.frame.z,
+                ),
+                dot(
+                    sub(f.world([0.0, 0.0, m.teeth.1]), g.frame.origin),
+                    g.frame.z,
+                ),
             );
             let (zlo, zhi) = (zlo.min(zhi), zlo.max(zhi));
             if z1 > zlo + 1e-9 && z0 < zhi - 1e-9 {
@@ -818,11 +1032,14 @@ fn build(
             }
             if b.bore > 0.0 {
                 if let Some(d) = m.shaft_d {
-                    if (d - b.bore).abs() > 1e-6
-                        && !mismatched.contains(&mi)
-                    {
+                    if (d - b.bore).abs() > 1e-6 && !mismatched.contains(&mi) {
                         mismatched.push(mi);
-                        warn.push(format!("clearance: bearing {name} has a {} mm bore but {}'s shaft is Ø{}", num(b.bore), m.who, num(d)));
+                        warn.push(format!(
+                            "clearance: bearing {name} has a {} mm bore but {}'s shaft is Ø{}",
+                            num(b.bore),
+                            m.who,
+                            num(d)
+                        ));
                     }
                 }
             }
@@ -837,21 +1054,45 @@ fn build(
         for poly in profile(g) {
             let op = if steps.is_empty() { Op::New } else { Op::Join };
             let rule = rules.get(gi).filter(|r| !r.tips.is_empty());
-            follow.push(rule.map(|r| poly.iter().map(|q| r.vertex(*q, reach)).collect()).unwrap_or_default());
-            steps.push(Step::Placed { frame: g.frame, step: Box::new(Step::Revolve { profile: poly, op }) });
+            follow.push(
+                rule.map(|r| poly.iter().map(|q| r.vertex(*q, reach)).collect())
+                    .unwrap_or_default(),
+            );
+            steps.push(Step::Placed {
+                frame: g.frame,
+                step: Box::new(Step::Revolve { profile: poly, op }),
+            });
         }
     }
     for (frame, region, z0, height) in prisms {
         let op = if steps.is_empty() { Op::New } else { Op::Join };
         follow.push(Vec::new());
-        steps.push(Step::Placed { frame, step: Box::new(Step::Prism { region, z0, height, twist: 0.0, op }) });
+        steps.push(Step::Placed {
+            frame,
+            step: Box::new(Step::Prism {
+                region,
+                z0,
+                height,
+                twist: 0.0,
+                op,
+            }),
+        });
     }
     if steps.is_empty() {
-        return Err("clearance: nothing to clear (every member is a ring left to the housing)".into());
+        return Err(
+            "clearance: nothing to clear (every member is a ring left to the housing)".into(),
+        );
     }
     facts.push(("clearance: radial".into(), rad, Unit::Mm));
     facts.push(("clearance: axial".into(), ax, Unit::Mm));
-    Ok((Body { name: format!("{} clearance", set_name(s)), frame: Frame::at([0.0; 3]), steps }, follow))
+    Ok((
+        Body {
+            name: format!("{} clearance", set_name(s)),
+            frame: Frame::at([0.0; 3]),
+            steps,
+        },
+        follow,
+    ))
 }
 
 /// The member whose axis is nearest a world point: its index, the point's distance along the
@@ -886,8 +1127,18 @@ fn chain_run(
         return;
     }
     let chain = s.kind == Kind::Sprocket;
-    let radius = |names: &[&str]| preview.iter().find(|g| names.contains(&g.name.as_str())).map(|g| g.pitch_radius).filter(|r| *r > 0.0);
-    let (w1, w2): (&[&str], &[&str]) = if chain { (&["sprocket", "sprocket 1"], &["sprocket 2"]) } else { (&["pulley", "pulley 1"], &["pulley 2"]) };
+    let radius = |names: &[&str]| {
+        preview
+            .iter()
+            .find(|g| names.contains(&g.name.as_str()))
+            .map(|g| g.pitch_radius)
+            .filter(|r| *r > 0.0)
+    };
+    let (w1, w2): (&[&str], &[&str]) = if chain {
+        (&["sprocket", "sprocket 1"], &["sprocket 2"])
+    } else {
+        (&["pulley", "pulley 1"], &["pulley 2"])
+    };
     let wheels: Vec<(usize, f64, u32)> = [(0usize, radius(w1), s.teeth), (1, radius(w2), s.teeth2)]
         .into_iter()
         .filter_map(|(i, r, z)| Some((i, r?, z)))
@@ -895,40 +1146,80 @@ fn chain_run(
         .collect();
     // How far the chain's plates or the belt's back stand out past the pitch circle, and how
     // much wider than the teeth the chain is on each side.
-    let pitch = |r: f64, z: u32| if chain { 2.0 * r * (std::f64::consts::PI / f64::from(z)).sin() } else { std::f64::consts::TAU * r / f64::from(z) };
-    let Some(&(_, r1, z1)) = wheels.first() else { return };
+    let pitch = |r: f64, z: u32| {
+        if chain {
+            2.0 * r * (std::f64::consts::PI / f64::from(z)).sin()
+        } else {
+            std::f64::consts::TAU * r / f64::from(z)
+        }
+    };
+    let Some(&(_, r1, z1)) = wheels.first() else {
+        return;
+    };
     let p = pitch(r1, z1);
-    let (out, side) = if chain { (0.5 * p, 0.4 * p) } else { (0.6 * p, 0.0) };
+    let (out, side) = if chain {
+        (0.5 * p, 0.4 * p)
+    } else {
+        (0.6 * p, 0.0)
+    };
     let off = out + c.radial;
     for (i, r, _) in &wheels {
-        let m = &members[*i];
-        let Some(gi) = m.group else { continue };
-        let g = &mut groups[gi];
+        let Some(m) = members.get(*i) else { continue };
+        let Some(g) = m.group.and_then(|gi| groups.get_mut(gi)) else {
+            continue;
+        };
         let f = m.body.frame;
-        let (a, b) =
-            (dot(sub(f.world([0.0, 0.0, m.z.0]), g.frame.origin), g.frame.z), dot(sub(f.world([0.0, 0.0, m.z.1]), g.frame.origin), g.frame.z));
-        g.bands.push((a.min(b) - side - c.axial, a.max(b) + side + c.axial, r + off));
+        let (a, b) = (
+            dot(sub(f.world([0.0, 0.0, m.z.0]), g.frame.origin), g.frame.z),
+            dot(sub(f.world([0.0, 0.0, m.z.1]), g.frame.origin), g.frame.z),
+        );
+        g.bands.push((
+            a.min(b) - side - c.axial,
+            a.max(b) + side + c.axial,
+            r + off,
+        ));
     }
-    if wheels.len() == 2 {
-        let (m1, m2) = (&members[wheels[0].0], &members[wheels[1].0]);
+    if let [(i1, _, _), (i2, r2, _)] = wheels.as_slice() {
+        let (Some(m1), Some(m2)) = (members.get(*i1), members.get(*i2)) else {
+            return;
+        };
         let f1 = m1.body.frame;
         let d = sub(m2.body.frame.origin, f1.origin);
         let across = sub(d, mul(f1.z, dot(d, f1.z)));
         let a = len(across);
-        let r2 = wheels[1].1;
+        let r2 = *r2;
         if a > (r1 - r2).abs() + 1e-6 {
             if let Some(path) = crate::gear::wrap::belt_path(r1, r2, a, off) {
                 let x = mul(across, 1.0 / a);
-                let frame = Frame { origin: f1.origin, x, z: f1.z };
+                let frame = Frame {
+                    origin: f1.origin,
+                    x,
+                    z: f1.z,
+                };
                 let zs = [m1, m2]
                     .iter()
-                    .flat_map(|m| [m.z.0, m.z.1].map(|z| dot(sub(m.body.frame.world([0.0, 0.0, z]), f1.origin), f1.z)))
+                    .flat_map(|m| {
+                        [m.z.0, m.z.1]
+                            .map(|z| dot(sub(m.body.frame.world([0.0, 0.0, z]), f1.origin), f1.z))
+                    })
                     .fold((f64::MAX, f64::MIN), |a, z| (a.0.min(z), a.1.max(z)));
                 let (z0, z1) = (zs.0 - side - c.axial, zs.1 + side + c.axial);
-                prisms.push((frame, Region { outer: vec![path], holes: vec![] }, z0, z1 - z0));
+                prisms.push((
+                    frame,
+                    Region {
+                        outer: vec![path],
+                        holes: vec![],
+                    },
+                    z0,
+                    z1 - z0,
+                ));
                 let what = if chain { "chain" } else { "belt" };
                 facts.push((format!("clearance: {what} run width"), z1 - z0, Unit::Mm));
-                facts.push((format!("clearance: {what} run height over the pitch line"), off, Unit::Mm));
+                facts.push((
+                    format!("clearance: {what} run height over the pitch line"),
+                    off,
+                    Unit::Mm,
+                ));
             }
         }
     }
@@ -960,22 +1251,33 @@ fn profile(g: &Group) -> Vec<Vec<V2>> {
         let mut own = vec![vec![0.0f64; n]; nw];
         let mut reach = vec![0.0f64; nw];
         for q in &g.pts {
-            let k = (((q.z - p0) / dz).floor() as isize).clamp(0, n as isize - 1) as usize;
-            own[q.win][k] = own[q.win][k].max(q.r + q.margin);
-            reach[q.win] = reach[q.win].max(q.reach);
+            // (n is at least 8 here.)
+            let k = (((q.z - p0) / dz).floor() as isize)
+                .max(0)
+                .min(n as isize - 1) as usize;
+            if let Some(o) = own.get_mut(q.win).and_then(|o| o.get_mut(k)) {
+                *o = o.max(q.r + q.margin);
+            }
+            if let Some(r) = reach.get_mut(q.win) {
+                *r = r.max(q.reach);
+            }
         }
-        for (w, (lo, hi)) in g.wins.iter().enumerate() {
+        for (((cell, own), reach), (lo, hi)) in cells.iter_mut().zip(&own).zip(&reach).zip(&g.wins)
+        {
             // (A point is somewhere in its cell: that many cells either way hold all within reach.)
-            let spread = (reach[w] / dz).ceil() as usize;
+            let spread = (reach / dz).ceil() as usize;
             // The cells the window overlaps.
             let k0 = (((lo - p0) / dz).floor().max(0.0) as usize).min(n - 1);
             let k1 = (((hi - p0) / dz).ceil().max(1.0) as usize).min(n);
-            let cell = &mut cells[w];
-            for (k, v) in own[w].iter().enumerate() {
+            for (k, v) in own.iter().enumerate() {
                 if *v <= 0.0 {
                     continue;
                 }
-                for c in cell.iter_mut().take((k + spread + 1).min(k1)).skip(k.saturating_sub(spread).max(k0)) {
+                for c in cell
+                    .iter_mut()
+                    .take((k + spread + 1).min(k1))
+                    .skip(k.saturating_sub(spread).max(k0))
+                {
                     *c = c.max(*v);
                 }
             }
@@ -983,29 +1285,52 @@ fn profile(g: &Group) -> Vec<Vec<V2>> {
     }
     // A window's need at a cell boundary: the larger of the cells either side.
     let bval = |w: usize, k: usize| -> f64 {
-        let l = if k > 0 { cells[w][k - 1] } else { 0.0 };
-        let r = if k < n { cells[w][k] } else { 0.0 };
+        let cell = |k: usize| cells.get(w).and_then(|c| c.get(k)).copied().unwrap_or(0.0);
+        let l = if k > 0 { cell(k - 1) } else { 0.0 };
+        let r = if k < n { cell(k) } else { 0.0 };
         l.max(r)
     };
     // Its need at z, just left or right of it: nothing outside the window.
     let fpw = |w: usize, z: f64, right: bool| -> f64 {
-        let (lo, hi) = g.wins[w];
-        let inside = if right { z >= lo - 1e-12 && z < hi - 1e-12 } else { z > lo + 1e-12 && z <= hi + 1e-12 };
+        let Some(&(lo, hi)) = g.wins.get(w) else {
+            return 0.0;
+        };
+        let inside = if right {
+            z >= lo - 1e-12 && z < hi - 1e-12
+        } else {
+            z > lo + 1e-12 && z <= hi + 1e-12
+        };
         if !inside {
             return 0.0;
         }
-        let t = ((z - p0) / dz).clamp(0.0, n as f64);
+        // (z is a number: one that isn't is outside every window.)
+        let t = ((z - p0) / dz).max(0.0).min(n as f64);
         let k = (t.floor() as usize).min(n - 1);
         let f = t - k as f64;
         bval(w, k) * (1.0 - f) + bval(w, k + 1) * f
     };
     let fp = |z: f64, right: bool| -> f64 { (0..nw).map(|w| fpw(w, z, right)).fold(0.0, f64::max) };
     let band = |z: f64, right: bool| -> f64 {
-        g.bands.iter().filter(|(z0, z1, _)| if right { *z0 <= z && z < *z1 } else { *z0 < z && z <= *z1 }).fold(0.0, |a, b| a.max(b.2))
+        g.bands
+            .iter()
+            .filter(|(z0, z1, _)| {
+                if right {
+                    *z0 <= z && z < *z1
+                } else {
+                    *z0 < z && z <= *z1
+                }
+            })
+            .fold(0.0, |a, b| a.max(b.2))
     };
-    let mut at: Vec<f64> = if have_pts { (0..=n).map(|k| p0 + dz * k as f64).collect() } else { Vec::new() };
+    let mut at: Vec<f64> = if have_pts {
+        (0..=n).map(|k| p0 + dz * k as f64).collect()
+    } else {
+        Vec::new()
+    };
     if have_pts {
-        at[n] = p1;
+        if let Some(last) = at.get_mut(n) {
+            *last = p1;
+        }
         for (lo, hi) in &g.wins {
             at.push(*lo);
             at.push(*hi);
@@ -1025,20 +1350,25 @@ fn profile(g: &Group) -> Vec<Vec<V2>> {
     for &z in &at {
         let l = fp(z, false).max(band(z, false));
         let r = fp(z, true).max(band(z, true));
-        let (l, r) = if (l - r).abs() < 1e-4 { (l.max(r), l.max(r)) } else { (l, r) };
+        let (l, r) = if (l - r).abs() < 1e-4 {
+            (l.max(r), l.max(r))
+        } else {
+            (l, r)
+        };
         if l > 0.0 {
             cur.push(V2::new(l, z));
         }
         if r <= 0.0 {
             if !cur.is_empty() {
-                out.push(close(simplify(std::mem::take(&mut cur))));
+                out.push(close(simplify(&cur)));
+                cur.clear();
             }
         } else if (r - l).abs() > 0.0 || l <= 0.0 {
             cur.push(V2::new(r, z));
         }
     }
     if !cur.is_empty() {
-        out.push(close(simplify(cur)));
+        out.push(close(simplify(&cur)));
     }
     out
 }
@@ -1050,34 +1380,37 @@ const OVER: f64 = 0.02;
 
 /// Fewer vertices: on each stretch between vertical steps, a chord replaces the vertices it
 /// passes within (`-UNDER`, `+OVER`) of; then every radius is moved out by `UNDER`.
-fn simplify(v: Vec<V2>) -> Vec<V2> {
+fn simplify(v: &[V2]) -> Vec<V2> {
     let mut out: Vec<V2> = Vec::new();
     let mut i = 0;
     while i < v.len() {
         // A run of strictly rising z from i.
         let mut j = i;
-        while j + 1 < v.len() && v[j + 1].y > v[j].y + 1e-12 {
+        while let (Some(p), Some(q)) = (v.get(j), v.get(j + 1)) {
+            if q.y <= p.y + 1e-12 {
+                break;
+            }
             j += 1;
         }
-        let run = &v[i..=j];
+        let run = v.get(i..=j).unwrap_or_default();
+        out.extend(run.first());
         let mut a = 0;
-        out.push(run[0]);
-        while a + 1 < run.len() {
+        while let Some(&ra) = run.get(a).filter(|_| a + 1 < run.len()) {
             let (mut lo, mut hi) = (f64::MIN, f64::MAX);
             let mut best = a + 1;
-            for k in a + 1..run.len() {
-                let dzk = run[k].y - run[a].y;
-                let s = (run[k].x - run[a].x) / dzk;
+            for (k, rk) in run.iter().enumerate().skip(a + 1) {
+                let dzk = rk.y - ra.y;
+                let s = (rk.x - ra.x) / dzk;
                 if s >= lo - 1e-12 && s <= hi + 1e-12 {
                     best = k;
                 }
-                lo = lo.max((run[k].x - UNDER - run[a].x) / dzk);
-                hi = hi.min((run[k].x + OVER - run[a].x) / dzk);
+                lo = lo.max((rk.x - UNDER - ra.x) / dzk);
+                hi = hi.min((rk.x + OVER - ra.x) / dzk);
                 if lo > hi {
                     break;
                 }
             }
-            out.push(run[best]);
+            out.extend(run.get(best));
             a = best;
         }
         i = j + 1;
@@ -1090,8 +1423,10 @@ fn simplify(v: Vec<V2>) -> Vec<V2> {
 
 /// The profile closed to the axis at both ends.
 fn close(v: Vec<V2>) -> Vec<V2> {
-    let (z0, z1) = (v[0].y, v[v.len() - 1].y);
-    let mut out = Vec::with_capacity(v.len() + 2);
+    let (Some(z0), Some(z1)) = (v.first().map(|q| q.y), v.last().map(|q| q.y)) else {
+        return v;
+    };
+    let mut out = Vec::new();
     out.push(V2::new(0.0, z0));
     out.extend(v);
     out.push(V2::new(0.0, z1));
@@ -1117,25 +1452,48 @@ pub(crate) fn add_bearing_bodies(s: &Spec, p: &mut Plan) {
         p.warn("bearing bodies are built with the whole set only");
         return;
     }
-    let pre = if s.name.trim().is_empty() { String::new() } else { format!("{} ", s.name.trim()) };
+    let pre = if s.name.trim().is_empty() {
+        String::new()
+    } else {
+        format!("{} ", s.name.trim())
+    };
     for b in p.bearings.clone() {
         let (ri, ro, w) = (b.size.bore.max(0.0) / 2.0, b.size.od / 2.0, b.size.width);
         // A bore not known: an inner ring at 0.4 of the outside radius.
         let ri = if ri > 0.0 { ri } else { 0.4 * ro };
         let t = (ro - ri) / 3.0;
         let ring = |r0: f64, r1: f64| Step::Revolve {
-            profile: vec![V2::new(r0, -w / 2.0), V2::new(r1, -w / 2.0), V2::new(r1, w / 2.0), V2::new(r0, w / 2.0)],
+            profile: vec![
+                V2::new(r0, -w / 2.0),
+                V2::new(r1, -w / 2.0),
+                V2::new(r1, w / 2.0),
+                V2::new(r0, w / 2.0),
+            ],
             op: Op::New,
         };
-        let axis = crate::gear::axes::Axis { origin: b.frame.origin, dir: b.frame.z };
+        let axis = crate::gear::axes::Axis {
+            origin: b.frame.origin,
+            dir: b.frame.z,
+        };
         for (part, r0, r1) in [("outer", ro - t, ro), ("inner", ri, ri + t)] {
             let index = p.bodies.len();
-            p.bodies.push(Body { name: format!("{pre}Bearing {} {} {part} ring", b.seat, b.name), frame: b.frame, steps: vec![ring(r0, r1)] });
+            p.bodies.push(Body {
+                name: format!("{pre}Bearing {} {} {part} ring", b.seat, b.name),
+                frame: b.frame,
+                steps: vec![ring(r0, r1)],
+            });
             let grounded = part == "outer";
-            p.assembly.members.push(crate::gear::plan::AssemblyMember { body: index, axis, grounded, carrier: None });
+            p.assembly.members.push(crate::gear::plan::AssemblyMember {
+                body: index,
+                axis,
+                grounded,
+                carrier: None,
+            });
             if !grounded && b.member < p.assembly.members.len() {
                 let m = p.assembly.members.len() - 1;
-                p.assembly.links.push(crate::gear::plan::AssemblyLink::Rigid { a: b.member, b: m });
+                p.assembly
+                    .links
+                    .push(crate::gear::plan::AssemblyLink::Rigid { a: b.member, b: m });
             }
         }
     }

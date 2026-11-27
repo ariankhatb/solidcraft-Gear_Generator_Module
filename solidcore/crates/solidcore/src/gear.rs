@@ -47,7 +47,6 @@ pub mod axes;
 pub mod blocks;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod body;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod clearance;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod coupon;
@@ -57,7 +56,6 @@ pub mod cycloid;
 pub mod design;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod diff;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod drivetrain;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod elliptic;
@@ -75,9 +73,7 @@ pub mod hypoid;
 pub mod involute;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod items;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod mesh2d;
-#[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod mesh3d;
 #[allow(missing_docs, unused_qualifications, clippy::pedantic, clippy::indexing_slicing, clippy::or_fun_call)] // port: cleanup pending
 pub mod octoid;

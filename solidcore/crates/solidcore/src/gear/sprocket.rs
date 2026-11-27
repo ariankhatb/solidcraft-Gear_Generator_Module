@@ -21,6 +21,7 @@ use std::f64::consts::{PI, TAU};
 
 use crate::error::teeth::TeethFailure;
 use crate::gear::geom::{Outline, Seg, V2};
+use crate::geom::certified::next_down;
 use crate::teeth::{in_range, MAX_LENGTH, MAX_TEETH};
 use crate::SolidError;
 
@@ -66,7 +67,7 @@ impl Chain {
 /// The checks of a chain's pitch and roller diameter.
 fn check_chain(pitch: f64, roller: f64) -> Result<(f64, f64), TeethFailure> {
     let pitch = in_range("chain pitch", pitch, 0.0, MAX_LENGTH)?;
-    let roller = in_range("roller diameter", roller, 0.0, pitch.next_down())?;
+    let roller = in_range("roller diameter", roller, 0.0, next_down(pitch))?;
     Ok((pitch, roller))
 }
 

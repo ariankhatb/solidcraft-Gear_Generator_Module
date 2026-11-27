@@ -11,6 +11,7 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
+use crate::geom::certified::next_down;
 use crate::teeth::{in_range, MAX_LENGTH};
 use crate::SolidError;
 
@@ -81,7 +82,7 @@ pub struct Bore {
 pub fn key_seat(diameter: f64, width: f64, depth: f64) -> crate::Result<Outline> {
     let refuse = |f| SolidError::teeth("gear::hub::key_seat", f);
     let diameter = in_range("bore diameter", diameter, 0.0, MAX_LENGTH).map_err(refuse)?;
-    let width = in_range("key width", width, 0.0, diameter.next_down()).map_err(refuse)?;
+    let width = in_range("key width", width, 0.0, next_down(diameter)).map_err(refuse)?;
     let depth = in_range("key depth", depth, 0.0, MAX_LENGTH).map_err(refuse)?;
     Ok(key_seat_outline(diameter / 2.0, width, depth))
 }

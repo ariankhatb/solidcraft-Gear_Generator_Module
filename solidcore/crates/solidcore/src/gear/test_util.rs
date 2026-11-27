@@ -77,7 +77,7 @@ pub(crate) fn assert_quick(label: &str, ms: f64, limit_ms: f64) {
 /// The reference job's time here (`cargo test --profile ci -p solidcraft-gear reference_job_time
 /// -- --ignored --nocapture` on an idle machine sets [`REFERENCE_IDLE_MS`]).
 #[test]
-#[ignore]
+#[ignore = "a timing to read on an idle machine, not a check"]
 fn reference_job_time() {
     let ms: Vec<f64> = (0..5).map(|_| reference_ms()).collect();
     eprintln!("reference job: {ms:.3?} ms (best of 5 runs each)");

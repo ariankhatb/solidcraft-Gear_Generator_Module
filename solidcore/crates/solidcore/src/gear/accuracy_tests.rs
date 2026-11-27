@@ -83,7 +83,7 @@ fn over_pins_matches_the_textbook_and_the_pins_touch_the_flanks() {
         let g = spur(z, 1.0, x);
         let (m, dp) = g.over_pins(Some(dp));
         let zf = f64::from(z);
-        let rm = if z % 2 == 0 { (m - dp) / 2.0 } else { (m - dp) / 2.0 / (PI / (2.0 * zf)).cos() };
+        let rm = if z.is_multiple_of(2) { (m - dp) / 2.0 } else { (m - dp) / 2.0 / (PI / (2.0 * zf)).cos() };
         // The pin sits in the space beside tooth 0 (centred on +x): its centre half a pitch round.
         let c = V2::polar(rm, PI / zf);
         let mut nearest = f64::INFINITY;
@@ -131,17 +131,17 @@ fn contact_ratio_matches_the_path_of_contact() {
         let (a, aw) = (m.center_distance, m.working_pressure_angle);
         let (rb1, rb2) = (g1.rb(), g2.rb());
         // Along the line of action from gear 1's tangent point (s = 0) to gear 2's (s = a·sin αw).
-        let n = 400_000;
+        let n = 400_000u32;
         let total = a * aw.sin();
         let mut inside = 0usize;
         for i in 0..=n {
-            let s = total * i as f64 / n as f64;
+            let s = total * f64::from(i) / f64::from(n);
             let (r1, r2) = ((rb1 * rb1 + s * s).sqrt(), (rb2 * rb2 + (total - s).powi(2)).sqrt());
             if r1 <= g1.ra() && r2 <= g2.ra() {
                 inside += 1;
             }
         }
-        let walked = total * inside as f64 / n as f64 / g1.base_pitch();
+        let walked = total * inside as f64 / f64::from(n) / g1.base_pitch();
         assert!(close(m.contact_ratio, walked, 1e-4), "z {z1}/{z2}: {} vs {walked}", m.contact_ratio);
     }
 }

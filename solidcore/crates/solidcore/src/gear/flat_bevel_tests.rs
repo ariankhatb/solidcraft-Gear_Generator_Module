@@ -162,7 +162,7 @@ fn faces_that_miss_are_refused() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "probe: prints the measurements of the FLAT_CASE sets"]
 fn probe_flat() {
     let name = std::env::var("FLAT_CASE").unwrap_or_default();
     let extra = vec![("mitre 24:24", Spec { teeth: 24, teeth2: 24, ..d(Kind::Bevel) })];
@@ -203,7 +203,7 @@ fn bevel_planetary_flat_and_own_faces_mesh() {
 /// Writes CLI scripts that build a bevel body's teeth (its taper and trim) from primitive
 /// commands with the kernel's check on every step: `FLAT_DUMP=dir`.
 #[test]
-#[ignore]
+#[ignore = "writes CLI scripts to FLAT_DUMP"]
 fn dump_trim_scripts() {
     use crate::gear::geom::{Outline, Seg};
     use crate::gear::plan::{taper_sections, taper_turn};
@@ -327,7 +327,7 @@ fn dump_trim_scripts() {
             profile = [(0.0, lo), (rh, lo), (rh, hi), (rt, hi), (rt, face), (0.0, face)].iter().map(|q| crate::gear::geom::V2::new(q.0, q.1)).collect();
         }
         if std::env::var("FLAT_BLANK").as_deref() == Ok("ring") {
-            for q in profile.iter_mut() {
+            for q in &mut profile {
                 if q.x == 0.0 {
                     q.x = 1.0;
                 }

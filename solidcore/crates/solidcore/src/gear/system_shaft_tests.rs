@@ -1,4 +1,4 @@
-//! Shafts in a drivetrain of items (plan::system): a Shaft item is a bar along its drawn line on
+//! Shafts in a drivetrain of items (`plan::system`): a Shaft item is a bar along its drawn line on
 //! any gear's axis (a spur's, a bevel's), joined to the gears it carries; links through a Shaft
 //! item join one rigid cluster; gears of different items on one axis line are suggested a Shaft
 //! link; a shaft stops short of a gear it doesn't carry. Drawn as the owner's 4×4 prop shafts:
@@ -49,7 +49,7 @@ fn rigid_of(sp: &SystemPlan, r: GearRef) -> Vec<usize> {
 /// The shaft built for Shaft item `item`: its length.
 fn shaft_length(sp: &SystemPlan, item: usize) -> f64 {
     let b = sp.body(g(item, 0)).unwrap_or_else(|| panic!("Shaft item {item} has no body"));
-    sp.plan.shafts.iter().find(|s| s.body == b).map(|s| s.length).unwrap_or_else(|| panic!("no shaft on body {b}: {:?}", sp.plan.shafts))
+    sp.plan.shafts.iter().find(|s| s.body == b).map_or_else(|| panic!("no shaft on body {b}: {:?}", sp.plan.shafts), |s| s.length)
 }
 
 #[test]

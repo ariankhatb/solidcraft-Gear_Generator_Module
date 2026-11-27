@@ -38,7 +38,7 @@
 //! has the tooth fraction f = (α − φ)·z / 2π at the local angle α of a pitch element (0: a tooth
 //! centred there, ½: a space). Rolling on a shared element keeps f₁ + f₂ fixed for an external
 //! pair (they turn opposite ways about their apex-pointing axes) and f₁ − f₂ for an internal one;
-//! a mesh needs a tooth against a space: f₁ + f₂ ≡ ½ (external), f_planet − f_ring ≡ ½ (internal).
+//! a mesh needs a tooth against a space: f₁ + f₂ ≡ ½ (external), `f_planet − f_ring ≡ ½` (internal).
 //!
 //! * sun (φs = 0) and planet k at θk: φk = π + π/zp + zs·θk / zp. Any azimuth: a single sun has
 //!   no assembly condition, only the planets' room.
@@ -87,7 +87,9 @@ pub enum BevelPlanetMode {
 }
 
 impl BevelPlanetMode {
+    /// Every mode, in the order a picker lists them.
     pub const ALL: [BevelPlanetMode; 3] = [BevelPlanetMode::Single, BevelPlanetMode::Differential, BevelPlanetMode::Ring];
+    /// The mode's key in a saved spec, read back by [`BevelPlanetMode::parse`].
     pub fn name(self) -> &'static str {
         match self {
             BevelPlanetMode::Single => "single",
@@ -95,6 +97,7 @@ impl BevelPlanetMode {
             BevelPlanetMode::Ring => "ring",
         }
     }
+    /// The mode as the window shows it.
     pub fn label(self) -> &'static str {
         match self {
             BevelPlanetMode::Single => "Sun and planets",
@@ -102,6 +105,7 @@ impl BevelPlanetMode {
             BevelPlanetMode::Ring => "Bevel ring (epicyclic)",
         }
     }
+    /// The mode whose [`BevelPlanetMode::name`] is `s`, if any.
     pub fn parse(s: &str) -> Option<BevelPlanetMode> {
         BevelPlanetMode::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -114,21 +118,27 @@ impl BevelPlanetMode {
 /// The set's cones and planet places, worked out before any tooth is cut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Geometry {
+    /// What meshes the planets besides the sun.
     pub mode: BevelPlanetMode,
     /// The cone angle built (radians): the one asked for, or the one the second member's teeth
     /// allow.
     pub sigma: f64,
+    /// The sun's teeth.
     pub z_sun: u32,
+    /// Each planet's teeth.
     pub z_planet: u32,
     /// The far member's teeth (0: none).
     pub z_far: u32,
-    /// Pitch cone angles (radians): sun and planet, and the far element's angle from −z (the
-    /// second sun's own cone angle is π − this).
+    /// The sun's pitch cone angle (radians).
     pub delta_sun: f64,
+    /// The planets' pitch cone angle (radians).
     pub delta_planet: f64,
+    /// The planets' far pitch element's angle from −z (radians; the second sun's own cone angle
+    /// is π − this).
     pub delta_far: f64,
-    /// Cone distance at the large end and the face width built (mm).
+    /// Cone distance at the large end (mm).
     pub re: f64,
+    /// The face width built (mm).
     pub face: f64,
     /// The planets' azimuths (radians).
     pub azimuths: Vec<f64>,
@@ -136,6 +146,7 @@ pub struct Geometry {
     pub spiral: f64,
     /// The least angle between two neighbouring planet axes (radians; π for one planet).
     pub least_axis_angle: f64,
+    /// What the plan warns about the set (a moved cone angle, uneven or colliding planets).
     pub warnings: Vec<String>,
 }
 
@@ -226,7 +237,7 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
         (0..n).map(|k| th0 + TAU * f64::from(k) / f64::from(n)).collect()
     } else {
         let total = f64::from(zs + z_far);
-        if (zs + z_far) % n != 0 {
+        if (zs + z_far).checked_rem(n).is_some_and(|r| r != 0) {
             warnings.push(format!(
                 "(sun + {}) / planets = {}/{n} is not whole: the planets are spaced unevenly (the nearest places where they mesh)",
                 mode.far(),
@@ -240,8 +251,10 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
     sorted.sort_by(f64::total_cmp);
     let mut least = PI;
     if n > 1 {
-        for i in 0..sorted.len() {
-            let d = if i + 1 < sorted.len() { sorted[i + 1] - sorted[i] } else { sorted[0] + TAU - sorted[i] };
+        // Each planet with the next, the last with the first a turn on.
+        let wrapped = sorted.first().map(|f| f + TAU);
+        for (a, b) in sorted.iter().zip(sorted.iter().skip(1).copied().chain(wrapped)) {
+            let d = b - a;
             let c = sigma.cos().powi(2) + sigma.sin().powi(2) * d.cos();
             least = least.min(c.clamp(-1.0, 1.0).acos());
         }
@@ -294,9 +307,10 @@ pub fn placement_from_shafts(apex: [f64; 3], sun_dir: [f64; 3], planet_dir: [f64
         return Err("the shafts need a direction".into());
     }
     let z = sun_dir.map(|v| -v / ls);
-    let u = planet_dir.map(|v| v / lp);
-    let along = u[0] * z[0] + u[1] * z[1] + u[2] * z[2];
-    let x = [0, 1, 2].map(|i| u[i] - along * z[i]);
+    let [ux, uy, uz] = planet_dir.map(|v| v / lp);
+    let [zx, zy, zz] = z;
+    let along = ux * zx + uy * zy + uz * zz;
+    let x = [ux - along * zx, uy - along * zy, uz - along * zz];
     let lx = len(x);
     if lx < 1e-9 {
         return Err("the planet's shaft lies along the sun's: they must meet at an angle".into());
@@ -379,8 +393,8 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     let hr = re * dr.cos();
     let pitch_p = PI / f64::from(zp);
     // The planet tooth's outline on its large-end plane, root to tip to root, as (radius, angle).
-    let k = 400;
-    let mut tooth: Vec<(f64, f64)> = Vec::with_capacity(2 * k + 20);
+    let k: usize = 400;
+    let mut tooth: Vec<(f64, f64)> = Vec::new();
     for i in 0..=k {
         let rr = rfp + (rap - rfp) * (1e-6 + (1.0 - 2e-6) * i as f64 / k as f64);
         if let Some(sp) = space(rr) {
@@ -390,17 +404,17 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
         }
     }
     let n_low = tooth.len();
-    if n_low < 10 {
+    let (true, Some(&(r_last, last_angle))) = (n_low >= 10, tooth.last()) else {
         p.refuse("ring: the planet's teeth couldn't be traced to cut the ring");
         return None;
-    }
-    let (r_last, tip_h) = (tooth[n_low - 1].0, -tooth[n_low - 1].1);
+    };
+    let tip_h = -last_angle;
+    // Across the tip, then the other side back down to the root.
+    let other_side: Vec<(f64, f64)> = tooth.iter().rev().map(|&(r, a)| (r, -a)).collect();
     for i in 1..20 {
-        tooth.push((r_last, -tip_h + 2.0 * tip_h * i as f64 / 20.0));
+        tooth.push((r_last, -tip_h + 2.0 * tip_h * f64::from(i) / 20.0));
     }
-    for i in (0..n_low).rev() {
-        tooth.push((tooth[i].0, -tooth[i].1));
-    }
+    tooth.extend(other_side);
     // The first planet (azimuth 0) and the ring's tip and root radii.
     let (zax, xax) = ([-sigma.sin(), 0.0, sigma.cos()], [sigma.cos(), 0.0, sigma.sin()]);
     let (ha, hf) = (s.rack.addendum * mn, s.rack.dedendum * mn);
@@ -414,7 +428,7 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     // each way covers it.
     let turns = 6000;
     for i in 0..=turns {
-        let psi = -0.5 * PI + PI * i as f64 / turns as f64;
+        let psi = -0.5 * PI + PI * f64::from(i) / f64::from(turns);
         let chi = psi * f64::from(zp) / f64::from(zr);
         let mut prev: Option<(f64, f64)> = None;
         for (rr, a) in &tooth {
@@ -422,9 +436,7 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
             let d = [-hp * zax[0] + rr * c * xax[0], rr * sn, -hp * zax[2] + rr * c * xax[2]];
             let cur = if d[2] < -1e-9 { Some((hr * d[0].hypot(d[1]) / -d[2], d[1].atan2(d[0]) - chi)) } else { None };
             if let (Some((r1, t1)), Some((r2, t2))) = (prev, cur) {
-                if t1.abs() < 1.5 * pitch_r
-                    && t2.abs() < 1.5 * pitch_r
-                {
+                if t1.abs() < 1.5 * pitch_r && t2.abs() < 1.5 * pitch_r {
                     let (lo, hi) = (r1.min(r2), r1.max(r2));
                     let j0 = ((lo - r_tip) / (r_root - r_tip) * bins as f64).ceil().max(0.0);
                     let j1 = ((hi - r_tip) / (r_root - r_tip) * bins as f64).floor().min(bins as f64);
@@ -444,14 +456,15 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     }
     // Where the planet doesn't reach (past its tips) the space keeps the width it has at the
     // last radius it does.
-    let (Some(first), Some(last)) = (widest.iter().position(|w| w.is_some()), widest.iter().rposition(|w| w.is_some())) else {
+    let (Some(first), Some(last)) = (widest.iter().position(Option::is_some), widest.iter().rposition(Option::is_some)) else {
         p.refuse("ring: the planets don't reach the ring's teeth");
         return None;
     };
     // The planet the ring is cut from is already thinned by the backlash: the ring adds its own,
     // so each flank has the backlash between them as a bevel pair has.
     let widen = s.backlash / (re * dr.sin());
-    let vals: Vec<f64> = (0..=bins).map(|j| widest[j.clamp(first, last)].unwrap_or(0.0) + widen).collect();
+    let vals: Vec<f64> =
+        (0..=bins).map(|j| widest.get(j.max(first).min(last)).copied().flatten().unwrap_or(0.0) + widen).collect();
     let land = 0.02 * m;
     if vals.iter().enumerate().any(|(j, v)| (pitch_r - v) * r_at(j) < land / 2.0) {
         p.warn(
@@ -459,10 +472,11 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
         );
     }
     let space_half = |r: f64| -> f64 {
-        let x = ((r - r_tip) / (r_root - r_tip) * bins as f64).clamp(0.0, bins as f64);
+        let x = ((r - r_tip) / (r_root - r_tip) * bins as f64).max(0.0).min(bins as f64);
         let j = (x.floor() as usize).min(bins - 1);
         let f = x - j as f64;
-        (vals[j] * (1.0 - f) + vals[j + 1] * f).min(pitch_r - land / (2.0 * r))
+        let (a, b) = (vals.get(j).copied().unwrap_or(0.0), vals.get(j + 1).copied().unwrap_or(0.0));
+        (a * (1.0 - f) + b * f).min(pitch_r - land / (2.0 * r))
     };
     let h = hr;
     let rm = re - b / 2.0;
@@ -482,8 +496,8 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     // The ring's large end: the plane square to the axis where its roots meet the back cone
     // (on the large end's plane its teeth run on past the back cone by their roots, where the
     // planets' tips, which end on their own back cones, can touch them).
-    let rho_root = re / ((r_root.atan2(h)) - dr).cos();
-    let z0 = (h - rho_root * r_root.atan2(h).cos()).clamp(0.0, 0.5 * h * (1.0 - small));
+    let rho_root = re / (r_root.atan2(h) - dr).cos();
+    let z0 = (h - rho_root * r_root.atan2(h).cos()).max(0.0).min(0.5 * h * (1.0 - small));
     let k0 = (h - z0) / h;
     let scale = small / k0;
     let height = h * (1.0 - small) - z0;
@@ -618,16 +632,18 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
             .collect();
         bevel_hub(sp, &sp.bore2, m_r(s, zp) * 0.6, &planet.ends, &mut steps, p, "planet");
         let ax = rot([-sigma.sin(), 0.0, sigma.cos()], *th);
-        let frame = Frame { origin: [0, 1, 2].map(|i| apex[i] - ax[i] * h_planet), x: rot([sigma.cos(), 0.0, sigma.sin()], *th), z: ax };
+        let [ox, oy, oz] = apex;
+        let [ax_x, ax_y, ax_z] = ax;
+        let origin = [ox - ax_x * h_planet, oy - ax_y * h_planet, oz - ax_z * h_planet];
+        let frame = Frame { origin, x: rot([sigma.cos(), 0.0, sigma.sin()], *th), z: ax };
         planets.push(Body { name: name(s, &format!("Planet {} z{zp}", k + 1)), frame, steps });
     }
 
-    let far_body = far.as_ref().map(|f| match mode {
-        BevelPlanetMode::Ring => {
+    let far_body = far.as_ref().map(|f| {
+        if mode == BevelPlanetMode::Ring {
             let frame = Frame { origin: [apex[0], apex[1], apex[2] - re * g.delta_far.cos()], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
             Body { name: name(s, &format!("Ring z{zf}")), frame, steps: f.steps.clone() }
-        }
-        _ => {
+        } else {
             let mut steps = f.steps.clone();
             bevel_hub(s, &s.bore, m_r(s, zf) * 0.6, &f.ends, &mut steps, p, "sun 2");
             let frame = Frame { origin: [apex[0], apex[1], apex[2] + re * (PI - g.delta_far).cos()], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, -1.0] };

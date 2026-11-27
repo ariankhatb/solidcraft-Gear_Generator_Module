@@ -3,7 +3,10 @@
 use std::f64::consts::TAU;
 
 use crate::gear::V2;
-use crate::gear::analysis::*;
+use crate::gear::analysis::{
+    common_factor, drive_table, member_of_gear, mesh_checks, overall_ratio, plan_mesh_checks, plan_ratio_between, ratio_between, ratio_between_with,
+    stage_ratios, worm_efficiency, Direction, Efficiencies, MeshKind, StepKind,
+};
 use crate::gear::axes::Axis;
 use crate::gear::plan::{Assembly, AssemblyLink, AssemblyMember, Frame, Kind, Plan, Spec, plan};
 use crate::gear::simple::Simple;
@@ -15,7 +18,7 @@ fn circle(x: f64, y: f64, r: f64) -> Circle {
     Circle { c: V2::new(x, y), r }
 }
 
-/// system_tests' ten gears (module 2, radius = teeth): 1→2; 2=3 on a shaft; 3→4→5; 5=6; 6→7→8→9→10.
+/// `system_tests`' ten gears (module 2, radius = teeth): 1→2; 2=3 on a shaft; 3→4→5; 5=6; 6→7→8→9→10.
 fn ten() -> (Spec, Plan) {
     let circles = vec![
         circle(0.0, 0.0, 20.0),
@@ -99,15 +102,15 @@ fn the_drive_table_gives_speed_torque_and_power_at_every_member() {
     let table = drive_table(&p.assembly, g(0), 100.0, 2.0, &Efficiencies::for_spec(&spec));
     assert_eq!(table.len(), p.assembly.members.len());
     let p_in = 2.0 * 100.0 * TAU / 60.0;
-    for k in 0..10 {
+    for (k, &wk) in want.iter().enumerate() {
         let st = &table[g(k)];
         assert!(st.reached && !st.locked, "{st:?}");
-        assert!(close(st.rpm, 100.0 * want[k]), "gear {}: {}", k + 1, st.rpm);
+        assert!(close(st.rpm, 100.0 * wk), "gear {}: {}", k + 1, st.rpm);
         let eff = 0.99f64.powi(st.path.len() as i32);
         assert!(close(st.efficiency, eff));
         assert!(close(st.power, p_in * eff));
         // Torque grows with the reduction and is signed as the turn.
-        assert!(close(st.torque, 2.0 * eff / want[k]), "gear {}: {}", k + 1, st.torque);
+        assert!(close(st.torque, 2.0 * eff / wk), "gear {}: {}", k + 1, st.torque);
     }
     // Overridden: every mesh 0.9.
     let e = Efficiencies { per_link: (0..p.assembly.links.len()).map(|k| (k, 0.9)).collect(), ..Efficiencies::default() };

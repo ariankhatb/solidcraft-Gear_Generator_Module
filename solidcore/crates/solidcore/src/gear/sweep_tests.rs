@@ -10,7 +10,7 @@ use crate::gear::hub::{Bore, BoreKind, Chamfer, Hardware, Shaft, ShaftEnd};
 use crate::gear::involute::BasicRack;
 use crate::gear::plan::{Kind, Op, Plan, Spec, Step, plan};
 
-/// SplitMix64: small, deterministic, good enough for sweeps.
+/// `SplitMix64`: small, deterministic, good enough for sweeps.
 pub(crate) struct Rng(pub u64);
 
 impl Rng {
@@ -305,7 +305,7 @@ fn first_crossing(loops: &[&[V2]], eps: f64) -> Option<(usize, V2)> {
     let mut edges: Vec<(usize, usize, usize, V2, V2)> = Vec::new();
     for (l, pts) in loops.iter().enumerate() {
         let mut clean: Vec<V2> = Vec::new();
-        for p in pts.iter() {
+        for p in *pts {
             if clean.last().is_none_or(|q: &V2| q.dist(*p) > eps * 1e-3) {
                 clean.push(*p);
             }
@@ -386,7 +386,7 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
                 if !r.is_finite() || *r <= 0.0 {
                     return Err(format!("circle of radius {r}"));
                 }
-                pts.push(*c)
+                pts.push(*c);
             }
         }
     }
@@ -462,7 +462,7 @@ pub(crate) fn check_region(r: &Region) -> Result<Vec<Vec<V2>>, String> {
     for (i, o) in r.holes.iter().enumerate() {
         holes.push(check_outline(o).map_err(|e| format!("hole {i}: {e}"))?);
     }
-    let loops: Vec<&[V2]> = outer.iter().chain(holes.iter()).map(|v| v.as_slice()).collect();
+    let loops: Vec<&[V2]> = outer.iter().chain(holes.iter()).map(Vec::as_slice).collect();
     if loops.len() > 1 {
         let all: Vec<V2> = loops.iter().flat_map(|l| l.iter().copied()).collect();
         let (lo, hi) = bbox(&all);
@@ -697,7 +697,7 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
             }
             let problem = match res {
                 Err(e) => {
-                    let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                    let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string())).unwrap_or_default();
                     Some(format!("panic: {msg}"))
                 }
                 Ok(Err(e)) => {
@@ -713,7 +713,7 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
             };
             if let Some(m) = problem {
                 // Group by the message with names and numbers taken out.
-                let tail = m.split_once(" step ").map(|(_, t)| t).unwrap_or(&m);
+                let tail = m.split_once(" step ").map_or(m.as_str(), |(_, t)| t);
                 let mut generic = String::new();
                 for c in tail.split('(').next().unwrap_or(tail).chars() {
                     if c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' && generic.ends_with('#') {
@@ -725,7 +725,7 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
                     }
                 }
                 let key = format!("{kind:?}: {}", generic.trim());
-                let e = failures.entry(key).or_insert((0, format!("#{i} {m}\n    {s:?}")));
+                let e = failures.entry(key).or_insert_with(|| (0, format!("#{i} {m}\n    {s:?}")));
                 e.0 += 1;
             }
         }

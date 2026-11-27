@@ -300,12 +300,12 @@ fn a_flank_without_a_land_is_refused() {
 /// (parametric), for trying on the kernel with the CLI: `GEAR_EQ_SCRIPT=out.json GEAR_EQ_KIND=internal
 /// cargo test --release -p solidcraft-gear script_for_the_kernel -- --ignored`.
 #[test]
-#[ignore]
+#[ignore = "writes a CLI script to GEAR_EQ_SCRIPT"]
 fn script_for_the_kernel() {
-    use crate::gear::equations::{Quantity, Repeat};
-    use serde_json_lite::*;
+    use crate::gear::equations::Quantity;
+    use serde_json_lite::{cmd, n_, s_};
     let path = std::env::var("GEAR_EQ_SCRIPT").unwrap();
-    let kind = Kind::parse(&std::env::var("GEAR_EQ_KIND").unwrap_or("spur".into())).unwrap();
+    let kind = Kind::parse(&std::env::var("GEAR_EQ_KIND").unwrap_or_else(|_| "spur".into())).unwrap();
     let s = Spec::defaults_for(kind);
     let p = plan(&s).unwrap();
     let outlines = prism_outlines(&s);
@@ -397,7 +397,7 @@ fn script_for_the_kernel() {
         let rr = p.bodies[0]
             .steps
             .iter()
-            .find_map(|st| if let Step::Prism { region, .. } = st { region.outer.first().map(|o| o.max_radius()) } else { None })
+            .find_map(|st| if let Step::Prism { region, .. } = st { region.outer.first().map(Outline::max_radius) } else { None })
             .unwrap();
         cmds.insert(cmds.len() - 1, cmd("sketch.circle.center", &[("center", s_("origin")), ("radius", n_(rr))]));
         ext.push(("profiles", format!("[{{\"point\":[{},0]}}]", rr - 0.5)));

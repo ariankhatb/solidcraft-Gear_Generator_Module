@@ -32,20 +32,34 @@ pub use train::{LinkKind, SidePreset, Train, TrainGear, TrainLink, TrainShaft};
 /// Gear set types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Kind {
+    /// Straight teeth on a cylinder.
     #[default]
     Spur,
+    /// Teeth on a helix about a cylinder.
     Helical,
+    /// Two opposite helical halves (V teeth).
     Herringbone,
+    /// A ring gear: teeth inside a rim.
     Internal,
+    /// A straight toothed bar.
     Rack,
+    /// Two external gears in mesh.
     Pair,
+    /// Sun, planets on a carrier, and a ring.
     Planetary,
+    /// Straight teeth on cones whose axes meet.
     Bevel,
+    /// Spiral teeth on cones whose axes meet.
     SpiralBevel,
+    /// An offset spiral pinion and ring gear (a car's final drive).
     Hypoid,
+    /// Two helical gears on skew shafts.
     CrossedHelical,
+    /// A worm and its throated wheel.
     Worm,
+    /// Cycloidal (clock) teeth, one gear or a pair.
     Cycloidal,
+    /// A cycloidal disc rolling in a ring of pins.
     CycloidalDrive,
     /// Roller chain sprocket (or a pair joined by the chain).
     Sprocket,
@@ -68,15 +82,20 @@ pub enum Kind {
 /// How the axes of a set lie, for grouping types in a picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axes {
+    /// Parallel axes (spur, helical, internal, rack, pair, planetary).
     Parallel,
+    /// Axes that meet (bevel sets, face gears).
     Intersecting,
+    /// Skew axes (hypoid, crossed helical, worm).
     Crossed,
+    /// Sets that fit none of the others (cycloidal, splines, elliptical, differentials).
     Special,
     /// Chains and belts.
     Wrapped,
 }
 
 impl Kind {
+    /// Every kind, in the order a picker lists them.
     pub const ALL: &[Kind] = &[
         Kind::Spur,
         Kind::Helical,
@@ -100,6 +119,7 @@ impl Kind {
         Kind::BevelPlanetary,
         Kind::Differential,
     ];
+    /// The kind's key in a saved spec, read back by [`Kind::parse`].
     pub fn name(self) -> &'static str {
         match self {
             Kind::Spur => "spur",
@@ -125,6 +145,7 @@ impl Kind {
             Kind::Differential => "differential",
         }
     }
+    /// The kind as the window shows it.
     pub fn label(self) -> &'static str {
         match self {
             Kind::Spur => "Spur gear",
@@ -150,6 +171,7 @@ impl Kind {
             Kind::Differential => "Differential (gears, case and drive)",
         }
     }
+    /// How the kind's axes lie, for grouping it in a picker.
     pub fn axes(self) -> Axes {
         match self {
             Kind::Spur | Kind::Helical | Kind::Herringbone | Kind::Internal | Kind::Rack | Kind::Pair | Kind::Planetary => Axes::Parallel,
@@ -159,6 +181,7 @@ impl Kind {
             Kind::Sprocket | Kind::Pulley => Axes::Wrapped,
         }
     }
+    /// The kind whose [`Kind::name`] is `s`, if any.
     pub fn parse(s: &str) -> Option<Kind> {
         Kind::ALL.iter().copied().find(|k| k.name() == s)
     }
@@ -193,7 +216,9 @@ impl Kind {
 /// Everything that describes a gear set. Angles in degrees, lengths in millimetres; zero means
 /// "work it out" where the field says so.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent options a form sets one by one
 pub struct Spec {
+    /// The type of set.
     pub kind: Kind,
     /// Normal module (bevel: at the large end; worm: axial module).
     pub module: f64,
@@ -204,18 +229,27 @@ pub struct Spec {
     /// Ring teeth for a planetary set (0: sun + 2 × planet); bevel planetary: the second sun's
     /// or the ring's (0: sun + 2 × planet × cos Σ, rounded).
     pub teeth3: u32,
+    /// Planets of a planetary or bevel planetary set.
     pub planets: u32,
+    /// Normal pressure angle.
     pub pressure_angle: f64,
     /// Helix angle (spur types: 0; crossed helical: gear 1's).
     pub helix: f64,
+    /// Gear 1's profile shift coefficient (× module).
     pub shift: f64,
+    /// Gear 2's profile shift coefficient (× module).
     pub shift2: f64,
+    /// The basic rack the teeth are cut by (addendum, dedendum, root radius × module).
     pub rack: BasicRack,
+    /// Backlash at the pitch circle (mm): each gear is thinned by its share.
     pub backlash: f64,
+    /// Face width (mm).
     pub face_width: f64,
     /// Pair: working centre distance (0: from the shifts; otherwise gear 2's shift is set to
     /// reach it).
     pub center_distance: f64,
+    /// The angle between the shafts of a bevel, hypoid or crossed helical set; a bevel
+    /// planetary's cone angle.
     pub shaft_angle: f64,
     /// Spiral bevel: the mean spiral angle; hypoid: the pinion's mean spiral angle.
     pub spiral_angle: f64,
@@ -225,25 +259,37 @@ pub struct Spec {
     pub face_start: f64,
     /// Hypoid: the pinion's spiral is left-handed (the gear's right-handed), as in car axles.
     pub left_hand: bool,
-    /// Worm threads (starts), pitch diameter (0: 10 modules) and length (0: enough to engage).
+    /// Worm threads (starts).
     pub starts: u32,
+    /// The worm's pitch diameter (0: 10 modules).
     pub worm_diameter: f64,
+    /// The worm's length (0: enough to engage the wheel).
     pub worm_length: f64,
     /// Ring gear rim: radial thickness beyond the roots (0: 3 modules).
     pub rim: f64,
-    /// Rack: teeth along it and its height below the pitch line (0: 3 modules).
+    /// Rack: teeth along it.
     pub rack_teeth: u32,
+    /// Rack: its height below the pitch line (0: 3 modules).
     pub rack_height: f64,
-    /// Cycloidal drive.
+    /// Cycloidal drive: the ring's pins.
     pub pins: u32,
+    /// Cycloidal drive: the pins' circle diameter (mm).
     pub pin_circle: f64,
+    /// Cycloidal drive: each pin's diameter (mm).
     pub pin_diameter: f64,
+    /// Cycloidal drive: the disc's eccentricity (mm).
     pub eccentricity: f64,
+    /// Gear 1's bore.
     pub bore: Bore,
+    /// Gear 2's bore (mate, planets, the worm).
     pub bore2: Bore,
+    /// Hub diameter on the front face (mm; 0: no hub).
     pub hub_diameter: f64,
+    /// Hub length beyond the front face (mm; 0: no hub).
     pub hub_length: f64,
+    /// Lightening holes round the web (a cycloidal disc's output holes).
     pub holes: u32,
+    /// The lightening holes' diameter (mm; 0: as big as fits).
     pub hole_diameter: f64,
     /// Which members to build: 0 all, 1 the first, 2 the second, 3 the third.
     pub only: u8,
@@ -264,22 +310,29 @@ pub struct Spec {
     /// four sizes below), strands (1 simplex, 2 duplex, 3 triplex) and the ISO 606 tooth side
     /// chamfer. `teeth2` > 0 adds a driven sprocket at `center_distance`.
     pub chain: &'static str,
+    /// The chain's pitch (mm).
     pub chain_pitch: f64,
+    /// The chain's roller diameter (mm).
     pub roller_diameter: f64,
     /// The chain's width between its inner plates.
     pub roller_width: f64,
     /// The transverse pitch between strands.
     pub strand_pitch: f64,
+    /// Chain strands (1 simplex, 2 duplex, 3 triplex).
     pub strands: u32,
+    /// The ISO 606 tooth side chamfer.
     pub side_chamfer: bool,
     /// Timing pulleys: the belt (an id from [`crate::gear::pulley::BELTS`]) and flanges; `face_width`
     /// is the belt's width. `teeth2` > 0 adds a second pulley at `center_distance`.
     pub belt: &'static str,
+    /// Timing pulleys: flanges on both sides of the teeth.
     pub flanges: bool,
     /// Involute splines: the standard, DIN 5480's reference diameter (0: module × (teeth +
     /// 1.1)), a fillet root instead of a flat one. `face_width` is the hub's length.
     pub spline_standard: SplineStandard,
+    /// DIN 5480's reference diameter (mm; 0: module × (teeth + 1.1)).
     pub spline_diameter: f64,
+    /// A fillet root instead of a flat one.
     pub fillet_root: bool,
     /// Face gear: where the teeth start (0: at the undercut limit); `face_width` is their length.
     pub inner_diameter: f64,
@@ -298,6 +351,7 @@ pub struct Spec {
     /// Elephant-foot relief: the first `elephant_foot_height` (0: 0.2 mm) of the teeth is drawn
     /// this many mm inside the rest.
     pub elephant_foot: f64,
+    /// How high the elephant-foot relief reaches (mm; 0: 0.2 mm).
     pub elephant_foot_height: f64,
     /// Nozzle width in mm: a tip land under two of them is warned about (0: no check).
     pub nozzle: f64,
@@ -305,12 +359,14 @@ pub struct Spec {
     pub clearance: f64,
     /// Tip shortening in mm, off every gear's tip radius (on top of what a shifted pair needs).
     pub tip_shortening: f64,
-    /// Tip diameter of gear 1 and of gear 2 in mm (0: from the rack; only lowers the tips).
+    /// Tip diameter of gear 1 in mm (0: from the rack; only lowers the tips).
     pub tip_diameter: f64,
+    /// Tip diameter of gear 2 in mm (0: from the rack; only lowers the tips).
     pub tip_diameter2: f64,
     /// Tip relief: the flank falls away by this much (mm, normal to it) at the tip, linearly
     /// over the top `tip_relief_height` mm of radius (0: 0.4 modules).
     pub tip_relief: f64,
+    /// How far down from the tip the tip relief runs (mm of radius; 0: 0.4 modules).
     pub tip_relief_height: f64,
     /// Lead crowning in mm: each flank is this much thinner at the two faces than at mid face
     /// (straight teeth only).
@@ -323,26 +379,35 @@ pub struct Spec {
     /// width along its pitch cone (0: covering the ring gear's face, a tenth of it more at each
     /// end) and how far its face sits towards its heel from there.
     pub face_width2: f64,
+    /// Gear 2's face offset (mm; see `face_width2`).
     pub face_offset2: f64,
 
     // ---- Chamfers. ----
     /// Tooth edge chamfers at the tip circle, on the front face (z = face width, the hub's side)
     /// and the back face (z = 0).
     pub tooth_chamfer_front: Chamfer,
+    /// Tooth edge chamfer at the tip circle on the back face (z = 0).
     pub tooth_chamfer_back: Chamfer,
-    /// 45° chamfer on both ends of the bores, and on the hub's outer edge (mm).
+    /// 45° chamfer on both ends of the bores (mm).
     pub bore_chamfer: f64,
+    /// 45° chamfer on the hub's outer edge (mm).
     pub hub_chamfer: f64,
 
     // ---- Integral shafts: front (from the front face along +z) and back, for gear 1 and for
     // gear 2 (mate, planets, the worm). ----
+    /// Gear 1's shaft from its front face.
     pub shaft_front: Shaft,
+    /// Gear 1's shaft from its back face.
     pub shaft_back: Shaft,
+    /// Gear 2's shaft from its front face.
     pub shaft2_front: Shaft,
+    /// Gear 2's shaft from its back face.
     pub shaft2_back: Shaft,
 
     // ---- Hub hardware and bearing pockets, for gear 1 and gear 2. ----
+    /// Gear 1's hub hardware and bearing pocket.
     pub hardware: Hardware,
+    /// Gear 2's hub hardware and bearing pocket.
     pub hardware2: Hardware,
     /// Pair and planetary: plan a print test coupon instead of the set (a few teeth of each
     /// member at the true centre distance, and a base to hold them; see [`crate::gear::coupon`]).
@@ -590,28 +655,35 @@ impl Spec {
 /// A placement: origin, x and z directions (unit, perpendicular) in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
+    /// The frame's origin (world).
     pub origin: [f64; 3],
+    /// Its x direction (world, unit).
     pub x: [f64; 3],
+    /// Its z direction (world, unit, square to `x`).
     pub z: [f64; 3],
 }
 
 impl Frame {
+    /// The world's axes moved to `origin`.
     pub fn at(origin: [f64; 3]) -> Frame {
         Frame { origin, x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] }
     }
+    /// Its y direction: z × x.
     pub fn y(&self) -> [f64; 3] {
         let (a, b) = (self.z, self.x);
         [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
     }
     /// A point in this frame, in world coordinates.
     pub fn world(&self, p: [f64; 3]) -> [f64; 3] {
-        let y = self.y();
-        [0, 1, 2].map(|i| self.origin[i] + p[0] * self.x[i] + p[1] * y[i] + p[2] * self.z[i])
+        let ([ox, oy, oz], [a, b, c]) = (self.origin, p);
+        let ([xx, xy, xz], [yx, yy, yz], [zx, zy, zz]) = (self.x, self.y(), self.z);
+        [ox + a * xx + b * yx + c * zx, oy + a * xy + b * yy + c * zy, oz + a * xz + b * yz + c * zz]
     }
     /// A direction given in this frame, in world coordinates.
     pub fn dir(&self, d: [f64; 3]) -> [f64; 3] {
-        let y = self.y();
-        [0, 1, 2].map(|i| d[0] * self.x[i] + d[1] * y[i] + d[2] * self.z[i])
+        let [a, b, c] = d;
+        let ([xx, xy, xz], [yx, yy, yz], [zx, zy, zz]) = (self.x, self.y(), self.z);
+        [a * xx + b * yx + c * zx, a * xy + b * yy + c * zy, a * xz + b * yz + c * zz]
     }
     /// `local`, a frame given in this one, in world coordinates.
     pub fn compose(&self, local: &Frame) -> Frame {
@@ -630,11 +702,16 @@ impl Frame {
     }
 }
 
+/// How a step's solid combines with its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
+    /// Starts the body.
     New,
+    /// Added to the body.
     Join,
+    /// Taken out of the body.
     Cut,
+    /// Only what the body and the solid share is kept.
     Intersect,
 }
 
@@ -643,33 +720,105 @@ pub enum Op {
 pub enum Step {
     /// The region on the plane z = `z0`, extruded `height` along +z, turned `twist` radians
     /// (counter-clockwise about +z) over that height.
-    Prism { region: Region, z0: f64, height: f64, twist: f64, op: Op },
+    Prism {
+        /// The region extruded.
+        region: Region,
+        /// The plane it starts on.
+        z0: f64,
+        /// How far it runs along +z.
+        height: f64,
+        /// Its turn over the height (radians).
+        twist: f64,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// Sections on planes z = h, joined in order.
-    Loft { sections: Vec<(Outline, f64)>, op: Op },
+    Loft {
+        /// Each section and the height of its plane.
+        sections: Vec<(Outline, f64)>,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// The outline on z = `z0` swept `height` along +z, scaled linearly about the axis to
     /// `scale` at the far end (towards the cone's apex) and turned `twist` radians in all, the
     /// turn growing with the logarithm of the scale ([`taper_turn`]): every section is the first
     /// one scaled and turned, the surface a cone's teeth, straight or on a logarithmic spiral
     /// (constant spiral angle).
-    Taper { outline: Outline, z0: f64, height: f64, twist: f64, scale: f64, op: Op },
+    Taper {
+        /// The section on its first plane.
+        outline: Outline,
+        /// The plane it starts on.
+        z0: f64,
+        /// How far it runs along +z.
+        height: f64,
+        /// Its whole turn (radians).
+        twist: f64,
+        /// The scale at the far end.
+        scale: f64,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// An internal gear's teeth on a cone: the region between the circle of radius `rim` about
     /// the axis (the same at every height: a cylinder) and `outline` (inside it), the outline
     /// tapered and turned as a [`Step::Taper`]'s. Built as one loft of sections that each hold
     /// both loops, so no boolean takes a toothed cutter out of a blank (the kernel's cut of a
     /// bevel ring's spaces from its blank came out open).
-    RingTaper { outline: Outline, rim: f64, z0: f64, height: f64, twist: f64, scale: f64, op: Op },
+    RingTaper {
+        /// The teeth's outline on the first plane.
+        outline: Outline,
+        /// The rim's radius.
+        rim: f64,
+        /// The plane it starts on.
+        z0: f64,
+        /// How far it runs along +z.
+        height: f64,
+        /// The outline's whole turn (radians).
+        twist: f64,
+        /// The outline's scale at the far end.
+        scale: f64,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// A closed polygon in the (radius, z) half plane, turned a full turn about z.
-    Revolve { profile: Vec<V2>, op: Op },
+    Revolve {
+        /// The polygon's corners as (radius, z).
+        profile: Vec<V2>,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// A closed polygon in the (x, z) plane (x radial) swept round z as a helix of `pitch`, from
     /// `z0` for `height`; right-handed unless `left`.
-    Coil { section: Vec<V2>, pitch: f64, z0: f64, height: f64, left: bool, op: Op },
+    Coil {
+        /// The swept polygon's corners as (x, z).
+        section: Vec<V2>,
+        /// The helix's rise per turn.
+        pitch: f64,
+        /// Where the sweep starts along z.
+        z0: f64,
+        /// How far it runs along z.
+        height: f64,
+        /// A left-handed helix.
+        left: bool,
+        /// How it combines with the body.
+        op: Op,
+    },
     /// A step in a frame of its own, given in the body's frame ([`Frame::then`]): a radial hole
     /// is a prism along a frame whose z points out from the axis. Not nested.
-    Placed { frame: Frame, step: Box<Step> },
+    Placed {
+        /// The step's own frame, in the body's.
+        frame: Frame,
+        /// The step, in that frame.
+        step: Box<Step>,
+    },
     /// A solid of its own, built from `steps` in order (the first new, none of them a group),
     /// then combined with the body by `op`: a part that needs a boolean of its own before it
     /// joins, such as one hand of V bevel teeth trimmed to its half of the face.
-    Group { steps: Vec<Step>, op: Op },
+    Group {
+        /// The group's steps, in order.
+        steps: Vec<Step>,
+        /// How it combines with the body.
+        op: Op,
+    },
 }
 
 impl Step {
@@ -677,8 +826,8 @@ impl Step {
     pub fn op(&self) -> Op {
         match self {
             Step::Placed { step, .. } => step.op(),
-            Step::Group { op, .. } => *op,
-            Step::Prism { op, .. }
+            Step::Group { op, .. }
+            | Step::Prism { op, .. }
             | Step::Taper { op, .. }
             | Step::RingTaper { op, .. }
             | Step::Loft { op, .. }
@@ -690,8 +839,8 @@ impl Step {
     pub fn op_mut(&mut self) -> &mut Op {
         match self {
             Step::Placed { step, .. } => step.op_mut(),
-            Step::Group { op, .. } => op,
-            Step::Prism { op, .. }
+            Step::Group { op, .. }
+            | Step::Prism { op, .. }
             | Step::Taper { op, .. }
             | Step::RingTaper { op, .. }
             | Step::Loft { op, .. }
@@ -719,7 +868,7 @@ const WHEEL_SECTIONS_SLIP_MAX: usize = 41;
 /// segments and the loft's walls cut across the teeth), within the kernel's loft curve limit.
 pub fn taper_sections(outline: &Outline, twist: f64, scale: f64) -> usize {
     let per = loft_curves(outline).max(1);
-    let most = (LOFT_CURVE_LIMIT / per).clamp(2, 61);
+    let most = LOFT_CURVE_LIMIT.checked_div(per).unwrap_or(LOFT_CURVE_LIMIT).clamp(2, 61);
     let mut n = 7usize.min(most);
     loop {
         let sections: Vec<Outline> = (0..n)
@@ -744,23 +893,30 @@ pub fn taper_turn(twist: f64, scale: f64, s: f64) -> f64 {
 /// Section `i` of `n` (n ≥ 2) of a taper ([`Step::Taper`], [`Step::RingTaper`]): the outline
 /// scaled and turned, and how far along the taper's height it lies (0…1).
 pub fn taper_section(outline: &Outline, twist: f64, scale: f64, i: usize, n: usize) -> (Outline, f64) {
-    let t = i as f64 / (n - 1) as f64;
+    let t = i as f64 / n.saturating_sub(1) as f64;
     let k = 1.0 + (scale - 1.0) * t;
     (outline.scaled(k).rotated(taper_turn(twist, scale, k)), t)
 }
 
+/// One solid of a plan: its name, its frame and the steps that build it there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
+    /// The body's name.
     pub name: String,
+    /// Where it is: its steps are given in this frame.
     pub frame: Frame,
+    /// The steps that build it, in order (the first starts it).
     pub steps: Vec<Step>,
 }
 
 /// A gear outline for the 2D preview, placed in the preview's plane.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewGear {
+    /// The member's name ("gear 1", "ring", "worm").
     pub name: String,
+    /// Its outline, about its own centre.
     pub region: Region,
+    /// Its centre in the preview's plane.
     pub center: V2,
     /// Angular speed against the driver's (signed); 0 for a fixed member.
     pub speed: f64,
@@ -784,35 +940,49 @@ impl PreviewGear {
     /// centre (which itself goes round the origin when `orbit` is set), or slid along +x (a
     /// worm's axial section along +y) by whole-pitch-wrapped steps.
     pub fn place(&self, q: V2, t: f64) -> V2 {
-        let c = if self.orbit != 0.0 { self.center.rot(self.orbit * t) } else { self.center };
-        if self.slide != 0.0 {
+        let c = if self.orbit == 0.0 { self.center } else { self.center.rot(self.orbit * t) };
+        if self.slide == 0.0 {
+            c + q.rot(self.speed * t)
+        } else {
             let s = if self.period > 0.0 { (self.slide * t).rem_euclid(self.period) - self.period / 2.0 } else { 0.0 };
             c + q + if self.name == "worm" { V2::new(0.0, s) } else { V2::new(s, 0.0) }
-        } else {
-            c + q.rot(self.speed * t)
         }
     }
 }
 
+/// A fact's unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Unit {
+    /// Millimetres.
     Mm,
+    /// Degrees.
     Deg,
+    /// A plain number (a ratio, a count).
     None,
 }
 
+/// One number that describes a planned set, for people.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fact {
+    /// What it is ("centre distance").
     pub label: String,
+    /// Its value, in `unit`.
     pub value: f64,
+    /// Its unit.
     pub unit: Unit,
 }
 
+/// A planned gear set: its bodies as solid steps, the numbers that describe it, warnings, a 2D
+/// preview, and what the engine needs to check and assemble it.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Plan {
+    /// The solids to build.
     pub bodies: Vec<Body>,
+    /// The numbers that describe the set.
     pub facts: Vec<Fact>,
+    /// What the set's user should know (each once).
     pub warnings: Vec<String>,
+    /// The members drawn in the 2D preview.
     pub preview: Vec<PreviewGear>,
     /// What the 2D preview shows, when it is not the gears' own plane.
     pub preview_note: String,
@@ -867,10 +1037,13 @@ pub struct Plan {
 /// share (the same point twice where they share none).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Contact {
-    /// The two gears (indices into `Plan::members`).
+    /// The first gear (an index into `Plan::members`).
     pub a: usize,
+    /// The second gear (an index into `Plan::members`).
     pub b: usize,
+    /// The pitch point at one end of the shared face (world).
     pub from: [f64; 3],
+    /// The pitch point at the other end (world).
     pub to: [f64; 3],
 }
 
@@ -881,13 +1054,21 @@ pub struct Contact {
 pub struct MemberShape {
     /// The gear (an index into `Plan::members`; a bevel pair's: 0 and 1).
     pub member: usize,
+    /// The centre of its back face (world).
     pub center: [f64; 3],
+    /// Its axis, from the back face towards the front (world, unit).
     pub axis: [f64; 3],
+    /// How far the front face is from the back one along `axis` (mm).
     pub face: f64,
+    /// Its pitch diameter (a bevel's at the heel).
     pub pitch_diameter: f64,
+    /// Its tip diameter (a ring's inner one).
     pub tip_diameter: f64,
+    /// Its root diameter.
     pub root_diameter: f64,
+    /// A bevel's cone apex (world).
     pub apex: Option<[f64; 3]>,
+    /// A bevel's pitch diameter at the toe.
     pub toe_pitch_diameter: Option<f64>,
     /// A bevel gear's cone, as its teeth are built (what a tooth chamfer needs).
     pub bevel: Option<BevelShape>,
@@ -899,9 +1080,11 @@ pub struct MemberShape {
 pub struct BevelShape {
     /// The pitch cone's angle from the axis (radians).
     pub delta: f64,
+    /// Where the apex is along the axis.
     pub apex_z: f64,
-    /// Where the teeth run along the pitch cone: the large end (heel) and the small end (toe).
+    /// Where the teeth's large end (heel) is along the pitch cone.
     pub heel: f64,
+    /// Where the teeth's small end (toe) is along the pitch cone.
     pub toe: f64,
     /// The tips' radius where they end at the heel.
     pub tip_heel: f64,
@@ -920,7 +1103,9 @@ pub struct PlanShaft {
     /// The gears it carries (indices into `Plan::members` / the train's gears); the first is the
     /// one its assembly link joins it to.
     pub gears: Vec<usize>,
+    /// Its diameter (mm).
     pub diameter: f64,
+    /// Its length (mm).
     pub length: f64,
 }
 
@@ -929,14 +1114,19 @@ pub struct PlanShaft {
 pub struct SetMember {
     /// Where it came from: its index in what was read (the drawing's circles, the selection).
     pub source: usize,
+    /// Its normal module.
     pub module: f64,
+    /// Its number of teeth.
     pub teeth: u32,
+    /// Its pitch diameter (mm).
     pub pitch_diameter: f64,
+    /// Its face width (mm).
     pub face_width: f64,
     /// How far its face reaches each side of its sketch plane along its axis (mm): side A along
     /// the axis, side B against it (`face_a + face_b = face_width`; [`train::SidePreset`]). A
     /// gear read before sides existed has all its face on side A.
     pub face_a: f64,
+    /// How far its face reaches against its axis (mm; see `face_a`).
     pub face_b: f64,
     /// A ring gear (teeth inside).
     pub ring: bool,
@@ -962,7 +1152,9 @@ pub struct SetMember {
 /// The clearance body is never a member: the engine adds it as a grounded component of its own.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Assembly {
+    /// The moving (or held) members.
     pub members: Vec<AssemblyMember>,
+    /// How their motions are tied.
     pub links: Vec<AssemblyLink>,
 }
 
@@ -990,16 +1182,50 @@ pub enum AssemblyLink {
     /// link with `internal` set (both wheels turn the same way). `ra` and `rb` are pitch radii
     /// (mm), or tooth counts where pitch radii don't apply. For a planet on a carrier the turns are
     /// relative to the carrier.
-    Gear { a: usize, b: usize, ra: f64, rb: f64, internal: bool, reverse: bool },
+    Gear {
+        /// The driving member.
+        a: usize,
+        /// The driven member.
+        b: usize,
+        /// `a`'s pitch radius (or tooth count).
+        ra: f64,
+        /// `b`'s pitch radius (or tooth count).
+        rb: f64,
+        /// Both turn the same way round (an internal mesh, a chain, a belt).
+        internal: bool,
+        /// The sign flipped once more.
+        reverse: bool,
+    },
     /// A rack slides `pitch_radius` mm along its axis per radian the pinion turns about its own.
-    RackPinion { pinion: usize, rack: usize, pitch_radius: f64 },
+    RackPinion {
+        /// The pinion member.
+        pinion: usize,
+        /// The rack member.
+        rack: usize,
+        /// The pinion's pitch radius (mm).
+        pitch_radius: f64,
+    },
     /// A worm and its wheel: the wheel turns `-starts / wheel_teeth` radians about its axis per
     /// radian of the worm about its own, as a [`AssemblyLink::Gear`] with `ra = starts` and
     /// `rb = wheel_teeth` (the planner points the worm's axis so that this holds for either
     /// hand).
-    Worm { worm: usize, wheel: usize, starts: u32, wheel_teeth: u32 },
+    Worm {
+        /// The worm member.
+        worm: usize,
+        /// The wheel member.
+        wheel: usize,
+        /// The worm's threads.
+        starts: u32,
+        /// The wheel's teeth.
+        wheel_teeth: u32,
+    },
     /// Joined as one (a spline shaft in its hub).
-    Rigid { a: usize, b: usize },
+    Rigid {
+        /// One member.
+        a: usize,
+        /// The other.
+        b: usize,
+    },
 }
 
 impl AssemblyLink {
@@ -1035,9 +1261,10 @@ pub struct AssemblyIssue {
     pub members: Vec<usize>,
     /// The closing mesh (an index into the graph's edges).
     pub link: usize,
-    /// The turn the loop gives the closing mesh's far member, and the one the mesh asks for
-    /// (per radian of the root; mm for a rack).
+    /// The turn the loop gives the closing mesh's far member (per radian of the root; mm for a
+    /// rack).
     pub given: f64,
+    /// The turn the closing mesh asks for it.
     pub asked: f64,
     /// For people: which members, and why.
     pub message: String,
@@ -1081,25 +1308,29 @@ impl Assembly {
         let mut used = vec![false; edges.len()];
         let mut links = Vec::new();
         let mut issues = Vec::new();
+        // A member's path up the tree to its root (a tree path holds each member once).
         let path = |parent: &[Option<usize>], mut x: usize| {
             let mut v = vec![x];
-            while let Some(p) = parent[x] {
+            while let Some(p) = parent.get(x).copied().flatten() {
+                if v.len() > parent.len() {
+                    break;
+                }
                 v.push(p);
                 x = p;
             }
             v
         };
         for start in std::iter::once(root).chain(0..n).filter(|r| *r < n) {
-            if speed[start].is_some() {
-                continue;
+            match speed.get_mut(start) {
+                Some(v) if v.is_none() => *v = Some(1.0),
+                _ => continue,
             }
-            speed[start] = Some(1.0);
             let mut queue = std::collections::VecDeque::from([start]);
             while let Some(m) = queue.pop_front() {
-                let here = speed[m].unwrap_or(1.0);
+                let here = speed.get(m).copied().flatten().unwrap_or(1.0);
                 for (k, e) in edges.iter().enumerate() {
                     let (a, b) = e.members();
-                    if used[k] || a >= n || b >= n || a == b || (a != m && b != m) {
+                    if used.get(k).copied().unwrap_or(true) || a >= n || b >= n || a == b || (a != m && b != m) {
                         continue;
                     }
                     let forward = a == m;
@@ -1110,11 +1341,17 @@ impl Assembly {
                     }
                     // The turn the other end gets across this edge.
                     let across = if forward { here * r } else { here / r };
-                    used[k] = true;
-                    match speed[other] {
+                    if let Some(u) = used.get_mut(k) {
+                        *u = true;
+                    }
+                    match speed.get(other).copied().flatten() {
                         None => {
-                            speed[other] = Some(across);
-                            parent[other] = Some(m);
+                            if let Some(v) = speed.get_mut(other) {
+                                *v = Some(across);
+                            }
+                            if let Some(up) = parent.get_mut(other) {
+                                *up = Some(m);
+                            }
                             links.push(if forward { e.clone() } else { e.reversed() });
                             queue.push_back(other);
                         }
@@ -1122,9 +1359,9 @@ impl Assembly {
                             // Round the loop: from `other` up to where its path to the root meets
                             // `m`'s, then down to `m` (the closing mesh joins `m` back to `other`).
                             let (po, pm) = (path(&parent, other), path(&parent, m));
-                            let meet = po.iter().position(|x| pm.contains(x)).unwrap_or(po.len() - 1);
-                            let top = po[meet];
-                            let mut round: Vec<usize> = po[..=meet].to_vec();
+                            let meet = po.iter().position(|x| pm.contains(x)).unwrap_or(po.len().saturating_sub(1));
+                            let top = po.get(meet).copied().unwrap_or(other);
+                            let mut round: Vec<usize> = po.iter().take(meet + 1).copied().collect();
                             let below: Vec<usize> = pm.iter().take_while(|x| **x != top).copied().collect();
                             round.extend(below.into_iter().rev());
                             let names: Vec<String> = round.iter().map(|i| format!("member {}", i + 1)).collect();
@@ -1158,7 +1395,7 @@ impl Assembly {
         *seen.get_mut(from)? = Some(1.0);
         let mut queue = vec![from];
         while let Some(m) = queue.pop() {
-            let here = seen[m]?;
+            let here = (*seen.get(m)?)?;
             for l in &self.links {
                 let (a, b) = l.members();
                 let r = l.ratio();
@@ -1170,11 +1407,12 @@ impl Assembly {
                     None
                 };
                 if let Some((n, v)) = next {
-                    if n < seen.len()
-                        && seen[n].is_none()
-                    {
-                        seen[n] = Some(v);
-                        queue.push(n);
+                    match seen.get_mut(n) {
+                        Some(slot) if slot.is_none() => {
+                            *slot = Some(v);
+                            queue.push(n);
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -1503,7 +1741,7 @@ fn involute_facts(p: &mut Plan, who: &str, g: &Involute, f: &ToothFlank) {
 /// The steps that add a hub, bore and lightening holes to a gear body from z = 0 to `face`.
 fn hub_steps(s: &Spec, bore: &Bore, root_radius: f64, face: f64, steps: &mut Vec<Step>, p: &mut Plan, who: &str) {
     let tip = if s.tooth_chamfer_front.size > 0.0 || s.tooth_chamfer_back.size > 0.0 { crate::gear::body::tip_radius(steps) } else { 0.0 };
-    hub_steps_tip(s, bore, root_radius, tip, face, steps, p, who)
+    hub_steps_tip(s, bore, root_radius, tip, face, steps, p, who);
 }
 
 /// [`hub_steps`] given the gear's tip radius (0: no tooth chamfers). Also the shafts, chamfers,
@@ -1623,7 +1861,7 @@ fn ring_source(s: &Spec, who: &str, member: u8, ring: &Internal, f: &ToothFlank)
         face: s.face_width,
         face_key: "face_width".into(),
         phases: Vec::new(),
-        extra: Default::default(),
+        extra: crate::gear::equations::Vars::default(),
     }
 }
 
@@ -1709,7 +1947,7 @@ fn rack(s: &Spec, p: &mut Plan) {
         face: s.face_width,
         face_key: "face_width".into(),
         phases: Vec::new(),
-        extra: Default::default(),
+        extra: crate::gear::equations::Vars::default(),
     });
     let length = PI * g.mt() * f64::from(n);
     p.fact("length", length, Unit::Mm);
@@ -1717,13 +1955,13 @@ fn rack(s: &Spec, p: &mut Plan) {
     p.fact("height (tips to back)", below + (s.rack.addendum + s.shift) * s.module, Unit::Mm);
     p.fact("pitch line to back", below, Unit::Mm);
     let region = Region { outer: vec![o.clone()], holes: vec![] };
-    let steps = if s.helix != 0.0 {
+    let steps = if s.helix == 0.0 {
+        vec![Step::Prism { region: region.clone(), z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }]
+    } else {
         // Teeth slanted across the face: a loft between the outline and the same outline slid
         // along the rack.
         let slide = s.face_width * s.helix.to_radians().tan();
         vec![Step::Loft { sections: vec![(o.clone(), 0.0), (o.translated(V2::new(slide, 0.0)), s.face_width)], op: Op::New }]
-    } else {
-        vec![Step::Prism { region: region.clone(), z0: 0.0, height: s.face_width, twist: 0.0, op: Op::New }]
     };
     p.bodies.push(Body { name: name(s, &format!("Rack m{}", num(s.module))), frame: Frame::at(s.origin), steps });
     p.preview.push(PreviewGear {
@@ -1743,12 +1981,11 @@ fn pair(s: &Spec, p: &mut Plan) {
     let mut x2 = s.shift2;
     if s.center_distance > 0.0 {
         let probe = s.involute2(s.teeth2, 0.0, -s.helix);
-        match shift_sum_for_center(&g1, &probe, s.center_distance) {
-            Some(sum) => {
-                x2 = sum - s.shift;
-                p.fact("shift sum for the centre distance", sum, Unit::None);
-            }
-            None => p.warn("the centre distance can't be reached by shifting"),
+        if let Some(sum) = shift_sum_for_center(&g1, &probe, s.center_distance) {
+            x2 = sum - s.shift;
+            p.fact("shift sum for the centre distance", sum, Unit::None);
+        } else {
+            p.warn("the centre distance can't be reached by shifting");
         }
     }
     let mut g1 = g1;
@@ -1810,7 +2047,7 @@ fn pair(s: &Spec, p: &mut Plan) {
             p.placing.vars = v;
             p.placing.centres.push((index, "{mesh_cd}".into(), "0 mm".into()));
             let tw = twist_for(&g2, dz2);
-            let turn = if tw != 0.0 { format!(" + {}", crate::gear::equations::literal(tw, crate::gear::equations::Quantity::Angle)) } else { String::new() };
+            let turn = if tw == 0.0 { String::new() } else { format!(" + {}", crate::gear::equations::literal(tw, crate::gear::equations::Quantity::Angle)) };
             p.teeth_phase("gear 2", "gear2_phase", format!("pi * 1 rad + pi / {{teeth2}} * 1 rad{turn}"));
         }
     }
@@ -1932,7 +2169,7 @@ fn planetary(s: &Spec, p: &mut Plan) {
             zs + 2 * zp
         ));
     }
-    if (zs + zr) % n != 0 {
+    if (zs + zr).checked_rem(n).is_some_and(|r| r != 0) {
         p.warn(format!("(sun + ring) / planets = {}/{} is not whole: the planets are spaced unevenly to mesh", zs + zr, n));
     }
     // Neighbouring planets must clear each other.
@@ -1960,7 +2197,10 @@ fn planetary(s: &Spec, p: &mut Plan) {
     if let Some((_, _, f)) = planets.first() {
         tooth_warnings(p, "planet", &planet, &f.clone());
     }
-    let th0 = thetas[0];
+    let Some(&th0) = thetas.first() else {
+        p.refuse("planets must be between 1 and 24");
+        return;
+    };
     let ph0 = mesh_phase(zs, 0.0, zp, th0);
     let delta = wrap_period(ph0 - th0, TAU / f64::from(zp));
     let ring_phase = th0 + delta * f64::from(zp) / f64::from(zr) + PI / f64::from(zr);
@@ -2020,7 +2260,10 @@ fn planetary(s: &Spec, p: &mut Plan) {
         crate::gear::body::ring_chamfers(s, ring_flank.rf, ring_gear.r_root() + rim, s.face_width, &mut steps, p, "ring");
         p.bodies.push(Body { name: name(s, &format!("Ring z{zr}")), frame: Frame::at(s.origin), steps });
     }
-    p.preview.insert(0, PreviewGear::turning("sun", with_bore(Region { outer: vec![o_sun], holes: vec![] }, &s.bore), V2::ZERO, 1.0, sun.r()));
+    // The sun first, before the planets.
+    let planet_previews = std::mem::take(&mut p.preview);
+    p.preview.push(PreviewGear::turning("sun", with_bore(Region { outer: vec![o_sun], holes: vec![] }, &s.bore), V2::ZERO, 1.0, sun.r()));
+    p.preview.extend(planet_previews);
     p.preview.push(PreviewGear::turning("ring", ring_region, V2::ZERO, -f64::from(zs) / f64::from(zr), ring_gear.gear.r()));
 }
 
@@ -2046,7 +2289,8 @@ impl ConeFace {
 /// face misses gear 1's or reaches too near the apex.
 pub(crate) fn cone_faces(s: &Spec, re: f64, p: &mut Plan, names: [&str; 2]) -> Option<[ConeFace; 2]> {
     let faces = faces_of(s, re);
-    let (b1, heel2, b2) = (faces[0].width, faces[1].heel, faces[1].width);
+    let [first, second] = faces;
+    let (b1, heel2, b2) = (first.width, second.heel, second.width);
     for (f, who) in faces.iter().zip(names) {
         if f.width > f.heel / 3.0 {
             p.warn(format!("{who}: face width over a third of the cone distance ({}) makes weak small ends", num(f.heel / 3.0)));
@@ -2121,11 +2365,6 @@ pub(crate) fn too_tall_for_cone(delta: f64, z: u32, need: u32, angle: &str) -> S
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-/// One half of V (chevron) bevel teeth's room, as a profile to revolve about the member's axis
-/// (its frame: apex at (0, `apex_z`)): inside the sphere of radius `rm` about the apex (the half
-/// towards it), or outside it within `reach` of the apex (the outer half). The sphere is drawn as
-/// a fine polygon; both halves use the same one, so they meet with no gap.
 /// How wide (× module) the relief groove is where V bevel teeth change hand.
 const V_RELIEF: f64 = 0.2;
 
@@ -2141,6 +2380,10 @@ fn v_groove_core(apex_z: f64, r0: f64, r1: f64, band: (f64, f64)) -> Vec<V2> {
     out
 }
 
+/// One half of V (chevron) bevel teeth's room, as a profile to revolve about the member's axis
+/// (its frame: apex at (0, `apex_z`)): inside the sphere of radius `rm` about the apex (the half
+/// towards it), or outside it within `reach` of the apex (the outer half). The sphere is drawn as
+/// a fine polygon; both halves use the same one, so they meet with no gap.
 fn v_half_region(apex_z: f64, rm: f64, reach: f64, inner: bool) -> Vec<V2> {
     const N: usize = 96;
     let arc = (0..=N).map(|i| {
@@ -2458,10 +2701,10 @@ fn bevel(s: &Spec, p: &mut Plan) {
     // share (gear 1's tooth towards +x), for a preview.
     let built = [(t1.tip_radius, h1), (t2.tip_radius, h2)];
     let v_teeth = s.herringbone && spiral != 0.0;
-    for (k, (f, r, d, face, frame)) in [(f1, r1, d1, f1, Frame::at(s.origin)), (f2, r2, d2, f2, frame2)].into_iter().enumerate() {
+    let members = [(f1, r1, d1, f1, Frame::at(s.origin)), (f2, r2, d2, f2, frame2)];
+    for (k, ((f, r, d, face, frame), (tip_heel, apex_z))) in members.into_iter().zip(built).enumerate() {
         let (ha, hf) = (s.rack.addendum * s.module, s.rack.dedendum * s.module);
         let k_heel = f.heel / re;
-        let (tip_heel, apex_z) = built[k];
         let groove = V_RELIEF * s.module;
         let bevel_shape = BevelShape {
             delta: d,
@@ -2488,7 +2731,8 @@ fn bevel(s: &Spec, p: &mut Plan) {
     {
         let (lo, hi) = faces_overlap(s, re);
         let heel = [s.origin[0] + r1, s.origin[1], s.origin[2]];
-        let along = |t: f64| [0, 1, 2].map(|i| apex[i] + (heel[i] - apex[i]) * t / re);
+        let ([ax, ay, az], [hx, hy, hz]) = (apex, heel);
+        let along = |t: f64| [ax + (hx - ax) * t / re, ay + (hy - ay) * t / re, az + (hz - az) * t / re];
         p.contacts.push(Contact { a: 0, b: 1, from: along(lo), to: along(hi) });
     }
     if wanted(s, 1) {
@@ -2668,11 +2912,19 @@ const WHEEL_SECTIONS_MIN: usize = 9;
 const WHEEL_SECTIONS_MAX: usize = 15;
 /// How far (× module) the loft's skin may be from the true tooth between its sections.
 const WHEEL_SKIN_TOLERANCE: f64 = 4e-4;
+/// The most turns of its thread a worm is built with: planning time grows with them, so a worm
+/// far longer than any wheel engages is refused rather than built for minutes.
+const MOST_WORM_TURNS: f64 = 1000.0;
 
 /// The flanks' points as plane points (lower side then upper), short of the tips: where the
 /// teeth work against the thread.
 fn side_points_xy(t: &ToothSides) -> Vec<V2> {
-    [&t.lower, &t.upper].iter().filter_map(|s| s.last()).flat_map(|f| f[..f.len().saturating_sub(2)].iter()).map(|q| V2::polar(q.0, q.1)).collect()
+    [&t.lower, &t.upper]
+        .iter()
+        .filter_map(|s| s.last())
+        .flat_map(|f| f.iter().take(f.len().saturating_sub(2)))
+        .map(|q| V2::polar(q.0, q.1))
+        .collect()
 }
 
 /// How far the cubic skin through the wheel's sections strays from the flanks the hob cuts
@@ -2682,18 +2934,20 @@ fn skin_error(hob: &Hob, sections: &[(f64, ToothSides)], zw: u32) -> f64 {
     let n = sections.len();
     let ws: Vec<f64> = sections.iter().map(|s| s.0).collect();
     let pts: Vec<Vec<V2>> = sections.iter().map(|s| side_points_xy(&s.1)).collect();
-    if pts.iter().any(|p| p.len() != pts[0].len()) {
+    let Some(count) = pts.first().map(Vec::len) else { return f64::INFINITY };
+    if pts.iter().any(|p| p.len() != count) {
         return f64::INFINITY;
     }
-    let half = pts[0].len() / 2;
+    let half = count / 2;
     let mut worst = 0.0f64;
     // The skin is about symmetric across the mid plane: one side's gaps are checked.
     for k in [0, 1, n / 2] {
-        let w = 0.5 * (ws[k] + ws[k + 1]);
+        let (Some(w0), Some(w1)) = (ws.get(k), ws.get(k + 1)) else { continue };
+        let w = 0.5 * (w0 + w1);
         let side = hob.side_angle(w, zw);
         let weights = crate::gear::mesh3d::spline_weights(&ws, w);
-        for i in 0..pts[0].len() {
-            let q = weights.iter().zip(&pts).fold(V2::ZERO, |acc, (c, p)| acc + p[i] * *c);
+        for i in 0..count {
+            let q = weights.iter().zip(&pts).fold(V2::ZERO, |acc, (c, p)| p.get(i).map_or(acc, |pi| acc + *pi * *c));
             let r = q.len();
             let e = r * crate::gear::geom::wrap(q.angle() - side(usize::from(i >= half), r)).abs();
             worst = worst.max(e);
@@ -2769,7 +3023,11 @@ fn worm(s: &Spec, p: &mut Plan) {
         let (mut lo, mut hi) = (0.0, FRAC_PI_2);
         for _ in 0..50 {
             let mid = 0.5 * (lo + hi);
-            if ok(mid) { lo = mid } else { hi = mid }
+            if ok(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
         2.0 * r1 * lo.sin()
     };
@@ -2781,9 +3039,6 @@ fn worm(s: &Spec, p: &mut Plan) {
     p.fact("wheel face width", face, Unit::Mm);
     let length =
         if s.worm_length > 0.0 { s.worm_length } else { (2.0 * (outside.powi(2) - (r2 - m).powi(2)).max(0.0).sqrt() + lead).max(4.0 * PI * m) };
-    // Planning time grows with the turns of the thread: a worm far longer than any wheel engages
-    // is refused rather than built for minutes.
-    const MOST_WORM_TURNS: f64 = 1000.0;
     if length / lead > MOST_WORM_TURNS {
         p.refuse(format!(
             "worm: a {} mm worm is {} turns of its thread, over the {} that can be built: use a worm length of at most {} mm",
@@ -2853,7 +3108,7 @@ fn worm(s: &Spec, p: &mut Plan) {
         // The most sections within the kernel's loft limit (an odd count, one on the mid plane).
         let per_section = tooth(0.0).map_or(1, |t| loft_curves(&sided_outline(&t, zw, PI / f64::from(zw))).max(1));
         let most = {
-            let n = (LOFT_CURVE_LIMIT / per_section).max(3);
+            let n = LOFT_CURVE_LIMIT.checked_div(per_section).unwrap_or(LOFT_CURVE_LIMIT).max(3);
             if n.is_multiple_of(2) { n - 1 } else { n }
         };
         count = WHEEL_SECTIONS_MIN.min(most);
@@ -2861,13 +3116,11 @@ fn worm(s: &Spec, p: &mut Plan) {
             sections.clear();
             for i in 0..count {
                 let w = -face / 2.0 * (PI * i as f64 / (count - 1) as f64).cos();
-                match tooth(w) {
-                    Some(t) => sections.push((w, t)),
-                    None => {
+                let Some(t) = tooth(w) else {
                         p.refuse(format!("wheel: {zw} teeth are too few for this worm (no tooth is left {} mm off the mid plane): use more teeth, a narrower face or a larger pressure angle", num(w.abs())));
                         return;
-                    }
-                }
+                };
+                sections.push((w, t));
             }
             let err = skin_error(&hob, &sections, zw);
             // The kernel restarts each loft section where it best lines up with the one before;
@@ -2898,9 +3151,12 @@ fn worm(s: &Spec, p: &mut Plan) {
         p.warn("wheel: the kernel may mis-align this wheel's loft sections (a steep multi-start worm): check the teeth after building, or use fewer starts or a narrower face");
     }
     p.fact("wheel loft sections", count as f64, Unit::None);
-    let mid_tooth = sections[count / 2].1.clone();
     let outlines: Vec<(Outline, f64)> = sections.iter().map(|(w, t)| (sided_outline(t, zw, PI / f64::from(zw)), *w)).collect();
-    let mid_outline = outlines[count / 2].0.clone();
+    let (Some((_, mid_tooth)), Some((mid_outline, _))) = (sections.get(count / 2), outlines.get(count / 2)) else {
+        p.refuse("wheel: its teeth couldn't be traced across the face");
+        return;
+    };
+    let (mid_tooth, mid_outline) = (mid_tooth.clone(), mid_outline.clone());
     let tip_land = |t: &ToothSides| {
         t.ra * (t.upper.last().and_then(|q| q.last()).map_or(0.0, |q| q.1) - t.lower.last().and_then(|q| q.last()).map_or(0.0, |q| q.1))
     };

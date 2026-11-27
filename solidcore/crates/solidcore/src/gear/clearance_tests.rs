@@ -62,25 +62,22 @@ pub(crate) fn contains_every_member(s: &Spec, p: &Plan, tol: f64) -> usize {
             for k in 0..6 {
                 let a = TAU * f64::from(k) / 6.0 + 0.37 * i as f64;
                 let mut tests: Vec<P3> = Vec::new();
-                match m {
-                    Motion::Slides => {
-                        let t = travel * (f64::from(k) / 5.0 - 0.5);
-                        for (dx, dy, dz) in
-                            [(0.0, 0.0, 0.0), (dr, 0.0, 0.0), (-dr, 0.0, 0.0), (0.0, dr, 0.0), (0.0, -dr, 0.0), (0.0, 0.0, da), (0.0, 0.0, -da)]
-                        {
-                            tests.push(b.frame.world([q[0] + t + dx, q[1] + dy, q[2] + dz]));
-                        }
+                if *m == Motion::Slides {
+                    let t = travel * (f64::from(k) / 5.0 - 0.5);
+                    for (dx, dy, dz) in
+                        [(0.0, 0.0, 0.0), (dr, 0.0, 0.0), (-dr, 0.0, 0.0), (0.0, dr, 0.0), (0.0, -dr, 0.0), (0.0, 0.0, da), (0.0, 0.0, -da)]
+                    {
+                        tests.push(b.frame.world([q[0] + t + dx, q[1] + dy, q[2] + dz]));
                     }
-                    _ => {
-                        let (ca, sa) = (a.cos(), a.sin());
-                        let (x, y) = (q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca);
-                        let (ux, uy) = if r > 1e-9 { (x / r, y / r) } else { (0.0, 0.0) };
-                        for (out, dz) in [(0.0, 0.0), (dr, 0.0), (0.0, da), (0.0, -da)] {
-                            let w = b.frame.world([x + ux * out, y + uy * out, q[2] + dz]);
-                            match m {
-                                Motion::Orbits { about, .. } => tests.push(turn_about(w, about.origin, about.z, 0.9 * f64::from(k) + 0.21)),
-                                _ => tests.push(w),
-                            }
+                } else {
+                    let (ca, sa) = (a.cos(), a.sin());
+                    let (x, y) = (q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca);
+                    let (ux, uy) = if r > 1e-9 { (x / r, y / r) } else { (0.0, 0.0) };
+                    for (out, dz) in [(0.0, 0.0), (dr, 0.0), (0.0, da), (0.0, -da)] {
+                        let w = b.frame.world([x + ux * out, y + uy * out, q[2] + dz]);
+                        match m {
+                            Motion::Orbits { about, .. } => tests.push(turn_about(w, about.origin, about.z, 0.9 * f64::from(k) + 0.21)),
+                            _ => tests.push(w),
                         }
                     }
                 }
@@ -374,7 +371,7 @@ fn a_custom_bearing_size_makes_seats() {
 /// engine builds it (sketches, revolves and extrusions; arcs as fine polylines), and a box round
 /// it all cut by the body ("Housing"). For kernel checks by hand.
 #[test]
-#[ignore]
+#[ignore = "writes CLI scripts for kernel checks by hand"]
 fn dump_clearance_scripts() {
     let Ok(dir) = std::env::var("CLEARANCE_DUMP") else { return };
     let kinds = std::env::var("CLEARANCE_KINDS").unwrap_or_else(|_| "pair".into());
@@ -548,10 +545,7 @@ fn keep_out_holds_hubs_and_shafts_joined_after_trims() {
     let mut checked = 0;
     for kind in [Kind::Bevel, Kind::SpiralBevel, Kind::BevelPlanetary, Kind::Hypoid, Kind::Pair, Kind::Spur, Kind::Helical] {
         for (what, s) in [("shafts", dressed(kind)), ("hub", hubbed(kind))] {
-            let p = match plan(&s) {
-                Ok(p) => p,
-                Err(e) => panic!("{kind:?} with {what}: {e}"),
-            };
+            let p = plan(&s).unwrap_or_else(|e| panic!("{kind:?} with {what}: {e}"));
             let keep = Solid::new(p.clearance.as_ref().unwrap(), 0.002);
             let c = s.clearance_body.clone().unwrap();
             let ms = motions(s.kind, &p.bodies);
@@ -635,7 +629,7 @@ fn on_axis(keep: &Body, bodies: &[Body], f: &Frame) -> (Vec<(f64, f64)>, Vec<(f6
     (verts, mat)
 }
 
-/// With both gaps at `gap`, every member's envelope stands `gap` (and at most ZERO_TOL more)
+/// With both gaps at `gap`, every member's envelope stands `gap` (and at most `ZERO_TOL` more)
 /// past its material: its largest radius, its ends along the axis exactly, and at any place along
 /// the axis no more than the material within `inner` of it (a step inside one axis's material;
 /// and the 0.02 the material is sampled at here).

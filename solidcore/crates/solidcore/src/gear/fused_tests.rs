@@ -1,4 +1,4 @@
-//! The fused build of a body (crate::gear::plan::fused) is the planned body's solid: point for point,
+//! The fused build of a body (`crate::gear::plan::fused`) is the planned body's solid: point for point,
 //! the teeth and the blank less what is cut after hold what the plan's steps in order hold.
 
 use crate::gear::hub::{Bore, BoreKind, Chamfer, Hardware, Shaft};

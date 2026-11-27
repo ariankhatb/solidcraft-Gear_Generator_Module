@@ -294,7 +294,7 @@ fn the_rc_gearbox_power_split_with_clusters() {
     // The loop closes (one countershaft turned on its shaft), every mesh clean.
     clean(&p, 4);
     let m = &o.members;
-    assert!(m.iter().all(|m| m.error.is_none()), "{:?}", m);
+    assert!(m.iter().all(|m| m.error.is_none()), "{m:?}");
     // The automatic module (smallest gear 17+ teeth): 0.8 for both stages; stage 1 38 and 19 teeth
     // (Ø30 and Ø15, 22.5 apart), stage 2 31 and 19 (Ø25 and Ø15, 20 apart), held by shift.
     assert_eq!((m[0].teeth, m[1].teeth, m[2].teeth), (Some(38), Some(19), Some(19)));

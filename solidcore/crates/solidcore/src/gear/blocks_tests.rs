@@ -1,4 +1,4 @@
-//! Blocks (crate::gear::blocks): a block's settings reach every member gear that gives none of its own,
+//! Blocks (`crate::gear::blocks`): a block's settings reach every member gear that gives none of its own,
 //! and a block's shaft Ø makes one shaft per axis, one body with the gears on it.
 
 use crate::gear::blocks::{block_settings, block_shafts, block_spec, chamfer_groups, expand_blocks, only_items, with_blocks};

@@ -95,9 +95,9 @@ fn a_ten_gear_train_with_two_compound_clusters_turns_every_gear_by_its_ratio() {
     let g7 = body_of(&p, 6);
     let from7 = a.rooted(g7);
     assert_eq!(from7.links.len(), 7);
-    for k in 0..10 {
+    for (k, wk) in want.iter().enumerate() {
         let got = from7.ratio(g7, body_of(&p, k)).unwrap();
-        assert!(close(got, want[k] / want[6]), "gear {} from gear 7: {got} vs {}", k + 1, want[k] / want[6]);
+        assert!(close(got, wk / want[6]), "gear {} from gear 7: {got} vs {}", k + 1, wk / want[6]);
     }
     // Rooted from gear 7, every link points away from it: each member is driven once, and not
     // gear 7's.

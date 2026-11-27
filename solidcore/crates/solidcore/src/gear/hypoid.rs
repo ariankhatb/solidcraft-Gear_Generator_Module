@@ -1957,7 +1957,7 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
         if most < 4 {
             return Err(format!(
                 "too many ring gear teeth to loft: use at most {}",
-                KERNEL_CURVES / (4 * 2 * GEAR_SIDE)
+                KERNEL_CURVES / 8 / GEAR_SIDE
             ));
         }
         most

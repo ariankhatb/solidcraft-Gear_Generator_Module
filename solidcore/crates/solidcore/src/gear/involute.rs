@@ -324,8 +324,14 @@ impl Involute {
         let room = plain
             .largest_tool_tip_radius_typed()
             .map_or(plain.tool_tip_radius, |r| FULL_ROUND * r);
+        // The tip round's centre must stay under the line of rolling (the tooth module refuses it
+        // above): a large profile shift leaves the rack's tip only `dedendum - shift` under it,
+        // so the round is made smaller there. Where no depth is left at all the tooth module
+        // refuses the tooth as before.
+        let depth = plain.dedendum - plain.shift;
+        let under_line = if depth > 0.0 { FULL_ROUND * depth } else { plain.tool_tip_radius };
         External {
-            tool_tip_radius: plain.tool_tip_radius.min(room),
+            tool_tip_radius: plain.tool_tip_radius.min(room).min(under_line),
             ..plain
         }
     }

@@ -1041,7 +1041,9 @@ impl Spline {
         };
         let fit = crate::teeth::involute::Fit {
             side_clearance: self.clearance,
-            hub_addendum: (r - minor) / m,
+            // A hub whose minor circle is the pitch circle (DIN 5480) has none, and the tooth
+            // module takes only more than none: a nanometre in, which no part can show.
+            hub_addendum: ((r - minor) / m).max(1e-9),
             tip_clearance: major - f.ra,
             hub_fillet_radius: round,
             form_clearance: SPLINE_FORM_CLEARANCE * m,

@@ -609,9 +609,21 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
                 *r = r.max(q[0].hypot(q[1]));
             }
             let rows = solid.farthest_per_row(0.2);
-            assert_eq!(rows.len(), all.len(), "{}: one point per z", b.name);
+            // Every row of the material points, with the same farthest point; a trimmed body
+            // also has the finer rows taken again round its widest point and its ends.
+            let trimmed = b.steps.iter().any(|st| matches!(st, crate::gear::plan::Step::Revolve { op: crate::gear::plan::Op::Intersect, .. }));
+            let mut matched = 0;
             for q in rows {
-                let want = all[&q[2].to_bits()];
+                let Some(&want) = all.get(&q[2].to_bits()) else {
+                    assert!(
+                        trimmed,
+                        "{}: a row at z {} the material points don't have",
+                        b.name,
+                        q[2]
+                    );
+                    continue;
+                };
+                matched += 1;
                 assert!(
                     (q[0].hypot(q[1]) - want).abs() <= 1e-12 * want.max(1.0),
                     "{} at z {}: {} against {want}",
@@ -620,6 +632,7 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
                     q[0].hypot(q[1])
                 );
             }
+            assert_eq!(matched, all.len(), "{}: one point per z", b.name);
         }
     }
 }

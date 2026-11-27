@@ -1068,7 +1068,8 @@ fn spline_refusals_and_notes() {
         diameter: 23.0,
         ..crate::gear::hub::Bore::default()
     };
-    assert!(plan(&s).unwrap_err().contains("bore"));
+    let e = plan(&s).unwrap_err();
+    assert!(e.contains("bore"), "{e}");
     s.bore = crate::gear::hub::Bore::default();
     s.hub_diameter = 24.0;
     assert!(plan(&s).unwrap_err().contains("outside diameter"));

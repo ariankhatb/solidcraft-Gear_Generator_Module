@@ -369,7 +369,9 @@ fn the_largest_tip_round_leaves_the_land_asked_for() {
             .shaped_side(&Tips { round, ..plain }, 1e-5)
             .expect("a side")
     };
-    assert!(at(largest).tip_half_angle >= land);
+    let got = at(largest).tip_half_angle;
+    // (The search and the side work the angle out by different routes: a few ulps apart.)
+    assert!(got >= land * (1.0 - 1e-12), "land {land}, largest {largest}: tip half angle {got}");
     assert!(at(1.001 * largest).tip_half_angle < land);
     // Asked for less than the largest, the asked radius.
     assert_eq!(

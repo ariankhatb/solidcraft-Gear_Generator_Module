@@ -1312,7 +1312,43 @@ impl Solid {
     /// axis, by z: what an envelope about the axis reads of them. The same points, found without
     /// testing the rest of a row against the trims: a row's points are tried from the farthest
     /// in, and a row at one z stops at the first the trims keep.
+    ///
+    /// A trimmed body (a bevel cut by its back and front cones) reaches farthest on a sharp ridge
+    /// where a trim meets the tips, narrower than the rows: the rows within one either side of
+    /// the farthest, and either end, are taken again 64 times as close (the teeth's rows only).
     pub fn farthest_per_row(&self, hz: f64) -> Vec<P3> {
+        let all = (f64::NEG_INFINITY, f64::INFINITY);
+        let mut best = self.farthest_rows_in(hz, all, false);
+        let trimmed = self.parts.iter().any(|(_, op)| *op == Op::Intersect);
+        let peak = best
+            .values()
+            .map(|p| (p[0].hypot(p[1]), p[2]))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let ends = best
+            .values()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p[2]), a.1.max(p[2])));
+        if let (true, Some((_, z))) = (trimmed, peak) {
+            for at in [z, ends.0, ends.1] {
+                for (k, p) in self.farthest_rows_in(hz / 64.0, (at - hz, at + hz), true) {
+                    best.entry(k).or_insert(p);
+                }
+            }
+        }
+        let mut out: Vec<P3> = best.into_values().collect();
+        out.sort_by(|a, b| a[2].total_cmp(&b[2]));
+        out
+    }
+
+    /// [`Solid::farthest_per_row`]'s rows `hz` apart, only those whose heights reach into `band`
+    /// (`turned_only`: only the rows of outlines turned and scaled, which cost nothing to make):
+    /// each row's farthest point kept, by its height's bits.
+    fn farthest_rows_in(
+        &self,
+        hz: f64,
+        band: (f64, f64),
+        turned_only: bool,
+    ) -> std::collections::BTreeMap<u64, P3> {
+        let in_band = |z: f64| z >= band.0 && z <= band.1;
         let trims: Vec<usize> = self
             .parts
             .iter()
@@ -1346,14 +1382,44 @@ impl Solid {
             }
             // A revolved sheet adding material with no trim after it: its first row holds every
             // radius.
-            let (turned, rest) =
-                part.turned_rows(self.h, hz, adds && trims.iter().all(|&t| t <= i));
+            let (turned, rest) = if turned_only {
+                // Only the teeth's rows, without making any sheet (a ring's wall, a revolve):
+                // those are what cost.
+                let turned = match part {
+                    Part::Prism { .. } | Part::Taper { .. } => part.turned_rows(self.h, hz, false).0,
+                    Part::RingTaper {
+                        poly,
+                        z0,
+                        height,
+                        twist,
+                        scale,
+                        ..
+                    } => {
+                        Part::Taper {
+                            poly: poly.clone(),
+                            z0: *z0,
+                            height: *height,
+                            twist: *twist,
+                            scale: *scale,
+                        }
+                        .turned_rows(self.h, hz, false)
+                        .0
+                    }
+                    _ => Vec::new(),
+                };
+                (turned, Vec::new())
+            } else {
+                part.turned_rows(self.h, hz, adds && trims.iter().all(|&t| t <= i))
+            };
             for (outline, rows) in turned {
                 // Every row is the outline turned and scaled: the same points farthest out.
                 let stride = if adds { 1 } else { (rows.len() / 96).max(1) };
                 let mut order: Vec<V2> = outline;
                 order.sort_by(|a, b| b.len().total_cmp(&a.len()));
                 for &(turn, scale, z) in every(rows.iter(), stride) {
+                    if !in_band(z) {
+                        continue;
+                    }
                     for k in &order {
                         let q = k.rot(turn) * scale;
                         let p = [q.x, q.y, z];
@@ -1369,6 +1435,9 @@ impl Solid {
             for sheet in rest {
                 let stride = if adds { 1 } else { (sheet.len() / 96).max(1) };
                 for row in every(sheet.into_iter(), stride) {
+                    if !row.iter().any(|p| in_band(p[2])) {
+                        continue;
+                    }
                     if trims.is_empty() {
                         row.into_iter()
                             .filter(|p| part.keeps(p))
@@ -1399,9 +1468,7 @@ impl Solid {
                 }
             }
         }
-        let mut out: Vec<P3> = best.into_values().collect();
-        out.sort_by(|a, b| a[2].total_cmp(&b[2]));
-        out
+        best
     }
     /// Is the world point inside the body?
     pub fn contains(&self, p: P3) -> bool {

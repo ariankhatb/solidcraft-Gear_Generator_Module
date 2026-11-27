@@ -20,31 +20,37 @@
 //! Meshing gears share one tooth style; gears on one shaft may differ. Anything wrong is said
 //! per member ([`Member::error`]), naming it.
 
-use crate::gear::axes::{Axis, Solved, add, cross, dot, len, mul, num, square_to, sub, unit};
+use crate::gear::axes::{add, cross, dot, len, mul, num, square_to, sub, unit, Axis, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Frame, Kind, SidePreset, Spec};
-use crate::gear::select::{Ask as ShaftAsk, Shaft, set_on_shafts};
+use crate::gear::select::{set_on_shafts, Ask as ShaftAsk, Shaft};
 use crate::gear::simple::Simple;
-use crate::gear::sketch_rules::{Circle, TOLERANCE, TrainCircle, is_style, size_train};
+use crate::gear::sketch_rules::{is_style, size_train, Circle, TrainCircle, TOLERANCE};
 
 type V = [f64; 3];
 
 /// A circle in space: centre, the unit normal to its plane, radius (mm).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Circle3 {
+    /// The centre.
     pub c: V,
+    /// The unit normal to its plane (its axis).
     pub n: V,
+    /// The radius (mm).
     pub r: f64,
 }
 
 /// A straight line in space through `a` and `b`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Line3 {
+    /// Its first end.
     pub a: V,
+    /// Its second end.
     pub b: V,
 }
 
 impl Line3 {
+    /// The unit direction from `a` to `b` (none when they are one point).
     pub fn dir(&self) -> Option<V> {
         unit(sub(self.b, self.a))
     }
@@ -63,8 +69,11 @@ impl Line3 {
 /// One thing read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Thing {
+    /// A circle: a gear's pitch circle, a bearing or a shaft's section.
     Circle(Circle3),
+    /// A line: a shaft line, or a gear's axis.
     Line(Line3),
+    /// A point: a bearing seat on a shaft line.
     Point(V),
 }
 
@@ -78,7 +87,9 @@ pub enum Role {
     Wheel,
     /// A ring gear (teeth inside).
     Internal,
+    /// A shaft (a line, or a circle's axis).
     Shaft,
+    /// A bearing on a shaft.
     Bearing,
 }
 
@@ -115,8 +126,7 @@ impl Role {
             "internal" => Role::Internal,
             "shaft" => Role::Shaft,
             "bearing" => Role::Bearing,
-            // Worked out from the geometry (as no role at all).
-            "auto" => return None,
+            // "auto" (worked out from the geometry, as no role at all) and anything else.
             _ => return None,
         })
     }
@@ -128,9 +138,13 @@ impl Role {
 /// What is asked of one member besides its geometry (all optional).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Ask {
+    /// What it is to be (none: worked out from the geometry).
     pub role: Option<Role>,
+    /// A gear's module (mm).
     pub module: Option<f64>,
+    /// A gear's tooth count.
     pub teeth: Option<u32>,
+    /// A gear's face width (mm).
     pub face_width: Option<f64>,
     /// A gear on a shaft line: its pitch diameter.
     pub pitch_diameter: Option<f64>,
@@ -139,10 +153,12 @@ pub struct Ask {
     /// A gear: its helix angle (degrees; 0 straight) and V (herringbone) teeth. Its meshing
     /// partners get the opposite hand; a helix on a gear of no asked type makes it helical.
     pub helix: Option<f64>,
+    /// A gear: V (herringbone) teeth.
     pub herringbone: Option<bool>,
     /// A shaft (a line, or a gear's axis): build its shaft body (default yes) and its diameter
     /// (default from the smallest gear's root).
     pub shaft_body: Option<bool>,
+    /// A shaft's diameter (mm).
     pub shaft_diameter: Option<f64>,
     /// A gear on parallel shafts: which side of its sketch plane its face extends along its axis
     /// (`None`: all on side A, as before sides existed; see [`SidePreset`]).
@@ -152,28 +168,41 @@ pub struct Ask {
 /// One member read: its geometry and what is asked of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Item {
+    /// Its geometry.
     pub thing: Thing,
+    /// What is asked of it.
     pub ask: Ask,
 }
 
 /// What a member became ([`read`]); `index` is its place in the items.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Member {
+    /// Its place in the items.
     pub index: usize,
+    /// Its role's name ([`Role::name`]).
     pub role: &'static str,
+    /// Its module (mm), once sized.
     pub module: Option<f64>,
+    /// Its tooth count, once sized.
     pub teeth: Option<u32>,
+    /// Its pitch diameter (mm), once sized.
     pub pitch_diameter: Option<f64>,
+    /// Its face width (mm).
     pub face_width: Option<f64>,
+    /// The members it meshes with (places in the items).
     pub meshes_with: Vec<usize>,
+    /// The shaft it sits on (a place in the items).
     pub shaft: Option<usize>,
+    /// The rigid cluster (gears on one shaft) it is in.
     pub cluster: Option<usize>,
+    /// What is wrong with it.
     pub error: Option<String>,
     /// Its role was worked out from the geometry (none, or `auto`, was asked).
     pub inferred: bool,
     /// A helical gear's hand ("RH", "LH"), and a gear's shaft angle to its mate's (deg) when
     /// they are at an angle.
     pub hand: Option<&'static str>,
+    /// Its shaft angle to its mate's (degrees) when they are at an angle.
     pub shaft_angle: Option<f64>,
 }
 
@@ -186,6 +215,7 @@ pub struct Outcome {
     pub members: Vec<Member>,
     /// The bearing seats (world points on their shafts), for the keep-out body's seats.
     pub seats: Vec<V>,
+    /// Notes for people: what was inferred and sized.
     pub notes: Vec<String>,
     /// Why there is no set: every member's error in one line, or one about the whole.
     pub error: Option<String>,
@@ -213,11 +243,20 @@ fn who(_items: &[Item], i: usize) -> String {
 /// shaft or bearing), or a line given its gear's pitch diameter (or teeth and module).
 fn sized_gear(it: &Item) -> Option<Circle3> {
     match it.thing {
-        Thing::Circle(c) if !matches!(it.ask.role, Some(Role::Shaft | Role::Bearing)) => Some(Circle3 { n: unit(c.n)?, ..c }),
+        Thing::Circle(c) if !matches!(it.ask.role, Some(Role::Shaft | Role::Bearing)) => {
+            Some(Circle3 { n: unit(c.n)?, ..c })
+        }
         Thing::Line(l) if !matches!(it.ask.role, Some(Role::Shaft | Role::Bearing)) => {
             let u = l.dir()?;
-            let d = it.ask.pitch_diameter.or_else(|| Some(it.ask.module? * f64::from(it.ask.teeth?)))?;
-            (d > 0.0 && d.is_finite()).then(|| Circle3 { c: add(l.a, mul(u, it.ask.along.unwrap_or(0.0))), n: u, r: d / 2.0 })
+            let d = it
+                .ask
+                .pitch_diameter
+                .or_else(|| Some(it.ask.module? * f64::from(it.ask.teeth?)))?;
+            (d > 0.0 && d.is_finite()).then(|| Circle3 {
+                c: add(l.a, mul(u, it.ask.along.unwrap_or(0.0))),
+                n: u,
+                r: d / 2.0,
+            })
         }
         _ => None,
     }
@@ -229,7 +268,11 @@ fn sized_gear(it: &Item) -> Option<Circle3> {
 /// carries a gear already, or is asked to be only a shaft, stays as it is. The notes say what
 /// was filled ("member 2: Ø60 fills the spacing to member 1").
 pub fn fill_unsized_shafts(items: &mut [Item]) -> Vec<String> {
-    let gears: Vec<(usize, Circle3)> = items.iter().enumerate().filter_map(|(i, it)| Some((i, sized_gear(it)?))).collect();
+    let gears: Vec<(usize, Circle3)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, it)| Some((i, sized_gear(it)?)))
+        .collect();
     let mut notes = Vec::new();
     for (i, slot) in items.iter_mut().enumerate() {
         let it = *slot;
@@ -238,21 +281,37 @@ pub fn fill_unsized_shafts(items: &mut [Item]) -> Vec<String> {
             continue;
         }
         let Some(u) = l.dir() else { continue };
-        let near: Vec<(usize, Circle3, f64)> = gears.iter().filter(|(_, c)| parallel(c.n, u)).map(|(j, c)| (*j, *c, l.distance(c.c))).collect();
+        let near: Vec<(usize, Circle3, f64)> = gears
+            .iter()
+            .filter(|(_, c)| parallel(c.n, u))
+            .map(|(j, c)| (*j, *c, l.distance(c.c)))
+            .collect();
         // A gear on it already: it is that gear's shaft.
         if near.iter().any(|(_, c, d)| *d <= 1e-6 + TOLERANCE * c.r) {
             continue;
         }
-        let Some(&(j, c, d)) = near.iter().min_by(|a, b| a.2.total_cmp(&b.2)) else { continue };
+        let Some(&(j, c, d)) = near.iter().min_by(|a, b| a.2.total_cmp(&b.2)) else {
+            continue;
+        };
         let r = d - c.r;
-        if !(r > 0.0) || near.iter().any(|(_, o, e)| e - o.r < r - (1e-6 + TOLERANCE * r)) {
+        if r.is_nan()
+            || r <= 0.0
+            || near
+                .iter()
+                .any(|(_, o, e)| e - o.r < r - (1e-6 + TOLERANCE * r))
+        {
             continue;
         }
         slot.ask.pitch_diameter = Some(2.0 * r);
         if it.ask.along.is_none() {
             slot.ask.along = Some(dot(sub(c.c, l.a), u));
         }
-        notes.push(format!("member {}: Ø{} fills the spacing to member {}", i + 1, num(2.0 * r), j + 1));
+        notes.push(format!(
+            "member {}: Ø{} fills the spacing to member {}",
+            i + 1,
+            num(2.0 * r),
+            j + 1
+        ));
     }
     notes
 }
@@ -266,40 +325,90 @@ pub fn read(items: &[Item], style: Option<Kind>, settings: &Simple, base: &Spec)
 
 /// [`read`], with shafts built on the gears' axes (`shafts`; each shaft or gear may still turn
 /// its own off) or not.
-pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &Spec, shafts: bool) -> Outcome {
+pub fn read_with(
+    items: &[Item],
+    style: Option<Kind>,
+    settings: &Simple,
+    base: &Spec,
+    shafts: bool,
+) -> Outcome {
     let n = items.len();
     let style = style.unwrap_or(Kind::Spur);
-    let mut out = Outcome { members: (0..n).map(|i| Member { index: i, ..Member::default() }).collect(), ..Outcome::default() };
+    let mut out = Outcome {
+        members: (0..n)
+            .map(|i| Member {
+                index: i,
+                ..Member::default()
+            })
+            .collect(),
+        ..Outcome::default()
+    };
     let mut err: Vec<Option<String>> = vec![None; n];
     let fail = |err: &mut Vec<Option<String>>, i: usize, e: String| {
-        if err[i].is_none() {
-            err[i] = Some(e);
+        if let Some(slot) = err.get_mut(i) {
+            slot.get_or_insert(e);
         }
     };
+    let failed = |err: &[Option<String>], i: usize| err.get(i).is_some_and(Option::is_some);
     // Geometry that makes nothing.
     for (i, it) in items.iter().enumerate() {
         let ok = match it.thing {
-            Thing::Circle(c) => c.r > 0.0 && c.r.is_finite() && c.c.iter().all(|v| v.is_finite()) && unit(c.n).is_some(),
-            Thing::Line(l) => l.dir().is_some() && l.a.iter().chain(l.b.iter()).all(|v| v.is_finite()),
+            Thing::Circle(c) => {
+                c.r > 0.0
+                    && c.r.is_finite()
+                    && c.c.iter().all(|v| v.is_finite())
+                    && unit(c.n).is_some()
+            }
+            Thing::Line(l) => {
+                l.dir().is_some() && l.a.iter().chain(l.b.iter()).all(|v| v.is_finite())
+            }
             Thing::Point(p) => p.iter().all(|v| v.is_finite()),
         };
         if !ok {
-            fail(&mut err, i, format!("{}: its geometry is degenerate (a zero radius or a line of no length)", who(items, i)));
+            fail(
+                &mut err,
+                i,
+                format!(
+                    "{}: its geometry is degenerate (a zero radius or a line of no length)",
+                    who(items, i)
+                ),
+            );
         }
     }
-    let lines: Vec<usize> = (0..n).filter(|i| matches!(items[*i].thing, Thing::Line(_)) && err[*i].is_none()).collect();
-    let line = |i: usize| match items[i].thing {
+    let lines: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(i, it)| matches!(it.thing, Thing::Line(_)) && !failed(&err, *i))
+        .map(|(i, _)| i)
+        .collect();
+    let line = |i: usize| match items.get(i)?.thing {
         Thing::Line(l) => Some(l),
         _ => None,
     };
     // The roles: what is asked, else a circle is a gear of the style, a line a shaft, and a point
     // on a shaft line a bearing.
-    let on_line = |p: V, size: f64| lines.iter().copied().find(|&k| line(k).is_some_and(|l| l.distance(p) <= 1e-6 + TOLERANCE * size.max(1.0) * 0.1));
+    let on_line = |p: V, size: f64| {
+        lines.iter().copied().find(|&k| {
+            line(k).is_some_and(|l| l.distance(p) <= 1e-6 + TOLERANCE * size.max(1.0) * 0.1)
+        })
+    };
     let mut role: Vec<Option<Role>> = vec![None; n];
-    for (i, it) in items.iter().enumerate() {
-        role[i] = Some(match (it.thing, it.ask.role) {
+    for ((i, it), (slot, member)) in items
+        .iter()
+        .enumerate()
+        .zip(role.iter_mut().zip(out.members.iter_mut()))
+    {
+        *slot = Some(match (it.thing, it.ask.role) {
             (Thing::Point(_), Some(r)) if r.is_gear() => {
-                fail(&mut err, i, format!("{}: a point is a bearing seat (on a shaft line), not a {}", who(items, i), r.name()));
+                fail(
+                    &mut err,
+                    i,
+                    format!(
+                        "{}: a point is a bearing seat (on a shaft line), not a {}",
+                        who(items, i),
+                        r.name()
+                    ),
+                );
                 r
             }
             (Thing::Circle(_), Some(Role::Shaft | Role::Bearing)) => {
@@ -312,17 +421,19 @@ pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &
             }
             (_, Some(r)) => r,
             (Thing::Circle(_), None) => Role::Gear(style),
-            (Thing::Line(_), None) if it.ask.pitch_diameter.is_some() || it.ask.teeth.is_some() => Role::Gear(style),
+            (Thing::Line(_), None) if it.ask.pitch_diameter.is_some() || it.ask.teeth.is_some() => {
+                Role::Gear(style)
+            }
             (Thing::Line(_), None) => Role::Shaft,
             (Thing::Point(_), None) => Role::Bearing,
         });
-        out.members[i].role = role[i].map_or("", Role::name);
-        out.members[i].inferred = it.ask.role.is_none();
+        member.role = slot.map_or("", Role::name);
+        member.inferred = it.ask.role.is_none();
     }
     // The gears: circles, and lines carrying a gear `along` them.
     let mut gears: Vec<(usize, Circle3)> = Vec::new();
     for (i, it) in items.iter().enumerate() {
-        if err[i].is_some() || !role[i].is_some_and(Role::is_gear) {
+        if failed(&err, i) || !role.get(i).copied().flatten().is_some_and(Role::is_gear) {
             continue;
         }
         match it.thing {
@@ -331,20 +442,29 @@ pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &
                 let c = Circle3 { n, ..c };
                 // The shaft line its axis lies along, if one is drawn (else its axis is its shaft:
                 // a drivetrain may be drawn in several sketches, its shafts in only some).
-                out.members[i].shaft = lines
-                    .iter()
-                    .copied()
-                    .find(|&k| line(k).is_some_and(|l| l.dir().is_some_and(|u| parallel(u, n)) && l.distance(c.c) <= 1e-6 + TOLERANCE * c.r));
+                if let Some(m) = out.members.get_mut(i) {
+                    m.shaft = lines.iter().copied().find(|&k| {
+                        line(k).is_some_and(|l| {
+                            l.dir().is_some_and(|u| parallel(u, n))
+                                && l.distance(c.c) <= 1e-6 + TOLERANCE * c.r
+                        })
+                    });
+                }
                 gears.push((i, c));
             }
             Thing::Line(l) => {
                 let u = l.dir().unwrap_or([0.0, 0.0, 1.0]);
                 let cb = 1.0; // the pitch diameter is asked as it is
-                let d = it.ask.pitch_diameter.or_else(|| Some(it.ask.module? * f64::from(it.ask.teeth?) / cb));
+                let d = it
+                    .ask
+                    .pitch_diameter
+                    .or_else(|| Some(it.ask.module? * f64::from(it.ask.teeth?) / cb));
                 match d {
                     Some(d) if d > 0.0 && d.is_finite() => {
                         let c = add(l.a, mul(u, it.ask.along.unwrap_or(0.0)));
-                        out.members[i].shaft = Some(i);
+                        if let Some(m) = out.members.get_mut(i) {
+                            m.shaft = Some(i);
+                        }
                         gears.push((i, Circle3 { c, n: u, r: d / 2.0 }));
                     }
                     _ => fail(&mut err, i, format!("{}: give the gear on this shaft a pitch diameter (or teeth and a module)", who(items, i))),
@@ -355,25 +475,41 @@ pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &
     }
     // Bearings: points on a shaft line, or `along` a shaft line asked to be a bearing.
     for (i, it) in items.iter().enumerate() {
-        if err[i].is_some() || role[i] != Some(Role::Bearing) {
+        if failed(&err, i) || role.get(i).copied().flatten() != Some(Role::Bearing) {
             continue;
         }
         match it.thing {
             Thing::Point(p) => match on_line(p, 1.0) {
                 Some(k) => {
-                    out.members[i].shaft = Some(k);
+                    if let Some(m) = out.members.get_mut(i) {
+                        m.shaft = Some(k);
+                    }
                     out.seats.push(p);
                 }
                 None if it.ask.role == Some(Role::Bearing) => {
-                    fail(&mut err, i, format!("{}: a bearing must lie on a shaft line, and this point is on none", who(items, i)))
+                    fail(
+                        &mut err,
+                        i,
+                        format!(
+                            "{}: a bearing must lie on a shaft line, and this point is on none",
+                            who(items, i)
+                        ),
+                    );
                 }
                 // A dot (an origin), not a bearing.
-                None => out.members[i].role = "point",
+                None => {
+                    if let Some(m) = out.members.get_mut(i) {
+                        m.role = "point";
+                    }
+                }
             },
             Thing::Line(l) => {
                 let u = l.dir().unwrap_or([0.0, 0.0, 1.0]);
-                out.members[i].shaft = Some(i);
-                out.seats.push(add(l.a, mul(u, it.ask.along.unwrap_or(0.0))));
+                if let Some(m) = out.members.get_mut(i) {
+                    m.shaft = Some(i);
+                }
+                out.seats
+                    .push(add(l.a, mul(u, it.ask.along.unwrap_or(0.0))));
             }
             Thing::Circle(_) => {}
         }
@@ -404,19 +540,34 @@ pub fn read_with(items: &[Item], style: Option<Kind>, settings: &Simple, base: &
         return finish(out, err);
     }
     // Every gear's shaft parallel to gear 1's: a train in the plane square to them.
-    let n0 = gears[0].1.n;
+    let Some(n0) = gears.first().map(|g| g.1.n) else {
+        return finish(out, err);
+    };
     let all_parallel = gears.iter().all(|(_, c)| parallel(c.n, n0));
     out.gears = gears.iter().map(|g| g.0).collect();
     if all_parallel {
-        train(items, &gears, &role, style, settings, base, shafts, &mut out, &mut err);
+        train(
+            items, &gears, &role, style, settings, base, shafts, &mut out, &mut err,
+        );
     } else if gears.len() == 2 {
-        crossed(items, &gears, &role, style, settings, base, &mut out, &mut err);
+        crossed(
+            items, &gears, &role, style, settings, base, &mut out, &mut err,
+        );
     } else {
         // Stages of several kinds (parallel trains, bevel, crossed helical): the items' system
         // planner, each stage by its own planner, merged into one plan.
-        crate::gear::plan::system::read_mixed(items, &gears, &role, style, base, &mut out, &mut err);
+        crate::gear::plan::system::read_mixed(
+            items, &gears, &role, style, base, &mut out, &mut err,
+        );
     }
     finish(out, err)
+}
+
+/// Sets item `i`'s error to `e()` unless it has one already.
+fn refuse(err: &mut [Option<String>], i: usize, e: impl FnOnce() -> String) {
+    if let Some(slot) = err.get_mut(i) {
+        slot.get_or_insert_with(e);
+    }
 }
 
 /// Gears on parallel shafts: a train (see [`read`]).
@@ -437,21 +588,28 @@ fn train(
     let mut chosen: Option<(usize, Kind)> = None;
     let mut styles: Vec<Option<Kind>> = vec![None; items.len()];
     for &(i, _) in gears {
-        let k = match role[i] {
+        let k = match role.get(i).copied().flatten() {
             Some(Role::Gear(k)) if is_style(k) => k,
             Some(Role::Gear(k)) => {
-                err[i].get_or_insert_with(|| {
+                refuse(err, i, || {
                     format!("{}: a {} needs its shaft at an angle to its mate's; these shafts are parallel", who(items, i), Role::Gear(k).name())
                 });
                 continue;
             }
             Some(Role::Wheel) => {
-                err[i].get_or_insert_with(|| format!("{}: a worm wheel needs a worm on a shaft square to its own", who(items, i)));
+                refuse(err, i, || {
+                    format!(
+                        "{}: a worm wheel needs a worm on a shaft square to its own",
+                        who(items, i)
+                    )
+                });
                 continue;
             }
             _ => continue,
         };
-        styles[i] = Some(k);
+        if let Some(s) = styles.get_mut(i) {
+            *s = Some(k);
+        }
         if chosen.is_none() {
             chosen = Some((i, k));
         }
@@ -459,13 +617,31 @@ fn train(
     let style = chosen.map_or(style, |c| c.1);
     // A gear asked to be helical or herringbone where the set's style is another: the set's helix
     // angle (as the sizing takes it), its V teeth its own.
-    let helix_default = settings.helix.filter(|h| *h != 0.0).map(f64::abs).unwrap_or(if base.helix != 0.0 { base.helix.abs() } else { 20.0 });
+    let helix_default = settings.helix.filter(|h| *h != 0.0).map_or_else(
+        || {
+            if base.helix == 0.0 {
+                20.0
+            } else {
+                base.helix.abs()
+            }
+        },
+        f64::abs,
+    );
     // The plane square to the shafts through gear 1's centre; each circle's place in it and
     // along the shafts.
-    let flip = |c: &Circle3| if dot(c.n, gears[0].1.n) < 0.0 { mul(c.n, -1.0) } else { c.n };
-    let z = gears[0].1.n;
+    let Some(&(_, g0)) = gears.first() else {
+        return;
+    };
+    let flip = |c: &Circle3| {
+        if dot(c.n, g0.n) < 0.0 {
+            mul(c.n, -1.0)
+        } else {
+            c.n
+        }
+    };
+    let z = g0.n;
     let x = square_to(z);
-    let origin = gears[0].1.c;
+    let origin = g0.c;
     let frame = Frame { origin, x, z };
     let y = frame.y();
     let circles: Vec<TrainCircle> = gears
@@ -473,62 +649,94 @@ fn train(
         .map(|(i, c)| {
             let _ = flip(c);
             let q = sub(c.c, origin);
-            let a = &items[*i].ask;
+            let a = &items.get(*i).map(|it| it.ask).unwrap_or_default();
             // Its shaft line, if drawn: the shaft runs between its ends; the line asks too.
-            let line = out.members[*i].shaft.map(|k| (k, items[k]));
+            let line = out
+                .members
+                .get(*i)
+                .and_then(|m| m.shaft)
+                .and_then(|k| Some((k, *items.get(k)?)));
             let span = line.and_then(|(_, it)| match it.thing {
                 Thing::Line(l) => Some((dot(sub(l.a, origin), z), dot(sub(l.b, origin), z))),
                 _ => None,
             });
             let line_ask = line.map(|(_, it)| it.ask).unwrap_or_default();
             let on = shafts && a.shaft_body != Some(false) && line_ask.shaft_body != Some(false);
+            let its_role = role.get(*i).copied().flatten();
             TrainCircle {
-                circle: Circle { c: V2::new(dot(q, x), dot(q, y)), r: c.r },
+                circle: Circle {
+                    c: V2::new(dot(q, x), dot(q, y)),
+                    r: c.r,
+                },
                 z: Some(dot(q, z)),
                 module: a.module,
                 teeth: a.teeth,
                 face_width: a.face_width,
-                ring: (role[*i] == Some(Role::Internal)).then_some(true),
+                ring: (its_role == Some(Role::Internal)).then_some(true),
                 shaft: on,
                 shaft_span: span,
                 shaft_diameter: a.shaft_diameter.or(line_ask.shaft_diameter),
-                helix: a.helix.or(match role[*i] {
+                helix: a.helix.or_else(|| match its_role {
                     Some(Role::Gear(Kind::Spur)) if a.role.is_some() => Some(0.0),
-                    Some(Role::Gear(k @ (Kind::Helical | Kind::Herringbone))) if a.role.is_some() && k != style => Some(helix_default),
+                    Some(Role::Gear(k @ (Kind::Helical | Kind::Herringbone)))
+                        if a.role.is_some() && k != style =>
+                    {
+                        Some(helix_default)
+                    }
                     _ => None,
                 }),
-                herringbone: a.herringbone.or(match role[*i] {
+                herringbone: a.herringbone.or_else(|| match its_role {
                     Some(Role::Gear(Kind::Herringbone)) if a.role.is_some() => Some(true),
-                    Some(Role::Gear(Kind::Spur | Kind::Helical)) if a.role.is_some() && style == Kind::Herringbone => Some(false),
+                    Some(Role::Gear(Kind::Spur | Kind::Helical))
+                        if a.role.is_some() && style == Kind::Herringbone =>
+                    {
+                        Some(false)
+                    }
                     _ => None,
                 }),
                 // Side A along the gear's own axis: turned round where it points against the
                 // train's z.
-                sides: a.sides.map(|s| if dot(c.n, z) < 0.0 { s.swapped() } else { s }),
+                sides: a
+                    .sides
+                    .map(|s| if dot(c.n, z) < 0.0 { s.swapped() } else { s }),
             }
         })
         .collect();
     let sized = size_train(&circles, style, settings, base);
-    out.notes.extend(sized.notes.iter().map(|n| renamed(n, items, gears)));
-    for (k, (i, _)) in gears.iter().enumerate() {
-        let m = &sized.members[k];
-        let mem = &mut out.members[*i];
+    out.notes
+        .extend(sized.notes.iter().map(|n| renamed(n, items, gears)));
+    for (k, ((i, _), m)) in gears.iter().zip(&sized.members).enumerate() {
+        let Some(mem) = out.members.get_mut(*i) else {
+            continue;
+        };
         if m.teeth > 0 {
-            (mem.module, mem.teeth, mem.pitch_diameter, mem.face_width) = (Some(m.module), Some(m.teeth), Some(m.pitch_diameter), Some(m.face_width));
+            (mem.module, mem.teeth, mem.pitch_diameter, mem.face_width) = (
+                Some(m.module),
+                Some(m.teeth),
+                Some(m.pitch_diameter),
+                Some(m.face_width),
+            );
         }
-        mem.meshes_with = m.meshes_with.iter().map(|j| gears[*j].0).collect();
+        mem.meshes_with = m
+            .meshes_with
+            .iter()
+            .filter_map(|j| gears.get(*j).map(|g| g.0))
+            .collect();
         mem.cluster = m.cluster;
-        if let Some(e) = &sized.errors[k] {
-            err[*i].get_or_insert_with(|| renamed(e, items, gears));
+        if let Some(Some(e)) = sized.errors.get(k) {
+            refuse(err, *i, || renamed(e, items, gears));
         }
     }
     // Meshing gears share one tooth style (gears on one shaft may differ).
-    for (k, (i, _)) in gears.iter().enumerate() {
-        for &j in &sized.members[k].meshes_with {
-            let Some(&(jj, _)) = gears.get(j) else { continue };
-            if let (Some(a), Some(b)) = (styles[*i], styles[jj]) {
+    let style_of = |i: usize| styles.get(i).copied().flatten();
+    for ((i, _), m) in gears.iter().zip(&sized.members) {
+        for &j in &m.meshes_with {
+            let Some(&(jj, _)) = gears.get(j) else {
+                continue;
+            };
+            if let (Some(a), Some(b)) = (style_of(*i), style_of(jj)) {
                 if a != b {
-                    err[*i].get_or_insert_with(|| {
+                    refuse(err, *i, || {
                         format!(
                             "{} is {} but {} it meshes with is {}: meshing gears share one tooth style",
                             who(items, *i),
@@ -550,22 +758,41 @@ fn train(
             for (k, (i, _)) in gears.iter().enumerate() {
                 if let Some(g) = t.gears.get(k).filter(|g| g.helix != 0.0) {
                     if !g.ring {
-                        out.members[*i].role = if g.herringbone { "herringbone" } else { "helical" };
+                        if let Some(m) = out.members.get_mut(*i) {
+                            m.role = if g.herringbone {
+                                "herringbone"
+                            } else {
+                                "helical"
+                            };
+                        }
                     }
-                    out.members[*i].hand = Some(if g.helix > 0.0 { "RH" } else { "LH" });
+                    if let Some(m) = out.members.get_mut(*i) {
+                        m.hand = Some(if g.helix > 0.0 { "RH" } else { "LH" });
+                    }
                 }
             }
         }
         spec.origin = [0.0; 3];
         spec.placement = Some(frame);
-        out.solved = Some(Solved { spec, relation: None, frames: [frame; 2], facts: Vec::new(), notes: Vec::new(), derived: Default::default() });
+        out.solved = Some(Solved {
+            spec,
+            relation: None,
+            frames: [frame; 2],
+            facts: Vec::new(),
+            notes: Vec::new(),
+            derived: crate::gear::axes::Derived::default(),
+        });
     }
 }
 
 /// The sizing's words name gears by their place among the gears ("gear 3"): named as the
 /// members they are ("member 5").
 fn renamed(text: &str, items: &[Item], gears: &[(usize, Circle3)]) -> String {
-    crate::gear::sketch_rules::rename_gears(text, &|k| gears.get(k).map_or_else(|| format!("gear {}", k + 1), |g| who(items, g.0)))
+    crate::gear::sketch_rules::rename_gears(text, &|k| {
+        gears
+            .get(k)
+            .map_or_else(|| format!("gear {}", k + 1), |g| who(items, g.0))
+    })
 }
 
 /// Two gears on shafts at an angle: the set their shafts imply (see [`read`]).
@@ -580,15 +807,20 @@ fn crossed(
     out: &mut Outcome,
     err: &mut [Option<String>],
 ) {
-    let (mut g1, mut g2) = (gears[0], gears[1]);
+    let (mut g1, mut g2) = match gears {
+        [a, b, ..] => (*a, *b),
+        _ => return,
+    };
     // A family asked (bevel, worm...), from either gear's role; a worm's wheel goes first.
-    let kind_of = |i: usize| match role[i] {
+    let kind_of = |i: usize| match role.get(i).copied().flatten() {
         Some(Role::Gear(k)) if !is_style(k) => Some(k),
         Some(Role::Wheel) => Some(Kind::Worm),
         _ => None,
     };
-    let family = kind_of(g1.0).or(kind_of(g2.0));
-    if role[g1.0] == Some(Role::Gear(Kind::Worm)) || role[g2.0] == Some(Role::Wheel) {
+    let family = kind_of(g1.0).or_else(|| kind_of(g2.0));
+    if role.get(g1.0).copied().flatten() == Some(Role::Gear(Kind::Worm))
+        || role.get(g2.0).copied().flatten() == Some(Role::Wheel)
+    {
         std::mem::swap(&mut g1, &mut g2);
     }
     // A hypoid set is its pinion (the smaller) and then its ring gear.
@@ -598,13 +830,24 @@ fn crossed(
     out.gears = vec![g1.0, g2.0];
     if let (Some(a), Some(b)) = (kind_of(g1.0), kind_of(g2.0)) {
         if a != b {
-            err[g2.0].get_or_insert_with(|| {
-                format!("{} is a {} but {} is a {}: a pair is one kind", who(items, g2.0), Role::Gear(b).name(), who(items, g1.0), Role::Gear(a).name())
+            refuse(err, g2.0, || {
+                format!(
+                    "{} is a {} but {} is a {}: a pair is one kind",
+                    who(items, g2.0),
+                    Role::Gear(b).name(),
+                    who(items, g1.0),
+                    Role::Gear(a).name()
+                )
             });
             return;
         }
     }
-    let axis = |c: &Circle3| Axis::new(c.c, c.n).unwrap_or(Axis { origin: c.c, dir: [0.0, 0.0, 1.0] });
+    let axis = |c: &Circle3| {
+        Axis::new(c.c, c.n).unwrap_or(Axis {
+            origin: c.c,
+            dir: [0.0, 0.0, 1.0],
+        })
+    };
     let (a1, a2) = (axis(&g1.1), axis(&g2.1));
     // The pitch circles must touch: a bevel pair's at the same distance from the apex, crossed
     // gears' shafts their radii apart.
@@ -613,7 +856,7 @@ fn crossed(
             let cone = |c: &Circle3| (len(sub(c.c, apex)).powi(2) + c.r * c.r).sqrt();
             let (r1, r2) = (cone(&g1.1), cone(&g2.1));
             if (r1 - r2).abs() > 1e-6 + TOLERANCE * r1.min(r2) && family != Some(Kind::FaceGear) {
-                err[g2.0].get_or_insert_with(|| {
+                refuse(err, g2.0, || {
                     format!(
                         "{} and {} don't touch: a bevel pair's pitch circles meet at one point, the same distance from where the shafts meet ({} and {} mm)",
                         who(items, g1.0),
@@ -626,9 +869,10 @@ fn crossed(
             }
         }
         crate::gear::axes::Relation::Skew { offset, .. }
-            if !matches!(family, Some(Kind::Worm | Kind::Hypoid)) && (offset - g1.1.r - g2.1.r).abs() > 1e-6 + TOLERANCE * g1.1.r.min(g2.1.r) =>
+            if !matches!(family, Some(Kind::Worm | Kind::Hypoid))
+                && (offset - g1.1.r - g2.1.r).abs() > 1e-6 + TOLERANCE * g1.1.r.min(g2.1.r) =>
         {
-            err[g2.0].get_or_insert_with(|| {
+            refuse(err, g2.0, || {
                 format!(
                     "{} and {} don't touch: their shafts are {} mm apart and their radii add up to {} mm",
                     who(items, g1.0),
@@ -641,26 +885,41 @@ fn crossed(
         }
         _ => {}
     }
-    let ask = |i: usize| items[i].ask;
+    let ask = |i: usize| items.get(i).map(|it| it.ask).unwrap_or_default();
     let modules: Vec<f64> = [g1.0, g2.0].iter().filter_map(|i| ask(*i).module).collect();
-    if modules.len() == 2 && (modules[0] - modules[1]).abs() > 1e-9 {
-        err[g2.0].get_or_insert_with(|| {
-            format!(
-                "{} asks module {} but {} it meshes with asks {}: meshing gears share one module",
-                who(items, g2.0),
-                num(modules[1]),
-                who(items, g1.0),
-                num(modules[0])
-            )
-        });
-        return;
+    if let [m0, m1] = *modules.as_slice() {
+        if (m0 - m1).abs() > 1e-9 {
+            refuse(err, g2.0, || {
+                format!(
+                    "{} asks module {} but {} it meshes with asks {}: meshing gears share one module",
+                    who(items, g2.0),
+                    num(m1),
+                    who(items, g1.0),
+                    num(m0)
+                )
+            });
+            return;
+        }
     }
     let shafts = [
-        Shaft { axis: a1, pitch_diameter: Some(2.0 * g1.1.r), teeth: ask(g1.0).teeth },
-        Shaft { axis: a2, pitch_diameter: Some(2.0 * g2.1.r), teeth: ask(g2.0).teeth },
+        Shaft {
+            axis: a1,
+            pitch_diameter: Some(2.0 * g1.1.r),
+            teeth: ask(g1.0).teeth,
+        },
+        Shaft {
+            axis: a2,
+            pitch_diameter: Some(2.0 * g2.1.r),
+            teeth: ask(g2.0).teeth,
+        },
     ];
-    let helical = matches!(role[g1.0], Some(Role::Gear(Kind::Helical | Kind::Herringbone))) || matches!(style, Kind::Helical | Kind::Herringbone);
-    let kind = family.or(helical.then_some(Kind::Helical)).or(Some(style));
+    let helical = matches!(
+        role.get(g1.0).copied().flatten(),
+        Some(Role::Gear(Kind::Helical | Kind::Herringbone))
+    ) || matches!(style, Kind::Helical | Kind::Herringbone);
+    let kind = family
+        .or_else(|| helical.then_some(Kind::Helical))
+        .or(Some(style));
     let sa = ShaftAsk {
         kind,
         module: modules.first().copied().or(settings.module),
@@ -674,24 +933,45 @@ fn crossed(
         Ok(solved) => {
             let s = &solved.spec;
             for (i, z) in [(g1.0, s.teeth), (g2.0, s.teeth2)] {
-                let m = &mut out.members[i];
-                (m.module, m.teeth, m.pitch_diameter, m.face_width) = (Some(s.module), Some(z), Some(s.module * f64::from(z)), Some(s.face_width));
+                let Some(m) = out.members.get_mut(i) else {
+                    continue;
+                };
+                (m.module, m.teeth, m.pitch_diameter, m.face_width) = (
+                    Some(s.module),
+                    Some(z),
+                    Some(s.module * f64::from(z)),
+                    Some(s.face_width),
+                );
             }
-            out.members[g1.0].meshes_with = vec![g2.0];
-            out.members[g2.0].meshes_with = vec![g1.0];
+            if let Some(m) = out.members.get_mut(g1.0) {
+                m.meshes_with = vec![g2.0];
+            }
+            if let Some(m) = out.members.get_mut(g2.0) {
+                m.meshes_with = vec![g1.0];
+            }
             for i in [g1.0, g2.0] {
-                out.members[i].shaft_angle = Some(s.shaft_angle);
-                out.members[i].role = Role::Gear(s.kind).name();
+                if let Some(m) = out.members.get_mut(i) {
+                    m.shaft_angle = Some(s.shaft_angle);
+                }
+                if let Some(m) = out.members.get_mut(i) {
+                    m.role = Role::Gear(s.kind).name();
+                }
             }
             if s.kind == Kind::Worm {
-                out.members[g1.0].role = "wheel";
-                out.members[g2.0].role = "worm";
+                if let Some(m) = out.members.get_mut(g1.0) {
+                    m.role = "wheel";
+                }
+                if let Some(m) = out.members.get_mut(g2.0) {
+                    m.role = "worm";
+                }
             }
             out.notes.extend(solved.notes.iter().cloned());
             out.solved = Some(solved);
         }
         Err(e) => {
-            err[g2.0].get_or_insert_with(|| format!("{} and {}: {e}", who(items, g1.0), who(items, g2.0)));
+            refuse(err, g2.0, || {
+                format!("{} and {}: {e}", who(items, g1.0), who(items, g2.0))
+            });
         }
     }
 }

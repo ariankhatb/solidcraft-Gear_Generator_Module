@@ -47,10 +47,15 @@ const EPS: f64 = 1e-9;
 /// module's notes); `None` when there is nothing to gain or it can't be shown the same.
 pub fn fused(body: &Body) -> Option<Fused> {
     let steps = &body.steps;
-    if steps.first()?.op() != Op::New || plain(&steps[0]) {
+    let first = steps.first()?;
+    if first.op() != Op::New || plain(first) {
         return None;
     }
-    if steps[1..].iter().any(|s| !matches!(s.op(), Op::Join | Op::Cut)) {
+    if steps
+        .iter()
+        .skip(1)
+        .any(|s| !matches!(s.op(), Op::Join | Op::Cut))
+    {
         return None;
     }
     // The solids in order, each cut with what was cut before the next solid (a compound's
@@ -63,16 +68,20 @@ pub fn fused(body: &Body) -> Option<Fused> {
     for s in steps {
         if s.op() != Op::Cut {
             if plain(s) {
-                blank.push(s.clone())
+                blank.push(s.clone());
             } else {
-                teeth.push(s.clone())
+                teeth.push(s.clone());
             }
             continue;
         }
         if let Some(holes) = through_holes(s, &teeth, &blank) {
             for (k, hs) in holes {
-                let at = if k < teeth.len() { &mut teeth[k] } else { &mut blank[k - teeth.len()] };
-                if let Step::Prism { region, .. } = at {
+                let at = if k < teeth.len() {
+                    teeth.get_mut(k)
+                } else {
+                    blank.get_mut(k - teeth.len())
+                };
+                if let Some(Step::Prism { region, .. }) = at {
                     region.holes.extend(hs);
                 }
             }
@@ -104,8 +113,8 @@ pub fn fused(body: &Body) -> Option<Fused> {
     for (c, made) in left {
         // A cut made before a solid reaches it now: only when it can't meet it.
         let cb = bounds(&c);
-        for &(tooth, k) in &order[made..] {
-            let later = if tooth { bounds(&teeth[k]) } else { bounds(&blank[k]) };
+        for &(tooth, k) in order.iter().skip(made) {
+            let later = if tooth { teeth.get(k) } else { blank.get(k) }.and_then(bounds);
             if !cb.zip(later).is_some_and(|(a, b)| a.apart(&b)) {
                 return None;
             }
@@ -128,7 +137,11 @@ pub fn fused(body: &Body) -> Option<Fused> {
         *s.op_mut() = if k == 0 { Op::New } else { Op::Join };
     }
     blank.extend(blank_cuts);
-    Some(Fused { teeth, blank, after })
+    Some(Fused {
+        teeth,
+        blank,
+        after,
+    })
 }
 
 /// A plain solid: a straight prism of round outlines about the axis (a hub, a shaft).
@@ -138,7 +151,9 @@ fn plain(s: &Step) -> bool {
             twist.abs() <= 1e-12
                 && region.holes.is_empty()
                 && !region.outer.is_empty()
-                && region.outer.iter().all(|o| matches!(&o.segs[..], [Seg::Circle(c, r)] if c.len() <= EPS && *r > 0.0))
+                && region.outer.iter().all(
+                    |o| matches!(&o.segs[..], [Seg::Circle(c, r)] if c.len() <= EPS && *r > 0.0),
+                )
         }
         _ => false,
     }
@@ -154,7 +169,10 @@ struct Bounds {
 impl Bounds {
     /// Whether nothing of the two can meet (they may touch).
     fn apart(&self, o: &Bounds) -> bool {
-        self.z.1 <= o.z.0 + EPS || self.z.0 >= o.z.1 - EPS || self.r.0 >= o.r.1 + EPS || o.r.0 >= self.r.1 + EPS
+        self.z.1 <= o.z.0 + EPS
+            || self.z.0 >= o.z.1 - EPS
+            || self.r.0 >= o.r.1 + EPS
+            || o.r.0 >= self.r.1 + EPS
     }
 }
 
@@ -165,7 +183,11 @@ fn radii(o: &Outline) -> (f64, f64) {
     if inside(&p, V2::ZERO) {
         return (0.0, far + SAMPLE);
     }
-    let near = p.windows(2).map(|w| point_segment(V2::ZERO, w[0], w[1])).fold(f64::INFINITY, f64::min);
+    let near = p
+        .iter()
+        .zip(p.iter().skip(1))
+        .map(|(a, b)| point_segment(V2::ZERO, *a, *b))
+        .fold(f64::INFINITY, f64::min);
     ((near - SAMPLE).max(0.0), far + SAMPLE)
 }
 
@@ -173,19 +195,37 @@ fn radii(o: &Outline) -> (f64, f64) {
 fn bounds(s: &Step) -> Option<Bounds> {
     let sorted = |a: f64, b: f64| (a.min(b), a.max(b));
     match s {
-        Step::Prism { region, z0, height, .. } => {
+        Step::Prism {
+            region, z0, height, ..
+        } => {
             let rs: Vec<(f64, f64)> = region.outer.iter().map(radii).collect();
-            let r = (rs.iter().map(|x| x.0).fold(f64::INFINITY, f64::min), rs.iter().map(|x| x.1).fold(0.0, f64::max));
-            (!rs.is_empty()).then_some(Bounds { z: sorted(*z0, z0 + height), r })
+            let r = (
+                rs.iter().map(|x| x.0).fold(f64::INFINITY, f64::min),
+                rs.iter().map(|x| x.1).fold(0.0, f64::max),
+            );
+            (!rs.is_empty()).then_some(Bounds {
+                z: sorted(*z0, z0 + height),
+                r,
+            })
         }
         Step::Loft { sections, .. } => {
-            let z = sections.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, h)| (lo.min(*h), hi.max(*h)));
+            let z = sections
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, h)| {
+                    (lo.min(*h), hi.max(*h))
+                });
             let far = sections.iter().map(|(o, _)| radii(o).1).fold(0.0, f64::max);
             (!sections.is_empty()).then_some(Bounds { z, r: (0.0, far) })
         }
         Step::Revolve { profile, .. } => {
-            let z = profile.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.y), hi.max(q.y)));
-            let r = profile.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), q| (lo.min(q.x.abs()), hi.max(q.x.abs())));
+            let z = profile
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
+                    (lo.min(q.y), hi.max(q.y))
+                });
+            let r = profile.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), q| {
+                (lo.min(q.x.abs()), hi.max(q.x.abs()))
+            });
             (!profile.is_empty()).then_some(Bounds { z, r })
         }
         Step::Placed { frame, step } => {
@@ -196,8 +236,14 @@ fn bounds(s: &Step) -> Option<Bounds> {
                 && frame.z[1].abs() <= EPS
                 && (frame.z[2].abs() - 1.0).abs() <= EPS;
             if axial {
-                let (a, b) = (frame.origin[2] + frame.z[2] * inner.z.0, frame.origin[2] + frame.z[2] * inner.z.1);
-                return Some(Bounds { z: sorted(a, b), r: inner.r });
+                let (a, b) = (
+                    frame.origin[2] + frame.z[2] * inner.z.0,
+                    frame.origin[2] + frame.z[2] * inner.z.1,
+                );
+                return Some(Bounds {
+                    z: sorted(a, b),
+                    r: inner.r,
+                });
             }
             // Elsewhere: the box round it, moved.
             let m = inner.r.1;
@@ -214,14 +260,25 @@ fn bounds(s: &Step) -> Option<Bounds> {
             }
             Some(Bounds { z, r: (0.0, far) })
         }
-        Step::Taper { .. } | Step::RingTaper { .. } | Step::Coil { .. } | Step::Group { .. } => None,
+        Step::Taper { .. } | Step::RingTaper { .. } | Step::Coil { .. } | Step::Group { .. } => {
+            None
+        }
     }
 }
 
 /// When cut `c` is holes through the solids it meets (`teeth` then `blank`, by index in that
 /// order): each such solid's index and the outlines that are holes in it. `None` when it isn't.
 fn through_holes(c: &Step, teeth: &[Step], blank: &[Step]) -> Option<Vec<(usize, Vec<Outline>)>> {
-    let Step::Prism { region: cut, z0, height, twist, .. } = c else { return None };
+    let Step::Prism {
+        region: cut,
+        z0,
+        height,
+        twist,
+        ..
+    } = c
+    else {
+        return None;
+    };
     if twist.abs() > 1e-12 || !cut.holes.is_empty() || cut.outer.is_empty() {
         return None;
     }
@@ -234,7 +291,12 @@ fn through_holes(c: &Step, teeth: &[Step], blank: &[Step]) -> Option<Vec<(usize,
         if cz.1 <= b.z.0 + EPS || cz.0 >= b.z.1 - EPS || cut_r.iter().all(|r| r.0 >= b.r.1 + EPS) {
             continue;
         }
-        let Step::Prism { region, twist: t, .. } = s else { return None };
+        let Step::Prism {
+            region, twist: t, ..
+        } = s
+        else {
+            return None;
+        };
         // Every outline one of its holes already (a bore cut again): nothing to take.
         if cut.outer.iter().all(|o| region.holes.contains(o)) {
             continue;
@@ -242,8 +304,18 @@ fn through_holes(c: &Step, teeth: &[Step], blank: &[Step]) -> Option<Vec<(usize,
         if t.abs() > 1e-12 || !(cz.0 <= b.z.0 + EPS && cz.1 >= b.z.1 - EPS) {
             return None;
         }
-        let loops: Vec<Vec<V2>> = region.outer.iter().chain(&region.holes).map(|o| o.polyline(SAMPLE)).collect();
-        let loop_r: Vec<(f64, f64)> = region.outer.iter().chain(&region.holes).map(radii).collect();
+        let loops: Vec<Vec<V2>> = region
+            .outer
+            .iter()
+            .chain(&region.holes)
+            .map(|o| o.polyline(SAMPLE))
+            .collect();
+        let loop_r: Vec<(f64, f64)> = region
+            .outer
+            .iter()
+            .chain(&region.holes)
+            .map(radii)
+            .collect();
         let mut holes = Vec::new();
         for (o, r) in cut.outer.iter().zip(&cut_r) {
             let p = o.polyline(SAMPLE);
@@ -272,8 +344,7 @@ fn through_holes(c: &Step, teeth: &[Step], blank: &[Step]) -> Option<Vec<(usize,
 /// Whether `q` is inside the closed polyline `ring` (even–odd).
 fn inside(ring: &[V2], q: V2) -> bool {
     let mut c = false;
-    for w in ring.windows(2) {
-        let (a, b) = (w[0], w[1]);
+    for (&a, &b) in ring.iter().zip(ring.iter().skip(1)) {
         if (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y) {
             c = !c;
         }
@@ -284,27 +355,47 @@ fn inside(ring: &[V2], q: V2) -> bool {
 fn point_segment(q: V2, a: V2, b: V2) -> f64 {
     let d = b - a;
     let l = d.dot(d);
-    let t = if l > 0.0 { ((q - a).dot(d) / l).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l > 0.0 {
+        ((q - a).dot(d) / l).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     q.dist(a + d * t)
 }
 
 /// Whether two polylines come within `limit` of each other anywhere (crossing included).
 fn within(p: &[V2], q: &[V2], limit: f64) -> bool {
     let bbox = |s: &[V2]| {
-        s.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, v| {
-            (b.0.min(v.x), b.1.min(v.y), b.2.max(v.x), b.3.max(v.y))
-        })
+        s.iter().fold(
+            (
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ),
+            |b, v| (b.0.min(v.x), b.1.min(v.y), b.2.max(v.x), b.3.max(v.y)),
+        )
     };
     let (bp, bq) = (bbox(p), bbox(q));
-    if (bq.0 - bp.2).max(bp.0 - bq.2).max(bq.1 - bp.3).max(bp.1 - bq.3) >= limit {
+    if (bq.0 - bp.2)
+        .max(bp.0 - bq.2)
+        .max(bq.1 - bp.3)
+        .max(bp.1 - bq.3)
+        >= limit
+    {
         return false;
     }
     let boxes: Vec<_> = q.windows(2).map(bbox).collect();
     p.windows(2).any(|a| {
+        let &[a0, a1] = a else { return false };
         let ba = bbox(a);
         q.windows(2).zip(&boxes).any(|(b, bb)| {
-            let gap = (bb.0 - ba.2).max(ba.0 - bb.2).max(bb.1 - ba.3).max(ba.1 - bb.3);
-            gap < limit && segment_segment(a[0], a[1], b[0], b[1]) < limit
+            let &[b0, b1] = b else { return false };
+            let gap = (bb.0 - ba.2)
+                .max(ba.0 - bb.2)
+                .max(bb.1 - ba.3)
+                .max(ba.1 - bb.3);
+            gap < limit && segment_segment(a0, a1, b0, b1) < limit
         })
     })
 }
@@ -315,5 +406,8 @@ fn segment_segment(a: V2, b: V2, c: V2, d: V2) -> f64 {
     if ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0)) {
         return 0.0;
     }
-    point_segment(a, c, d).min(point_segment(b, c, d)).min(point_segment(c, a, b)).min(point_segment(d, a, b))
+    point_segment(a, c, d)
+        .min(point_segment(b, c, d))
+        .min(point_segment(c, a, b))
+        .min(point_segment(d, a, b))
 }

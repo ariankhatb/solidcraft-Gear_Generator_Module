@@ -1,6 +1,7 @@
 //! Plans for chain sprockets, timing belt pulleys, involute splines and face gears (kept apart
 //! from the gear types in `plan.rs`; they share its helpers).
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use super::{
@@ -146,7 +147,7 @@ pub(super) fn check(s: &Spec) -> Result<(), String> {
             }
             // The cutter that makes the shaft's teeth must have a tip.
             let rack = sp.rack();
-            if PI / 4.0 - rack.dedendum * sp.pressure_angle.tan() < 0.01 {
+            if PI / 4.0 - rack.dedendum * det::tan(sp.pressure_angle) < 0.01 {
                 return Err(format!(
                     "at {}° the shaft's {} root is too deep for its cutter to have a tip: use a {}smaller pressure angle",
                     num(s.pressure_angle),
@@ -341,7 +342,7 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
         // A strand of chain lying on the upper half, turning with the sprocket.
         let rollers: Vec<Outline> = (0..z1)
             .map(|k| TAU * f64::from(k) / f64::from(z1))
-            .filter(|a| a.sin() > 0.05)
+            .filter(|a| det::sin(a) > 0.05)
             .map(|a| Outline::circle(V2::polar(r1, a), roller / 2.0))
             .collect();
         p.preview.push(PreviewGear::turning(
@@ -1342,9 +1343,9 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
     p.fact("tooth length", ro - ri, Unit::Mm);
     p.fact("pinion axis above the pitch plane", r1, Unit::Mm);
     let aw = |r: f64| {
-        (pinion.rb() / (r * fg.z1() / fg.z2()))
+        det::acos((pinion.rb() / (r * fg.z1() / fg.z2()))
             .clamp(-1.0, 1.0)
-            .acos()
+            )
             .to_degrees()
     };
     p.fact("pressure angle at the inner end", aw(ri), Unit::Deg);

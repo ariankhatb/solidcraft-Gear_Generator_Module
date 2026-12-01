@@ -1,6 +1,7 @@
 //! Blocks (`crate::gear::blocks`): a block's settings reach every member gear that gives none of its own,
 //! and a block's shaft Ø makes one shaft per axis, one body with the gears on it.
 
+use crate::math::det;
 use crate::gear::blocks::{block_settings, block_shafts, block_spec, chamfer_groups, expand_blocks, only_items, with_blocks};
 use crate::gear::items::{
     BlockSettings, Bore, FacePreset, FaceSides, GearItem, GearRef, GearSettings, ItemKind, ItemLink, ModuleBlock, ShaftMode, Thing, gear_geoms,
@@ -344,7 +345,7 @@ fn a_block_shaft_stops_in_a_bevel_gear_at_its_apex_side_and_reaches_it() {
     let pair = |id: &str, apex: [f64; 3], s: f64| {
         let a = 148f64.to_radians();
         let inward = [apex[0] - s * 60.0, apex[1], apex[2]];
-        let wheel = [apex[0] + s * 60.0 * -a.cos(), apex[1], apex[2] + 60.0 * a.sin()];
+        let wheel = [apex[0] + s * 60.0 * -det::cos(a), apex[1], apex[2] + 60.0 * det::sin(a)];
         let mut it = GearItem::new(id, ItemKind::Bevel).with(vec![Thing::line(apex, inward), Thing::line(apex, wheel)]);
         let gs = GearSettings { teeth: Some(15), ..GearSettings::default() };
         it.gears = vec![gs, gs];

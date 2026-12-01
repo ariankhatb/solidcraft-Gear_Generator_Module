@@ -2,6 +2,7 @@
 //! into steps the kernel can build (the sweep's `check_plan`), sits where it should, and leaves
 //! the teeth meshing.
 
+use crate::math::det;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -368,7 +369,7 @@ fn tips_are_rounded_tangent_to_flank_and_tip_circle() {
         let area = |o: &Outline| fine(o).windows(2).map(|w| w[0].cross(w[1])).sum::<f64>() / 2.0;
         let off = area(first_outline(&plain.bodies[0])) - area(o);
         // A corner rounded off between lines 90° + the pressure angle at the tip apart, twice a tooth.
-        assert!(off > 0.0 && off < f64::from(s.teeth) * 2.0 * (round * s.module).powi(2), "{round}: {off}");
+        assert!(off > 0.0 && off < f64::from(s.teeth) * 2.0 * det::powi(round * s.module, 2), "{round}: {off}");
         // Two more arcs a tooth, of the radius asked for, each leaving its neighbours without
         // a corner.
         let rho = round * s.module;
@@ -396,7 +397,7 @@ fn tips_are_rounded_tangent_to_flank_and_tip_circle() {
                 }
                 (pts[1] - pts[0]).norm()
             };
-            let turn = |u: V2, v: V2| u.cross(v).atan2(u.dot(v)).abs().to_degrees();
+            let turn = |u: V2, v: V2| det::atan2(u.cross(v), u.dot(v)).abs().to_degrees();
             assert!(turn(dir_out(prev), tangent(*a)) < 1.5, "{round}: corner of {}° into the rounding", turn(dir_out(prev), tangent(*a)));
             assert!(turn(tangent(*b), dir_in(next)) < 1.5, "{round}: corner of {}° out of the rounding", turn(tangent(*b), dir_in(next)));
         }
@@ -418,7 +419,7 @@ fn xy_compensation_moves_the_whole_outline_in_by_its_amount() {
     assert!((fact(&p0, "tip diameter") - fact(&p, "tip diameter") - 2.0 * d).abs() < 1e-9);
     assert!((fact(&p0, "root diameter") - fact(&p, "root diameter") - 2.0 * d).abs() < 1e-9);
     let at = s.pressure_angle.to_radians();
-    assert!((fact(&p0, "tooth thickness (pitch)") - fact(&p, "tooth thickness (pitch)") - 2.0 * d / at.cos()).abs() < 1e-9);
+    assert!((fact(&p0, "tooth thickness (pitch)") - fact(&p, "tooth thickness (pitch)") - 2.0 * d / det::cos(at)).abs() < 1e-9);
     // Every point of the compensated outline is its amount inside the plain one: exactly on
     // the flanks, tips and root circle, and within a few percent round the root fillets (which
     // the deeper cutter generates rather than offsets).
@@ -438,8 +439,8 @@ fn xy_compensation_moves_the_whole_outline_in_by_its_amount() {
     // Helical gears thin by the transverse angle's cosine.
     let s0 = Spec { helix: 25.0, ..Spec::defaults_for(Kind::Helical) };
     let (p0, p) = (planned(&s0), planned(&Spec { xy_compensation: d, ..s0.clone() }));
-    let at = (s0.pressure_angle.to_radians().tan() / 25f64.to_radians().cos()).atan();
-    assert!((fact(&p0, "tooth thickness (pitch)") - fact(&p, "tooth thickness (pitch)") - 2.0 * d / at.cos()).abs() < 1e-9);
+    let at = det::atan(det::tan(s0.pressure_angle.to_radians()) / det::cos(25f64.to_radians()));
+    assert!((fact(&p0, "tooth thickness (pitch)") - fact(&p, "tooth thickness (pitch)") - 2.0 * d / det::cos(at)).abs() < 1e-9);
     // Rings are compensated the same way: thinner teeth, tips out, roots out.
     let s0 = Spec::defaults_for(Kind::Internal);
     let (p0, p) = (planned(&s0), planned(&Spec { xy_compensation: d, ..s0.clone() }));
@@ -480,7 +481,7 @@ fn tuned_teeth_still_mesh() {
     let d = 0.06;
     let (depth, lo, hi) = mesh(&Spec { xy_compensation: d, ..base.clone() });
     assert!(depth == 0.0 && (lo - 2.0 * d).abs() < 0.1 * d + 2e-3 * m && hi < 2.0 * d + 0.03 * m, "{depth} {lo} {hi}");
-    let aw = 20f64.to_radians().cos();
+    let aw = det::cos(20f64.to_radians());
     let (depth, lo, _) = mesh(&Spec { backlash: 0.05, backlash2: Some(0.15), ..base.clone() });
     // (The checker's gap is a flank's: half the mesh's backlash with the teeth centred.)
     assert!(depth == 0.0 && lo > 0.8 * 0.1 * aw - 2e-3 * m && lo < 0.1 * aw + 2e-3 * m, "{lo}");
@@ -711,7 +712,7 @@ fn hubs_take_set_screws_nut_traps_and_inserts() {
     for (f, st) in &pl {
         // Each frame looks out from the axis, square to it, at the hub's mid length.
         assert_eq!(f.origin, [0.0, 0.0, 15.0]);
-        assert!(f.z[2] == 0.0 && (f.z[0].hypot(f.z[1]) - 1.0).abs() < 1e-12);
+        assert!(f.z[2] == 0.0 && (det::hypot(f.z[0], f.z[1]) - 1.0).abs() < 1e-12);
         let y = f.y();
         assert!((y[2] - 1.0).abs() < 1e-12, "y runs along the gear's axis: {y:?}");
         let Step::Prism { z0, height, op: Op::Cut, .. } = st else { panic!() };

@@ -14,6 +14,7 @@
 //! Pairs and planetary sets keep their own planners (coupons, parametric teeth); a train of two
 //! external gears is a pair with gear 1 at the origin.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use super::{
@@ -681,7 +682,7 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     // on one plane hold at every plane (the preview outlines stay on that plane).
     let lead = |i: usize| {
         if let (Some(g), Some(l), Some(l0)) = (gs.get(i), lo.get(i), motion.group.get(i).and_then(|g| lo.get(*g))) {
-            g.helix.tan() / g.r() * (l - l0)
+            det::tan(g.helix) / g.r() * (l - l0)
         } else {
             0.0
         }
@@ -1148,7 +1149,7 @@ fn set_members(t: &Train, s: &Spec, body: &[Option<usize>]) -> (Vec<crate::gear:
             source: g.source,
             module: g.module,
             teeth: g.teeth,
-            pitch_diameter: g.module * f64::from(g.teeth) / g.helix.to_radians().cos(),
+            pitch_diameter: g.module * f64::from(g.teeth) / det::cos(g.helix.to_radians()),
             face_width: g.face_of(s),
             face_a: g.sides_of(s).0,
             face_b: g.sides_of(s).1,

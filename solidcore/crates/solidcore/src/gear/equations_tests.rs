@@ -1,5 +1,6 @@
 //! The tooth formulas against the exact numeric teeth they stand for.
 
+use crate::math::det;
 use crate::gear::equations::{Edge, End, Form, Repeat, TeethSource, ToothCell, cell_for, cell_of, eval, render};
 use std::f64::consts::TAU;
 
@@ -76,7 +77,7 @@ fn the_template_evaluator_reads_the_expression_language() {
     near(eval("-({m}) ^ 2", &vars).unwrap(), -4.0);
     near(eval("2 ^ 3 ^ 2", &vars).unwrap(), 512.0);
     near(eval("180 deg", &vars).unwrap(), std::f64::consts::PI);
-    near(eval("t * 1 rad + atan(t)", &vars).unwrap(), 0.5 + 0.5f64.atan());
+    near(eval("t * 1 rad + atan(t)", &vars).unwrap(), 0.5 + det::atan(0.5f64));
     near(eval("hypot(3 mm, 4 mm) + min(1, 2, -3) + max(0 mm, 2)", &vars).unwrap(), 4.0);
     near(eval("1e-3 + 2.5e2", &vars).unwrap(), 250.001);
     near(eval("pi / {m}", &vars).unwrap(), std::f64::consts::FRAC_PI_2);

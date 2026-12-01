@@ -1,6 +1,7 @@
 //! A whole gear system as one assembly: a train of ten gears with two compound clusters drawn
 //! as circles, driven from any member; its mesh graph's loops; one keep-out for everything.
 
+use crate::math::det;
 use crate::gear::clearance::Clearance;
 use crate::gear::mesh2d::{Verdict, check_mesh};
 use crate::gear::plan::{Assembly, AssemblyLink, AssemblyMember, Kind, Plan, Spec};
@@ -333,7 +334,7 @@ pub(crate) fn gaerbox_circles() -> Vec<Circle> {
     // ±45.98° round the input: the two Ø25s clear each other, the output reaches both, and the
     // loop's teeth close (the train planner refuses a loop that isn't a whole number of teeth).
     let a = 45.98f64.to_radians();
-    let (cx, cy) = (22.5 * a.cos(), 22.5 * a.sin());
+    let (cx, cy) = (22.5 * det::cos(a), 22.5 * det::sin(a));
     let x0 = cx + (400.0 - cy * cy).sqrt();
     vec![circle(0.0, 0.0, 15.0), circle(cx, cy, 7.5), circle(cx, cy, 12.5), circle(cx, -cy, 7.5), circle(cx, -cy, 12.5), circle(x0, 0.0, 7.5)]
 }

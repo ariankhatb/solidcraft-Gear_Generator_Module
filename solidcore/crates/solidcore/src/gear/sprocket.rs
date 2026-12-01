@@ -17,6 +17,7 @@
 //!
 //! Not upstream: SolidCraft's gear library. No recursion.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::error::teeth::TeethFailure;
@@ -121,11 +122,11 @@ impl Sprocket {
     }
     /// Pitch diameter d = p / sin(180°/z).
     pub fn pitch_diameter(&self) -> f64 {
-        self.pitch / (PI / self.z()).sin()
+        self.pitch / det::sin(PI / self.z())
     }
     /// Roller seating radius ri: the middle of 0.505·d1 … 0.505·d1 + 0.069·∛d1.
     pub fn seating_radius(&self) -> f64 {
-        0.505 * self.roller + 0.0345 * self.roller.cbrt()
+        0.505 * self.roller + 0.0345 * det::cbrt(self.roller)
     }
     /// Roller seating angle α: the middle of 120° − 90°/z … 140° − 90°/z (radians).
     pub fn seating_angle(&self) -> f64 {
@@ -159,20 +160,20 @@ impl Sprocket {
         if self.teeth.is_multiple_of(2) {
             self.root_diameter()
         } else {
-            self.pitch_diameter() * (PI / (2.0 * self.z())).cos() - self.roller
+            self.pitch_diameter() * det::cos(PI / (2.0 * self.z())) - self.roller
         }
     }
     /// The largest hub (shroud) diameter that clears the inner plates: p·cot(180°/z) − 1.04·h2 −
     /// 0.76, with the plate depth h2 taken as 0.9·p (a typical value; chains differ).
     pub fn shroud_diameter(&self) -> f64 {
-        self.pitch / (PI / self.z()).tan() - 1.04 * 0.9 * self.pitch - 0.76
+        self.pitch / det::tan(PI / self.z()) - 1.04 * 0.9 * self.pitch - 0.76
     }
     /// The space's half-shape, centred on +x: the roller centre, the end of the seat (upper side),
     /// the flank arc's centre.
     fn seat(&self) -> (V2, V2, V2) {
         let o = V2::new(self.pitch_diameter() / 2.0, 0.0);
         let half = self.seating_angle() / 2.0;
-        let u = V2::new(-half.cos(), half.sin());
+        let u = V2::new(-det::cos(half), det::sin(half));
         let ri = self.seating_radius();
         (o, o + u * ri, o + u * (ri + self.flank_radius()))
     }
@@ -188,7 +189,7 @@ impl Sprocket {
         if !(-1.0..=1.0).contains(&cos) {
             return None;
         }
-        let phi = cos.acos();
+        let phi = det::acos(cos);
         let (a, b) = (
             V2::polar(ra, c.angle() + phi),
             V2::polar(ra, c.angle() - phi),
@@ -295,7 +296,7 @@ pub fn chamfer_profile(
     // The arc from the side face (at rc) out past the tip, bottom side of a band at z = 0.
     let centre = V2::new(rc, rx);
     let a0 = -PI / 2.0;
-    let reach = ((ra + past - rc) / rx).clamp(-1.0, 1.0).asin();
+    let reach = det::asin(((ra + past - rc) / rx).clamp(-1.0, 1.0));
     let a1 = -PI / 2.0 + reach;
     // One chord of the side radius: a single cone per side keeps the boolean quick.
     let arc = [

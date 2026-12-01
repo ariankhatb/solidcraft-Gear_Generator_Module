@@ -20,6 +20,7 @@
 //!
 //! Not upstream: SolidCraft's gear library. No recursion.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::error::teeth::{TeethFailure, Why};
@@ -150,13 +151,13 @@ impl Groove {
             } => {
                 let c3 = V2::new(0.0, -(h - r3));
                 // The flank's centre on the outside line, internally tangent to the bottom arc.
-                let b = ((r2 - r3).powi(2) - (h - r3).powi(2)).max(0.0).sqrt();
+                let b = (det::powi(r2 - r3, 2) - det::powi(h - r3, 2)).max(0.0).sqrt();
                 let cf = V2::new(-b, 0.0);
                 let d = (c3 - cf).norm();
                 let p = cf + d * r2;
                 arc_pts(c3, r3, -PI / 2.0, (p - c3).angle(), 5, &mut right);
                 // Land fillet: centre in the rim, tangent to the outside line and the flank.
-                let xc = -b + ((r2 + r1).powi(2) - r1 * r1).max(0.0).sqrt();
+                let xc = -b + (det::powi(r2 + r1, 2) - r1 * r1).max(0.0).sqrt();
                 let f = V2::new(xc, -r1);
                 let q = cf + (f - cf).norm() * r2;
                 arc_pts(cf, r2, (p - cf).angle(), (q - cf).angle(), 5, &mut right);
@@ -170,7 +171,7 @@ impl Groove {
                 tip_r,
             } => {
                 let phi = half_angle.to_radians();
-                let (s, c) = phi.sin_cos();
+                let (s, c) = det::sin_cos(phi);
                 let n = V2::new(-c, s);
                 let xb = bottom_width / 2.0 - root_r * (1.0 - s) / c;
                 let cb = V2::new(xb, -depth + root_r);

@@ -1,6 +1,7 @@
 //! The clearance body: every member's material, turned (or slid, or carried round) through its
 //! motion, lies inside it with the clearances to spare; bearing seats sit at their dots.
 
+use crate::math::det;
 use std::f64::consts::TAU;
 
 use crate::gear::clearance::{Clearance, Motion, Seat, motions, spacing};
@@ -21,7 +22,7 @@ fn planned(s: &Spec) -> Plan {
 /// `p` turned by `a` about the axis through `o` along the unit `z`.
 fn turn_about(p: P3, o: P3, z: P3, a: f64) -> P3 {
     let v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
-    let (c, s) = (a.cos(), a.sin());
+    let (c, s) = (det::cos(a), det::sin(a));
     let k = z[0] * v[0] + z[1] * v[1] + z[2] * v[2];
     let x = [z[1] * v[2] - z[2] * v[1], z[2] * v[0] - z[0] * v[2], z[0] * v[1] - z[1] * v[0]];
     [0, 1, 2].map(|i| o[i] + v[i] * c + x[i] * s + z[i] * k * (1.0 - c))
@@ -58,7 +59,7 @@ pub(crate) fn contains_every_member(s: &Spec, p: &Plan, tol: f64) -> usize {
             hi - lo
         };
         for (i, q) in pts.iter().enumerate().step_by(every) {
-            let r = q[0].hypot(q[1]);
+            let r = det::hypot(q[0], q[1]);
             for k in 0..6 {
                 let a = TAU * f64::from(k) / 6.0 + 0.37 * i as f64;
                 let mut tests: Vec<P3> = Vec::new();
@@ -70,7 +71,7 @@ pub(crate) fn contains_every_member(s: &Spec, p: &Plan, tol: f64) -> usize {
                         tests.push(b.frame.world([q[0] + t + dx, q[1] + dy, q[2] + dz]));
                     }
                 } else {
-                    let (ca, sa) = (a.cos(), a.sin());
+                    let (ca, sa) = (det::cos(a), det::sin(a));
                     let (x, y) = (q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca);
                     let (ux, uy) = if r > 1e-9 { (x / r, y / r) } else { (0.0, 0.0) };
                     for (out, dz) in [(0.0, 0.0), (dr, 0.0), (0.0, da), (0.0, -da)] {
@@ -130,9 +131,9 @@ fn envelopes_follow_the_teeth_not_a_bounding_cylinder() {
     let g1 = &p.bodies[0];
     let pts = Solid::new(g1, 0.05).material_points(0.2);
     let (zlo, zhi) = pts.iter().fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q[2]), a.1.max(q[2])));
-    let rmax_at = |z: f64| pts.iter().filter(|q| (q[2] - z).abs() < 0.3).map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
+    let rmax_at = |z: f64| pts.iter().filter(|q| (q[2] - z).abs() < 0.3).map(|q| det::hypot(q[0], q[1])).fold(0.0, f64::max);
     // (The most is at the heel, a little above the back face, which the back cone narrows.)
-    let big = pts.iter().map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
+    let big = pts.iter().map(|q| det::hypot(q[0], q[1])).fold(0.0, f64::max);
     let small = rmax_at(zhi - 0.3);
     let _ = zlo;
     assert!(big > small + 3.0, "{big} {small}");
@@ -210,7 +211,7 @@ fn bearing_seats_sit_at_their_dots() {
         let centre = 5.0 + along;
         for k in 0..12 {
             let a = TAU * f64::from(k) / 12.0;
-            let at = |rr: f64, z: f64| f.world([rr * a.cos(), rr * a.sin(), z]);
+            let at = |rr: f64, z: f64| f.world([rr * det::cos(a), rr * det::sin(a), z]);
             assert!(keep.contains(at(r - 0.02, centre)), "seat on member {} at {along}: inside", member + 1);
             assert!(keep.contains(at(r - 0.02, centre + 3.5 - 0.02)));
             assert!(keep.contains(at(r - 0.02, centre - 3.5 + 0.02)));
@@ -266,11 +267,11 @@ fn rings_can_be_part_of_the_housing() {
     contains_every_member(&s2, &p2, 0.01);
     // The planets go round with the carrier: the whole orbit is clear.
     let planet = &p.bodies[1];
-    let a = (planet.frame.origin[0].powi(2) + planet.frame.origin[1].powi(2)).sqrt();
+    let a = (det::powi(planet.frame.origin[0], 2) + det::powi(planet.frame.origin[1], 2)).sqrt();
     let rp = Solid::new(planet, 1.0).radius;
     for k in 0..24 {
         let t = TAU * f64::from(k) / 24.0;
-        assert!(keep.contains([(a + rp - 0.2) * t.cos(), (a + rp - 0.2) * t.sin(), 5.0]));
+        assert!(keep.contains([(a + rp - 0.2) * det::cos(t), (a + rp - 0.2) * det::sin(t), 5.0]));
     }
     // A ring gear on its own is cleared anyway, with a warning.
     let p = planned(&on(Kind::Internal));
@@ -571,7 +572,7 @@ fn keep_out_holds_hubs_and_shafts_joined_after_trims() {
                     let every = (pts.len() / 400).max(1);
                     for (j, q) in pts.iter().enumerate().step_by(every) {
                         let a = 0.7 * j as f64;
-                        let (x, y) = (q[0] * a.cos() - q[1] * a.sin(), q[0] * a.sin() + q[1] * a.cos());
+                        let (x, y) = (q[0] * det::cos(a) - q[1] * det::sin(a), q[0] * det::sin(a) + q[1] * det::cos(a));
                         let w = b.frame.world([x, y, q[2]]);
                         let w = match m {
                             Motion::Orbits { about, .. } => turn_about(w, about.origin, about.z, 0.5 + 0.3 * j as f64),
@@ -652,7 +653,7 @@ fn hugs(what: &str, keep: &Body, bodies: &[Body], gap: f64, inner: f64) {
         let pts = Solid::new(b, 0.05).material_points(0.05);
         let (z0, z1) = pts.iter().fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q[2]), a.1.max(q[2])));
         for q in pts.iter().step_by((pts.len() / 3000).max(1)) {
-            let k = 1.0 - 1e-4 / q[0].hypot(q[1]).max(1e-3);
+            let k = 1.0 - 1e-4 / det::hypot(q[0], q[1]).max(1e-3);
             let w = b.frame.world([q[0] * k, q[1] * k, q[2].clamp(z0 + 1e-4, z1 - 1e-4)]);
             assert!(solid.contains(w), "{what}: {} point {q:?} is outside the envelope", b.name);
         }

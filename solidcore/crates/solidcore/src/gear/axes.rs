@@ -18,6 +18,7 @@
 //!   touch across E), a worm and wheel (Σ = 90°: the worm's pitch diameter solved), or hypoid
 //!   gears (throat radii solved); all meet on the common perpendicular.
 
+use crate::math::det;
 use std::f64::consts::FRAC_PI_2;
 
 use crate::gear::involute::shift_sum_for_center;
@@ -201,7 +202,7 @@ pub(crate) fn num(v: f64) -> String {
 pub fn relate(a1: &Axis, a2: &Axis) -> Relation {
     let c = cross(a1.dir, a2.dir);
     let s = len(c);
-    let angle = s.atan2(dot(a1.dir, a2.dir)).to_degrees();
+    let angle = det::atan2(s, dot(a1.dir, a2.dir)).to_degrees();
     if s < PARALLEL {
         let foot2 = a2.foot(a1.origin);
         let distance = len(sub(foot2, a1.origin));
@@ -516,7 +517,7 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 flipped(if along < -TOUCH { mul(a.dir, -1.0) } else { a.dir }, flip)
             };
             let (s1, s2) = (side(&a1, drive.flip1), side(&a2, drive.flip2));
-            let sigma = len(cross(s1, s2)).atan2(dot(s1, s2));
+            let sigma = det::atan2(len(cross(s1, s2)), dot(s1, s2));
             if !(5.0..=175.0).contains(&sigma.to_degrees()) {
                 return Err(format!("the shafts meet at {}°: a bevel planetary set needs 5° to 175°", num(sigma.to_degrees())));
             }
@@ -535,7 +536,7 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 if !(re.is_finite() && re > 0.0) {
                     return Err("the cone distance must be greater than 0".into());
                 }
-                spec.module = 2.0 * re * g.delta_sun.sin() / f64::from(spec.teeth);
+                spec.module = 2.0 * re * det::sin(g.delta_sun) / f64::from(spec.teeth);
                 out.derived.module = true;
                 out.notes.push(format!("module {} from the cone distance {} mm", num(spec.module), num(re)));
             }
@@ -551,9 +552,9 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             let t1 = mul(s1, -1.0);
             let x = unit(sub(s2, mul(t1, dot(s2, t1)))).unwrap_or_else(|| square_to(t1));
             let place = Frame { origin: apex, x, z: t1 };
-            let (h1, h2, bs) = (g.re * g.delta_sun.cos(), g.re * g.delta_planet.cos(), g.sigma);
+            let (h1, h2, bs) = (g.re * det::cos(g.delta_sun), g.re * det::cos(g.delta_planet), g.sigma);
             let sun = Frame { origin: [0.0, 0.0, -h1], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
-            let planet = Frame { origin: [bs.sin() * h2, 0.0, -bs.cos() * h2], x: [bs.cos(), 0.0, bs.sin()], z: [-bs.sin(), 0.0, bs.cos()] };
+            let planet = Frame { origin: [det::sin(bs) * h2, 0.0, -det::cos(bs) * h2], x: [det::cos(bs), 0.0, det::sin(bs)], z: [-det::sin(bs), 0.0, det::cos(bs)] };
             out.frames = [place.compose(&sun), place.compose(&planet)];
             spec.placement = Some(place);
         }
@@ -565,7 +566,7 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 flipped(if along < -TOUCH { mul(a.dir, -1.0) } else { a.dir }, flip)
             };
             let (s1, s2) = (side(&a1, drive.flip1), side(&a2, drive.flip2));
-            let sigma = len(cross(s1, s2)).atan2(dot(s1, s2));
+            let sigma = det::atan2(len(cross(s1, s2)), dot(s1, s2));
             if !(5.0..=175.0).contains(&sigma.to_degrees()) {
                 return Err(format!("the shafts meet at {}°: bevels need 5° to 175°", num(sigma.to_degrees())));
             }
@@ -579,28 +580,28 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 (spec.teeth, spec.teeth2) = (z1, z2);
             }
             let (z1, z2) = (f64::from(spec.teeth), f64::from(spec.teeth2));
-            let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
+            let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
             let d2 = sigma - d1;
             if let Some(re) = drive.cone_distance {
                 if !(re.is_finite() && re > 0.0) {
                     return Err("the cone distance must be greater than 0".into());
                 }
-                spec.module = 2.0 * re * d1.sin() / z1;
+                spec.module = 2.0 * re * det::sin(d1) / z1;
                 out.derived.module = true;
                 out.notes.push(format!("module {} from the cone distance {} mm", num(spec.module), num(re)));
             }
-            let re = spec.module * z1 / 2.0 / d1.sin();
+            let re = spec.module * z1 / 2.0 / det::sin(d1);
             out.facts.push(fact("outer cone distance", re, Unit::Mm));
-            let (h1, h2) = (re * d1.cos(), re * d2.cos());
+            let (h1, h2) = (re * det::cos(d1), re * det::cos(d2));
             // The builder's own frame: gear 1 on +z with the apex h1 up it, gear 2's axis
             // towards the apex at (−sin Σ, 0, cos Σ).
             let (t1, t2) = (mul(s1, -1.0), mul(s2, -1.0));
-            let x = unit(sub(mul(t1, sigma.cos()), t2)).unwrap_or_else(|| square_to(t1));
+            let x = unit(sub(mul(t1, det::cos(sigma)), t2)).unwrap_or_else(|| square_to(t1));
             let place = Frame { origin: sub(apex, mul(t1, h1)), x, z: t1 };
             let local2 = Frame {
-                origin: [sigma.sin() * h2, 0.0, h1 - sigma.cos() * h2],
-                x: [sigma.cos(), 0.0, sigma.sin()],
-                z: [-sigma.sin(), 0.0, sigma.cos()],
+                origin: [det::sin(sigma) * h2, 0.0, h1 - det::cos(sigma) * h2],
+                x: [det::cos(sigma), 0.0, det::sin(sigma)],
+                z: [-det::sin(sigma), 0.0, det::cos(sigma)],
             };
             out.frames = [place, place.compose(&local2)];
             spec.placement = Some(place);
@@ -612,7 +613,7 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             let x = mul(sub(foot2, foot1), 1.0 / offset);
             let y = cross(z, x);
             let d2 = if dot(a2.dir, y) < 0.0 { mul(a2.dir, -1.0) } else { a2.dir };
-            let sigma = dot(d2, y).atan2(dot(d2, z));
+            let sigma = det::atan2(dot(d2, y), dot(d2, z));
             out.facts.push(fact("offset (from the axes)", offset, Unit::Mm));
             out.facts.push(fact("shaft angle (from the axes)", sigma.to_degrees(), Unit::Deg));
             out.derived.shaft_angle = true;
@@ -672,7 +673,7 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 out.frames = [place.compose(&l1), place.compose(&l2)];
                 spec.placement = Some(place);
             } else {
-                let local2 = Frame { origin: [offset, 0.0, 0.0], x: [-1.0, 0.0, 0.0], z: [0.0, sigma.sin(), sigma.cos()] };
+                let local2 = Frame { origin: [offset, 0.0, 0.0], x: [-1.0, 0.0, 0.0], z: [0.0, det::sin(sigma), det::cos(sigma)] };
                 out.frames = [world, world.compose(&local2)];
                 spec.placement = Some(world);
             }
@@ -702,7 +703,7 @@ fn pick_teeth(ratio: f64, spec: &Spec, drive: &Drive, kind: Kind) -> (u32, u32) 
                 if z2 < floor {
                     continue;
                 }
-                let err = (f64::from(z2) / f64::from(z1) / ratio).ln().abs();
+                let err = det::ln(f64::from(z2) / f64::from(z1) / ratio).abs();
                 let score = 400.0 * err + 0.02 * (f64::from(z1) - want).abs();
                 if score < best.0 - 1e-12 {
                     best = (score, z1, z2);
@@ -721,7 +722,7 @@ fn pick_teeth(ratio: f64, spec: &Spec, drive: &Drive, kind: Kind) -> (u32, u32) 
 /// teeth (pinion over 24, so the coarsest module that keeps about 17 teeth wins), the shift needed, and second-choice modules. The profile shifts then
 /// reach `a` exactly, split evenly unless gear 1's shift is given.
 fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), String> {
-    let cb = spec.helix.to_radians().cos();
+    let cb = det::cos(spec.helix.to_radians());
     let ratio = drive.ratio.unwrap_or_else(|| f64::from(spec.teeth2) / f64::from(spec.teeth));
     let (free1, free2) = (drive.teeth_free, drive.teeth2_free);
     let modules: Vec<(f64, bool)> = if drive.module_free {
@@ -759,7 +760,7 @@ fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
                     continue;
                 }
                 let small = f64::from(small);
-                let score = 40.0 * (f64::from(z2) / f64::from(z1) / ratio).ln().abs()
+                let score = 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                     + 0.5 * gap.abs()
                     + 0.25 * (17.0 - small).max(0.0)
                     + 0.05 * (small - 24.0).max(0.0)
@@ -999,7 +1000,7 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
         return Err(format!("the axes cross at {}°: too far from square for these gears", num(sigma.to_degrees())));
     }
     // Per unit module, without the shifts.
-    let span = |b: f64| 0.5 * (z1 / b.cos() + z2 / (sigma - b).cos());
+    let span = |b: f64| 0.5 * (z1 / det::cos(b) + z2 / det::cos(sigma - b));
     let (mut a, mut b) = (lo, hi);
     for _ in 0..200 {
         let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);

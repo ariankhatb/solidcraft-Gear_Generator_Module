@@ -1,6 +1,7 @@
 //! Whole drivetrains from items (`plan::system`, WP1): stages of every kind planned by their own
 //! planners, placed where the drawing puts them and merged into one plan and one assembly.
 
+use crate::math::det;
 use crate::gear::analysis::{Efficiencies, drive_table, ratio_between};
 use crate::gear::items::{Drive, GearItem, GearRef, GearSettings, ItemKind, ItemLink, Thing};
 use crate::gear::plan::system::{SystemPlan, plan_items};
@@ -340,8 +341,8 @@ fn a_bevel_pair_from_one_side_view() {
     use crate::gear::items::{SizeBy, validate_item};
     // In the XZ plane: shafts along +x and +z from the origin (90°); the contact line at
     // atan(2) from z, 50 mm long: pitch radii 50 sin δ.
-    let d1 = (2.0f64).atan(); // from the z shaft
-    let c = [50.0 * d1.sin(), 0.0, 50.0 * d1.cos()];
+    let d1 = det::atan(2.0f64); // from the z shaft
+    let c = [50.0 * det::sin(d1), 0.0, 50.0 * det::cos(d1)];
     let side = item(
         "S",
         ItemKind::Bevel,
@@ -351,7 +352,7 @@ fn a_bevel_pair_from_one_side_view() {
     let geo = crate::gear::items::gear_geoms(&side);
     assert_eq!(geo.len(), 2);
     let (r1, r2) = (geo[0].radius.unwrap(), geo[1].radius.unwrap());
-    assert!(close(r1, 50.0 * d1.sin()) && close(r2, 50.0 * d1.cos()), "{r1} {r2}");
+    assert!(close(r1, 50.0 * det::sin(d1)) && close(r2, 50.0 * det::cos(d1)), "{r1} {r2}");
     let sp = planned(&[side], &[], None);
     assert_eq!(sp.plan.bodies.len(), 2, "{:?}", sp.error);
     let (z1, z2) = (teeth(&sp, g(0, 0)), teeth(&sp, g(0, 1)));
@@ -518,7 +519,7 @@ fn a_tooth_chamfer_goes_on_every_gear_of_the_set() {
         let s = Solid::new(&sp.plan.bodies[body], 0.002);
         (0..720)
             .map(|k| f64::from(k) * std::f64::consts::TAU / 720.0)
-            .filter(|a| s.contains([(tip - 0.25 * c) * a.cos(), (tip - 0.25 * c) * a.sin(), z]))
+            .filter(|a| s.contains([(tip - 0.25 * c) * det::cos(a), (tip - 0.25 * c) * det::sin(a), z]))
             .count()
     };
     let (top, bottom) = (face / 2.0 - 0.25 * c, -face / 2.0 + 0.25 * c);
@@ -537,7 +538,7 @@ fn a_tooth_chamfer_goes_on_every_gear_of_the_set() {
     let (sc, sm) = (Solid::new(cut, 0.01), Solid::new(&one_step, 0.01));
     for (r, z) in (0..=60).flat_map(|i| (0..=60).map(move |j| (0.05 + (tip + 3.0) * f64::from(i) / 60.0, -face + 2.0 * face * f64::from(j) / 60.0))) {
         for a in [0.0f64, 0.7, 2.1, 4.0] {
-            let p = [r * a.cos(), r * a.sin(), z];
+            let p = [r * det::cos(a), r * det::sin(a), z];
             assert_eq!(sc.contains(p), sm.contains(p), "at r {r}, z {z}");
         }
     }
@@ -579,7 +580,7 @@ fn a_tooth_chamfer_on_v_teeth_chamfers_both_ends_of_each_half() {
         let s = Solid::new(&sp.plan.bodies[body], 0.002);
         (0..720)
             .map(|k| f64::from(k) * std::f64::consts::TAU / 720.0)
-            .filter(|a| s.contains([(tip - 0.25 * c) * a.cos(), (tip - 0.25 * c) * a.sin(), z]))
+            .filter(|a| s.contains([(tip - 0.25 * c) * det::cos(a), (tip - 0.25 * c) * det::sin(a), z]))
             .count()
     };
     // Each half's inner end, either side of the middle: teeth before, none after.
@@ -686,7 +687,7 @@ fn crossed_helical_and_chevron_bevel_are_what_they_say() {
     use crate::gear::items::BevelStyle;
     use crate::gear::plan::Step;
     for deg in [90.0f64, 60.0] {
-        let (s, c) = (deg.to_radians().sin(), deg.to_radians().cos());
+        let (s, c) = (det::sin(deg.to_radians()), det::cos(deg.to_radians()));
         // Gear A round Z at the origin (r 20); gear B (r 10) round an axis at `deg` to Z, 30 mm off along Y.
         let items = vec![item("A", ItemKind::CrossedHelical, vec![circ([0.0; 3], Z, 20.0), circ([0.0, 30.0, 0.0], [s, 0.0, c], 10.0)])];
         let sp = plan_items(&items, &[], &[], None, &Spec::default()).unwrap_or_else(|e| panic!("{deg}°: {e}"));

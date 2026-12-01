@@ -11,6 +11,7 @@
 //! by the addendum). The result is sampled along rays from the pivot, so each tooth's outline is
 //! a fine polyline; undercut flanks that fold back past a ray are approximated.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -72,7 +73,7 @@ fn edges_of<T>(pts: &[T]) -> impl Iterator<Item = (&T, &T)> {
 impl EllipticPair {
     fn ellipse(&self, b: f64, th: f64) -> f64 {
         let e = self.eccentricity;
-        b / (1.0 - e * e * th.cos().powi(2)).max(1e-12).sqrt()
+        b / (1.0 - e * e * det::powi(det::cos(th), 2)).max(1e-12).sqrt()
     }
     /// The pitch curves.
     pub fn pitch(&self) -> Pitch {
@@ -161,7 +162,7 @@ impl EllipticPair {
         let p = total / z;
         let m = self.module;
         let (ha, hf) = (self.addendum * m, self.dedendum * m);
-        let tan = self.pressure_angle.tan();
+        let tan = det::tan(self.pressure_angle);
         // Rays from the pivot, and positions of the cutter, per tooth (fewer for many teeth, whose
         // flanks are nearly straight).
         let (rays_per_tooth, steps_per_tooth) = if self.teeth <= 80 { (48, 32) } else { (32, 16) };

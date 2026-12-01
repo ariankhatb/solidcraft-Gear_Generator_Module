@@ -2,6 +2,7 @@
 //! follow ISO 21771) and against independent geometry, and the fitted tooth sides against the
 //! exact involute.
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Seg, V2, inv, natural_spline};
@@ -41,7 +42,7 @@ fn shifted_spur_pair_matches_the_textbook() {
     assert!(close(inv(m.working_pressure_angle), 0.034316, 1e-6));
     assert!(close(m.center_distance, 56.4999, 1e-4), "{}", m.center_distance);
     assert!(close(2.0 * g1.rf(), 32.1, 1e-9) && close(2.0 * g2.rf(), 66.66, 1e-9));
-    assert!(close(g1.thickness(), 3.0 * (PI / 2.0 + 2.0 * 0.6 * 20f64.to_radians().tan()), 1e-12));
+    assert!(close(g1.thickness(), 3.0 * (PI / 2.0 + 2.0 * 0.6 * det::tan(20f64.to_radians())), 1e-12));
     // No backlash at the working circles: the two teeth fill the working pitch.
     let (rw1, rw2) = (m.center_distance * 12.0 / 36.0, m.center_distance * 24.0 / 36.0);
     assert!(close(g1.thickness_at(rw1) + g2.thickness_at(rw2), 2.0 * PI * rw1 / 12.0, 1e-9));
@@ -64,12 +65,12 @@ fn span_measurement_matches_the_tables() {
     for (z, beta, x) in [(17, 0.0f64, 0.0), (30, 15.0, 0.3), (55, 30.0, -0.2), (120, 22.0, 0.5), (8, 0.0, 0.5), (400, 40.0, 1.0)] {
         let g = Involute { teeth: z, module: 2.5, helix: beta.to_radians(), shift: x, ..Involute::default() };
         let (k, w) = g.span();
-        let base_helix = (g.helix.sin() * g.pressure_angle.cos()).asin();
+        let base_helix = det::asin((det::sin(g.helix) * det::cos(g.pressure_angle)));
         let base_thickness = 2.0 * g.rb() * g.half_angle_at(g.rb());
-        let expect = (f64::from(k - 1) * g.base_pitch() + base_thickness) * base_helix.cos();
+        let expect = (f64::from(k - 1) * g.base_pitch() + base_thickness) * det::cos(base_helix);
         assert!(close(w, expect, 1e-9), "z {z}: {w} vs {expect}");
         // The anvils touch inside the tooth's height.
-        let touch = (g.rb().powi(2) + (w * base_helix.cos() / 2.0).powi(2)).sqrt();
+        let touch = (det::powi(g.rb(), 2) + det::powi((w * det::cos(base_helix) / 2.0), 2)).sqrt();
         assert!(touch > g.rb() && touch < g.ra(), "z {z}: touch {touch} outside {}..{}", g.rb(), g.ra());
     }
 }
@@ -83,7 +84,7 @@ fn over_pins_matches_the_textbook_and_the_pins_touch_the_flanks() {
         let g = spur(z, 1.0, x);
         let (m, dp) = g.over_pins(Some(dp));
         let zf = f64::from(z);
-        let rm = if z.is_multiple_of(2) { (m - dp) / 2.0 } else { (m - dp) / 2.0 / (PI / (2.0 * zf)).cos() };
+        let rm = if z.is_multiple_of(2) { (m - dp) / 2.0 } else { (m - dp) / 2.0 / det::cos((PI / (2.0 * zf))) };
         // The pin sits in the space beside tooth 0 (centred on +x): its centre half a pitch round.
         let c = V2::polar(rm, PI / zf);
         let mut nearest = f64::INFINITY;
@@ -132,11 +133,11 @@ fn contact_ratio_matches_the_path_of_contact() {
         let (rb1, rb2) = (g1.rb(), g2.rb());
         // Along the line of action from gear 1's tangent point (s = 0) to gear 2's (s = a·sin αw).
         let n = 400_000u32;
-        let total = a * aw.sin();
+        let total = a * det::sin(aw);
         let mut inside = 0usize;
         for i in 0..=n {
             let s = total * f64::from(i) / f64::from(n);
-            let (r1, r2) = ((rb1 * rb1 + s * s).sqrt(), (rb2 * rb2 + (total - s).powi(2)).sqrt());
+            let (r1, r2) = ((rb1 * rb1 + s * s).sqrt(), (rb2 * rb2 + det::powi((total - s), 2)).sqrt());
             if r1 <= g1.ra() && r2 <= g2.ra() {
                 inside += 1;
             }

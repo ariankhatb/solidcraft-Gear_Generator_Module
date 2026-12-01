@@ -28,6 +28,7 @@
 //! The members on one axis share one revolved profile (gear, shaft and seats together), so the
 //! body is a handful of revolves joined, plus the prisms of a rack's slot or a chain's run.
 
+use crate::math::det;
 use crate::gear::axes::{cross, dot, len, mul, num, sub};
 use crate::gear::geom::{Outline, Region, Seg, V2};
 use crate::gear::hub::{Bore, BoreKind};
@@ -785,7 +786,7 @@ fn build(
             let mut rows: std::collections::BTreeMap<i64, f64> = std::collections::BTreeMap::new();
             for q in &m.pts {
                 let row = rows.entry((q[2] / wide).floor() as i64).or_insert(0.0);
-                *row = row.max(q[0].hypot(q[1]));
+                *row = row.max(det::hypot(q[0], q[1]));
             }
             let (Some(&k0), Some(&k1)) = (rows.keys().next(), rows.keys().next_back()) else {
                 continue;
@@ -813,7 +814,7 @@ fn build(
                     .clamp(8.0, 4096.0) as usize;
                 for k in 0..n {
                     let t = std::f64::consts::TAU * k as f64 / n as f64;
-                    let d = sub(f.world([rho * t.cos(), rho * t.sin(), z]), g.frame.origin);
+                    let d = sub(f.world([rho * det::cos(t), rho * det::sin(t), z]), g.frame.origin);
                     let zg = dot(d, g.frame.z);
                     let r = len(sub(d, mul(g.frame.z, zg)));
                     let b = bands.entry((zg / BAND).floor() as i64).or_insert(0.0);
@@ -828,7 +829,7 @@ fn build(
         } else {
             for q in &m.pts {
                 let zg = dot(sub(f.world(*q), g.frame.origin), g.frame.z);
-                push(zg, orbit + q[0].hypot(q[1]), margin);
+                push(zg, orbit + det::hypot(q[0], q[1]), margin);
             }
         }
         if zr.1 >= zr.0 {
@@ -1148,7 +1149,7 @@ fn chain_run(
     // much wider than the teeth the chain is on each side.
     let pitch = |r: f64, z: u32| {
         if chain {
-            2.0 * r * (std::f64::consts::PI / f64::from(z)).sin()
+            2.0 * r * det::sin(std::f64::consts::PI / f64::from(z))
         } else {
             std::f64::consts::TAU * r / f64::from(z)
         }

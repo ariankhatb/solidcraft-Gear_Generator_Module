@@ -6,6 +6,7 @@
 //! plan lists in `Plan::meshes`) for a live verdict in the window; the tests use the finer
 //! [`Member::new`] and [`run`] directly.
 
+use crate::math::det;
 use std::f64::consts::TAU;
 
 use crate::gear::geom::{natural_spline, Outline, Region, Seg, V2};
@@ -422,8 +423,8 @@ impl Stat {
 fn pass(a: &Member, b: &Member, t: f64, o: V2) -> (f64, f64, f64) {
     let (aa, ta) = a.motion.pose(t);
     let (ab, tb) = b.motion.pose(t);
-    let (s, c) = aa.sin_cos();
-    let (sr, cr) = (aa - ab).sin_cos();
+    let (s, c) = det::sin_cos(aa);
+    let (sr, cr) = det::sin_cos(aa - ab);
     let d = (ta - tb).rot(-ab);
     let world = |q: V2| V2::new(q.x * c - q.y * s, q.x * s + q.y * c) + ta;
     let local = |q: V2| V2::new(q.x * cr - q.y * sr, q.x * sr + q.y * cr) + d;

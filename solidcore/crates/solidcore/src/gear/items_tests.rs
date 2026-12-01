@@ -2,6 +2,7 @@
 //! face sides, suggestions, the graph split into stages, and the mapping onto the drivetrain
 //! reader.
 
+use crate::math::det;
 use crate::gear::items::{
     assign, detail_gear, effective_links, face_extent, gear_geoms, next_slot, resolve_module, sized_by_settings, slots, stages, suggest_links,
     takes_details, to_drivetrain, unlinked, validate_item, validate_slot, BevelStyle, FacePreset, FaceSides, GearItem, GearRef, GearSettings,
@@ -191,7 +192,7 @@ fn planetary_sun_ring_and_planets() {
     let g = gear_geoms(&it);
     assert_eq!(g.len(), 3);
     assert_eq!(g[2].radius, Some(10.0));
-    assert!((g[2].centre[0].hypot(g[2].centre[1]) - 20.0).abs() < 1e-9);
+    assert!((det::hypot(g[2].centre[0], g[2].centre[1]) - 20.0).abs() < 1e-9);
     let st = stages(std::slice::from_ref(&it), &[]);
     assert_eq!(st.len(), 1);
     assert_eq!(st[0].kind, StageKind::Planetary);

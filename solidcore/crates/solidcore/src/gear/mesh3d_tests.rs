@@ -3,6 +3,7 @@
 //! apart); half a pitch out of phase they collide. Run with `--nocapture` for every case's
 //! numbers.
 
+use crate::math::det;
 use crate::gear::mesh3d::{expected_gap as want_gap, motion, Pair, Run, Stat};
 use crate::gear::plan::{plan, Kind, Spec};
 
@@ -68,9 +69,9 @@ pub fn measure(label: &str, s: &Spec) -> Row {
             }
             eprintln!(
                 "  {label}: {what} at driver {at:.4}: body 1 r {:.3} z {:.3}, body 2 r {:.3} z {:.3} (z ranges {:?} {:?})",
-                la[0].hypot(la[1]),
+                det::hypot(la[0], la[1]),
                 la[2],
-                lb[0].hypot(lb[1]),
+                det::hypot(lb[0], lb[1]),
                 lb[2],
                 pair.a.z,
                 pair.b.z
@@ -488,7 +489,7 @@ fn window_check_covers_3d_sets() {
             None => &mut p.bodies[1].frame,
         };
         let y = f.y();
-        f.x = [0, 1, 2].map(|i| f.x[i] * half.cos() + y[i] * half.sin());
+        f.x = [0, 1, 2].map(|i| f.x[i] * det::cos(half) + y[i] * det::sin(half));
         let r = check_mesh(&p);
         assert_eq!(
             r[0].verdict,
@@ -606,7 +607,7 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
             let mut all: std::collections::BTreeMap<u64, f64> = std::collections::BTreeMap::new();
             for q in solid.material_points(0.2) {
                 let r = all.entry(q[2].to_bits()).or_insert(0.0);
-                *r = r.max(q[0].hypot(q[1]));
+                *r = r.max(det::hypot(q[0], q[1]));
             }
             let rows = solid.farthest_per_row(0.2);
             // Every row of the material points, with the same farthest point; a trimmed body
@@ -625,11 +626,11 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
                 };
                 matched += 1;
                 assert!(
-                    (q[0].hypot(q[1]) - want).abs() <= 1e-12 * want.max(1.0),
+                    (det::hypot(q[0], q[1]) - want).abs() <= 1e-12 * want.max(1.0),
                     "{} at z {}: {} against {want}",
                     b.name,
                     q[2],
-                    q[0].hypot(q[1])
+                    det::hypot(q[0], q[1])
                 );
             }
             assert_eq!(matched, all.len(), "{}: one point per z", b.name);

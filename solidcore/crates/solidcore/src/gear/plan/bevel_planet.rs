@@ -60,6 +60,7 @@
 //! the ring's spaces: a gear cut by the same crown as the planet from the same side of the
 //! common tangent plane, so the two are conjugate, the crown's teeth standing for the ring's.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use super::{
@@ -166,23 +167,23 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
     let mut z_far = 0;
     if mode != BevelPlanetMode::Single {
         let what = if mode == BevelPlanetMode::Ring { "ring" } else { "second sun" };
-        z_far = if s.teeth3 > 0 { s.teeth3 } else { (fs + 2.0 * fp * asked.cos()).round().max(3.0) as u32 };
+        z_far = if s.teeth3 > 0 { s.teeth3 } else { (fs + 2.0 * fp * det::cos(asked)).round().max(3.0) as u32 };
         let c = (f64::from(z_far) - fs) / (2.0 * fp);
         if c.abs() >= 0.996 {
             return Err(format!(
                 "a {what} of {z_far} teeth needs a cone angle with cos Σ = ({z_far} − {zs}) / (2 × {zp}) = {}: out of reach; {what} teeth = sun + 2 × planet × cos Σ ({} at {}°)",
                 num(c),
-                num(fs + 2.0 * fp * asked.cos()),
+                num(fs + 2.0 * fp * det::cos(asked)),
                 num(s.shaft_angle)
             ));
         }
-        sigma = c.acos();
+        sigma = det::acos(c);
         if (sigma - asked).abs() > 0.005f64.to_radians() {
             let near = |z: f64| {
                 let c = (z - fs) / (2.0 * fp);
-                if c.abs() < 0.996 { format!("{} teeth → {}°", z, deg(c.acos())) } else { String::new() }
+                if c.abs() < 0.996 { format!("{} teeth → {}°", z, deg(det::acos(c))) } else { String::new() }
             };
-            let exact = fs + 2.0 * fp * asked.cos();
+            let exact = fs + 2.0 * fp * det::cos(asked);
             let options: Vec<String> = [exact.floor(), exact.ceil()]
                 .iter()
                 .filter(|z| **z >= 3.0 && **z != f64::from(z_far))
@@ -198,7 +199,7 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
             ));
         }
     }
-    let ds = sigma.sin().atan2(fp / fs + sigma.cos());
+    let ds = det::atan2(det::sin(sigma), fp / fs + det::cos(sigma));
     let dp = sigma - ds;
     let df = sigma + dp;
     let ok = |d: f64| (2.0f64.to_radians()..=85.0f64.to_radians()).contains(&d);
@@ -230,7 +231,7 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
         }
         _ => {}
     }
-    let re = s.module * fs / (2.0 * ds.sin());
+    let re = s.module * fs / (2.0 * det::sin(ds));
     let face = s.face_width.min(0.45 * re);
     let th0 = s.first_azimuth.to_radians();
     let azimuths: Vec<f64> = if mode == BevelPlanetMode::Single {
@@ -255,12 +256,12 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
         let wrapped = sorted.first().map(|f| f + TAU);
         for (a, b) in sorted.iter().zip(sorted.iter().skip(1).copied().chain(wrapped)) {
             let d = b - a;
-            let c = sigma.cos().powi(2) + sigma.sin().powi(2) * d.cos();
-            least = least.min(c.clamp(-1.0, 1.0).acos());
+            let c = det::powi(det::cos(sigma), 2) + det::powi(det::sin(sigma), 2) * det::cos(d);
+            least = least.min(det::acos(c.clamp(-1.0, 1.0)));
         }
     }
     let spiral = s.spiral_angle.to_radians();
-    let tip = (s.rack.addendum * s.module * spiral.cos() / re).atan();
+    let tip = det::atan(s.rack.addendum * s.module * det::cos(spiral) / re);
     let need = 2.0 * (dp + tip) + 0.25 * s.module / re;
     if n > 1 && least < need {
         warnings.push(format!(
@@ -291,7 +292,7 @@ pub fn geometry(s: &Spec) -> Result<Geometry, String> {
 /// thinned by the backlash at its large end, as a bevel pair's.
 pub fn expected_gap(s: &Spec) -> (f64, f64) {
     let Ok(g) = geometry(s) else { return (0.0, 0.0) };
-    let w = s.backlash * s.pressure_angle.to_radians().cos() * g.spiral.cos();
+    let w = s.backlash * det::cos(s.pressure_angle.to_radians()) * det::cos(g.spiral);
     let (lo, hi) = super::faces_overlap(s, g.re);
     (w * lo / g.re, w * hi / g.re)
 }
@@ -315,7 +316,7 @@ pub fn placement_from_shafts(apex: [f64; 3], sun_dir: [f64; 3], planet_dir: [f64
     if lx < 1e-9 {
         return Err("the planet's shaft lies along the sun's: they must meet at an angle".into());
     }
-    let sigma = (-along).clamp(-1.0, 1.0).acos().to_degrees();
+    let sigma = det::acos((-along).clamp(-1.0, 1.0)).to_degrees();
     Ok((Frame { origin: apex, x: x.map(|v| v / lx), z }, sigma))
 }
 
@@ -334,21 +335,21 @@ struct Member {
 fn member(s: &Spec, g: &Geometry, z: u32, delta: f64, spiral: f64, phase: f64, face: ConeFace, p: &mut Plan, who: &str) -> Option<Member> {
     let m = s.module;
     let re = g.re;
-    let h = re * delta.cos();
-    let zv = f64::from(z) / delta.cos();
+    let h = re * det::cos(delta);
+    let zv = f64::from(z) / det::cos(delta);
     let v = bevel_involute(s, z, spiral, spiral, 0.0, zv);
     let mn = v.module;
 
     let crown = crown_of(s, g, delta, spiral);
-    let ds = delta.sin();
-    if crown.addendum * ds >= 0.5 * h || crown.dedendum >= 0.9 * re * delta.tan() {
-        let need = crate::gear::plan::min_cone_teeth(z, crown.addendum * ds / (0.5 * h), crown.dedendum / (0.9 * re * delta.tan()));
+    let ds = det::sin(delta);
+    if crown.addendum * ds >= 0.5 * h || crown.dedendum >= 0.9 * re * det::tan(delta) {
+        let need = crate::gear::plan::min_cone_teeth(z, crown.addendum * ds / (0.5 * h), crown.dedendum / (0.9 * re * det::tan(delta)));
         p.refuse(format!("{who}: {}", crate::gear::plan::too_tall_for_cone(delta, z, need, "the cone angle")));
         return None;
     }
     let rm = face.mid;
-    let wind = if spiral.abs() > 1e-6 { spiral.tan() / ds } else { 0.0 };
-    let skew = |rr: f64| if wind == 0.0 { 0.0 } else { wind * (rr.hypot(h) / rm).ln() };
+    let wind = if spiral.abs() > 1e-6 { det::tan(spiral) / ds } else { 0.0 };
+    let skew = |rr: f64| if wind == 0.0 { 0.0 } else { wind * det::ln(det::hypot(rr, h) / rm) };
     let (teeth, mut flank) = lined_up_cone_teeth(&crown, z, mn, &skew, phase, delta, re, face, wind, m);
     flank.undercut = v.undercut();
     tooth_warnings(p, who, &v, &flank);
@@ -357,11 +358,11 @@ fn member(s: &Spec, g: &Geometry, z: u32, delta: f64, spiral: f64, phase: f64, f
 
 /// The crown gear that cuts a member's spaces (as `bevel_member`'s, without profile shift).
 fn crown_of(s: &Spec, g: &Geometry, delta: f64, spiral: f64) -> Crown {
-    let mn = s.module * spiral.cos();
+    let mn = s.module * det::cos(spiral);
     Crown {
         delta,
         cone_distance: g.re,
-        pressure_angle: (s.pressure_angle.to_radians().tan() / spiral.cos()).atan(),
+        pressure_angle: det::atan(det::tan(s.pressure_angle.to_radians()) / det::cos(spiral)),
         addendum: s.rack.addendum * mn,
         dedendum: s.rack.dedendum * mn,
         tip_radius: s.rack.root_radius * mn,
@@ -385,12 +386,12 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     let (re, b) = (g.re, g.face);
     let (zp, zr) = (g.z_planet, g.z_far);
     let (dp, dr, sigma) = (g.delta_planet, g.delta_far, g.sigma);
-    let mn = m * spiral.cos();
+    let mn = m * det::cos(spiral);
     let crown = crown_of(s, g, dp, spiral);
     let space = crown.space_sampler();
     let (rfp, rap) = crown.radii();
-    let hp = re * dp.cos();
-    let hr = re * dr.cos();
+    let hp = re * det::cos(dp);
+    let hr = re * det::cos(dr);
     let pitch_p = PI / f64::from(zp);
     // The planet tooth's outline on its large-end plane, root to tip to root, as (radius, angle).
     let k: usize = 400;
@@ -416,10 +417,10 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     }
     tooth.extend(other_side);
     // The first planet (azimuth 0) and the ring's tip and root radii.
-    let (zax, xax) = ([-sigma.sin(), 0.0, sigma.cos()], [sigma.cos(), 0.0, sigma.sin()]);
+    let (zax, xax) = ([-det::sin(sigma), 0.0, det::cos(sigma)], [det::cos(sigma), 0.0, det::sin(sigma)]);
     let (ha, hf) = (s.rack.addendum * mn, s.rack.dedendum * mn);
-    let r_tip = hr * (dr - (ha / re).atan()).tan();
-    let r_root = hr * (dr + (hf / re).atan()).tan();
+    let r_tip = hr * det::tan(dr - det::atan(ha / re));
+    let r_root = hr * det::tan(dr + det::atan(hf / re));
     let bins = 600usize;
     let r_at = |j: usize| r_tip + (r_root - r_tip) * j as f64 / bins as f64;
     let mut widest: Vec<Option<f64>> = vec![None; bins + 1];
@@ -432,9 +433,9 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
         let chi = psi * f64::from(zp) / f64::from(zr);
         let mut prev: Option<(f64, f64)> = None;
         for (rr, a) in &tooth {
-            let (sn, c) = (a + psi).sin_cos();
+            let (sn, c) = det::sin_cos(a + psi);
             let d = [-hp * zax[0] + rr * c * xax[0], rr * sn, -hp * zax[2] + rr * c * xax[2]];
-            let cur = if d[2] < -1e-9 { Some((hr * d[0].hypot(d[1]) / -d[2], d[1].atan2(d[0]) - chi)) } else { None };
+            let cur = if d[2] < -1e-9 { Some((hr * det::hypot(d[0], d[1]) / -d[2], det::atan2(d[1], d[0]) - chi)) } else { None };
             if let (Some((r1, t1)), Some((r2, t2))) = (prev, cur) {
                 if t1.abs() < 1.5 * pitch_r && t2.abs() < 1.5 * pitch_r {
                     let (lo, hi) = (r1.min(r2), r1.max(r2));
@@ -462,7 +463,7 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     };
     // The planet the ring is cut from is already thinned by the backlash: the ring adds its own,
     // so each flank has the backlash between them as a bevel pair has.
-    let widen = s.backlash / (re * dr.sin());
+    let widen = s.backlash / (re * det::sin(dr));
     let vals: Vec<f64> =
         (0..=bins).map(|j| widest.get(j.max(first).min(last)).copied().flatten().unwrap_or(0.0) + widen).collect();
     let land = 0.02 * m;
@@ -480,8 +481,8 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     };
     let h = hr;
     let rm = re - b / 2.0;
-    let wind = if spiral.abs() > 1e-6 { spiral.tan() / dr.sin() } else { 0.0 };
-    let skew = |rr: f64| if wind == 0.0 { 0.0 } else { wind * (rr.hypot(h) / rm).ln() };
+    let wind = if spiral.abs() > 1e-6 { det::tan(spiral) / det::sin(dr) } else { 0.0 };
+    let skew = |rr: f64| if wind == 0.0 { 0.0 } else { wind * det::ln(det::hypot(rr, h) / rm) };
     let min_gap = 5e-6 * r_root.max(m);
     let side = |sign: f64| -> Vec<Vec<(f64, f64)>> {
         let pts = side_points(&|r| sign * space_half(r) + skew(r), &|t| r_tip + (r_root - r_tip) * t, PROFILE_TOLERANCE * m, min_gap);
@@ -496,8 +497,8 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     // The ring's large end: the plane square to the axis where its roots meet the back cone
     // (on the large end's plane its teeth run on past the back cone by their roots, where the
     // planets' tips, which end on their own back cones, can touch them).
-    let rho_root = re / (r_root.atan2(h) - dr).cos();
-    let z0 = (h - rho_root * r_root.atan2(h).cos()).max(0.0).min(0.5 * h * (1.0 - small));
+    let rho_root = re / det::cos(det::atan2(r_root, h) - dr);
+    let z0 = (h - rho_root * det::cos(det::atan2(r_root, h))).max(0.0).min(0.5 * h * (1.0 - small));
     let k0 = (h - z0) / h;
     let scale = small / k0;
     let height = h * (1.0 - small) - z0;
@@ -509,9 +510,9 @@ fn ring_member(s: &Spec, g: &Geometry, spiral: f64, phase: f64, p: &mut Plan) ->
     // tried, the hobbed ring's flanks close up at the heel and the planets' tips then touched
     // it by about 0.003 modules).
     let rim = if s.rim > 0.0 { s.rim } else { 3.0 * m };
-    let outline = sided_outline(&sides, zr, phase).scaled(k0).rotated(wind * k0.ln());
-    let steps = vec![Step::RingTaper { outline, rim: r_root + rim, z0, height, twist: wind * scale.ln(), scale, op: Op::New }];
-    Some(Member { steps, ra: r_root, zv: f64::from(zr) / dr.cos(), ends: ConeEnds { back: z0, front: z0 + height, small_root: r_tip * small } })
+    let outline = sided_outline(&sides, zr, phase).scaled(k0).rotated(wind * det::ln(k0));
+    let steps = vec![Step::RingTaper { outline, rim: r_root + rim, z0, height, twist: wind * det::ln(scale), scale, op: Op::New }];
+    Some(Member { steps, ra: r_root, zv: f64::from(zr) / det::cos(dr), ends: ConeEnds { back: z0, front: z0 + height, small_root: r_tip * small } })
 }
 
 /// The name the carrier body ends with ("Carrier (4 planets)"): the assembly and the housing
@@ -524,9 +525,9 @@ pub(crate) const CARRIER: &str = "Carrier (";
 fn carrier(s: &Spec, g: &Geometry, planet: &ConeEnds, pin: f64, h_planet: f64) -> Body {
     let (re, face) = (g.re, g.face);
     let toe = (re - face).max(0.0);
-    let mut near = toe * g.delta_sun.cos().min(g.delta_planet.cos());
+    let mut near = toe * det::cos(g.delta_sun).min(det::cos(g.delta_planet));
     if g.mode == BevelPlanetMode::Differential {
-        near = near.min(toe * (PI - g.delta_far).cos().abs());
+        near = near.min(toe * det::cos(PI - g.delta_far).abs());
     }
     let hub = (0.55 * near).max(0.6 * pin);
     let disc = |r: f64| Region { outer: vec![Outline::circle(V2::ZERO, r)], holes: vec![] };
@@ -535,8 +536,8 @@ fn carrier(s: &Spec, g: &Geometry, planet: &ConeEnds, pin: f64, h_planet: f64) -
     let length = h_planet - planet.back.min(0.0) + past;
     for th in &g.azimuths {
         // From the apex out along the planet's axis (its frame's z points at the apex).
-        let out = rot([g.sigma.sin(), 0.0, -g.sigma.cos()], *th);
-        let x = rot([g.sigma.cos(), 0.0, g.sigma.sin()], *th);
+        let out = rot([det::sin(g.sigma), 0.0, -det::cos(g.sigma)], *th);
+        let x = rot([det::cos(g.sigma), 0.0, det::sin(g.sigma)], *th);
         steps.push(Step::Placed {
             frame: Frame { origin: [0.0; 3], x, z: out },
             step: Box::new(Step::Prism { region: disc(pin / 2.0), z0: 0.0, height: length, twist: 0.0, op: Op::Join }),
@@ -547,7 +548,7 @@ fn carrier(s: &Spec, g: &Geometry, planet: &ConeEnds, pin: f64, h_planet: f64) -
 }
 
 fn rot(v: [f64; 3], t: f64) -> [f64; 3] {
-    let (sn, c) = t.sin_cos();
+    let (sn, c) = det::sin_cos(t);
     [v[0] * c - v[1] * sn, v[0] * sn + v[1] * c, v[2]]
 }
 
@@ -596,8 +597,8 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
     };
 
     // ---- Bodies, every one: the mesh check wants the whole set when only some are built. ----
-    let h_sun = re * g.delta_sun.cos();
-    let h_planet = re * g.delta_planet.cos();
+    let h_sun = re * det::cos(g.delta_sun);
+    let h_planet = re * det::cos(g.delta_planet);
     let sun_frame = Frame { origin: [apex[0], apex[1], apex[2] - h_sun], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
     let mut sun_steps = sun.steps.clone();
     bevel_hub(s, &s.bore, m_r(s, zs) * 0.6, &sun.ends, &mut sun_steps, p, "sun");
@@ -631,22 +632,22 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
             })
             .collect();
         bevel_hub(sp, &sp.bore2, m_r(s, zp) * 0.6, &planet.ends, &mut steps, p, "planet");
-        let ax = rot([-sigma.sin(), 0.0, sigma.cos()], *th);
+        let ax = rot([-det::sin(sigma), 0.0, det::cos(sigma)], *th);
         let [ox, oy, oz] = apex;
         let [ax_x, ax_y, ax_z] = ax;
         let origin = [ox - ax_x * h_planet, oy - ax_y * h_planet, oz - ax_z * h_planet];
-        let frame = Frame { origin, x: rot([sigma.cos(), 0.0, sigma.sin()], *th), z: ax };
+        let frame = Frame { origin, x: rot([det::cos(sigma), 0.0, det::sin(sigma)], *th), z: ax };
         planets.push(Body { name: name(s, &format!("Planet {} z{zp}", k + 1)), frame, steps });
     }
 
     let far_body = far.as_ref().map(|f| {
         if mode == BevelPlanetMode::Ring {
-            let frame = Frame { origin: [apex[0], apex[1], apex[2] - re * g.delta_far.cos()], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
+            let frame = Frame { origin: [apex[0], apex[1], apex[2] - re * det::cos(g.delta_far)], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
             Body { name: name(s, &format!("Ring z{zf}")), frame, steps: f.steps.clone() }
         } else {
             let mut steps = f.steps.clone();
             bevel_hub(s, &s.bore, m_r(s, zf) * 0.6, &f.ends, &mut steps, p, "sun 2");
-            let frame = Frame { origin: [apex[0], apex[1], apex[2] + re * (PI - g.delta_far).cos()], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, -1.0] };
+            let frame = Frame { origin: [apex[0], apex[1], apex[2] + re * det::cos(PI - g.delta_far)], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, -1.0] };
             Body { name: name(s, &format!("Sun 2 z{zf}")), frame, steps }
         }
     });
@@ -761,7 +762,7 @@ pub(super) fn build(s: &Spec, p: &mut Plan) {
 
     // ---- Preview: one spoke developed on the back cones (Tredgold) at the large end. ----
     let virt = |z: u32, d: f64, helix: f64| {
-        bevel_involute(s, (f64::from(z) / d.cos().abs().max(1e-3)).round().clamp(3.0, 2000.0) as u32, beta, helix, 0.0, 0.0)
+        bevel_involute(s, (f64::from(z) / det::cos(d).abs().max(1e-3)).round().clamp(3.0, 2000.0) as u32, beta, helix, 0.0, 0.0)
     };
     let (vs, vp) = (virt(zs, g.delta_sun, beta), virt(zp, g.delta_planet, -beta));
     let (rs, rp) = (vs.r(), vp.r());

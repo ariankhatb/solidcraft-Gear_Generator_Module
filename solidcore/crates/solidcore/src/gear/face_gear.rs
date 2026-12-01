@@ -18,6 +18,7 @@
 //!
 //! Not upstream: SolidCraft's gear library. No recursion.
 
+use crate::math::det;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -81,9 +82,9 @@ impl FaceGear {
         }
         cutter.dedup_by(|a, b| a.dist(*b) < 1e-12);
         let top = pinion.rack.addendum * pinion.module;
-        let sweep = ((pinion.r() - top) / f.ra.max(1e-12))
+        let sweep = det::acos(((pinion.r() - top) / f.ra.max(1e-12))
             .clamp(-1.0, 1.0)
-            .acos()
+            )
             + PI / z1;
         FaceGear {
             pinion,
@@ -145,7 +146,7 @@ impl FaceGear {
             if b.is_finite() && b <= a && b <= c {
                 let bend = a - 2.0 * b + c;
                 let low = if a.is_finite() && c.is_finite() && bend > 0.0 {
-                    (b - (c - a).powi(2) / (8.0 * bend)).max(b - 0.25 * bend)
+                    (b - det::powi(c - a, 2) / (8.0 * bend)).max(b - 0.25 * bend)
                 } else {
                     b
                 };
@@ -157,7 +158,7 @@ impl FaceGear {
         for k in -steps..=steps {
             at_angle.iter_mut().for_each(|v| *v = f64::INFINITY);
             let phi = self.sweep * f64::from(k) / f64::from(steps);
-            let (s, c) = phi.sin_cos();
+            let (s, c) = det::sin_cos(phi);
             // The cutter turned by φ, seen from the face gear (which has moved r_w·φ along +x).
             let at = |q: V2| V2::new(q.x * c - q.y * s - rw * phi, q.x * s + q.y * c);
             let mut a = match self.cutter.first() {
@@ -217,7 +218,7 @@ impl FaceGear {
     pub fn undercut_radius(&self) -> f64 {
         let g = &self.pinion;
         let rw =
-            (g.rb().powi(2) / (g.r() - self.top()).max(1e-9)).max(g.rb() / 8f64.to_radians().cos());
+            (det::powi(g.rb(), 2) / (g.r() - self.top()).max(1e-9)).max(g.rb() / det::cos(8f64.to_radians()));
         rw * self.z2() / self.z1()
     }
     /// The largest radius at which the top keeps a land of 0.2 modules.

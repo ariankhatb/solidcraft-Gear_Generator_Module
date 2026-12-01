@@ -36,6 +36,7 @@
 //! breaks, and SHmin ≈ 1.0 for the flanks, which pit progressively). Below 1.0 in bending the
 //! teeth are expected to break.
 
+use crate::math::det;
 // The docs write the standards' symbols as they print them (KHβ, σFE, MPa), not as code.
 #![allow(clippy::doc_markdown)]
 
@@ -394,16 +395,16 @@ pub fn life_factor(curve: Option<(f64, f64, f64)>, cycles: f64) -> f64 {
     } else if cycles <= n0 {
         f0
     } else {
-        f0.powf((n1 / cycles).ln() / (n1 / n0).ln())
+        det::powf(f0, det::ln(n1 / cycles) / det::ln(n1 / n0))
     }
 }
 
 /// Zone factor ZH (ISO 6336-2).
 pub fn zone_factor(g: &Involute, working_pressure_angle: f64) -> f64 {
-    let bb = (g.helix.sin() * g.pressure_angle.cos()).asin();
+    let bb = det::asin(det::sin(g.helix) * det::cos(g.pressure_angle));
     let at = g.alpha_t();
-    (2.0 * bb.cos() * working_pressure_angle.cos()
-        / (at.cos().powi(2) * working_pressure_angle.sin()))
+    (2.0 * det::cos(bb) * det::cos(working_pressure_angle)
+        / (det::powi(det::cos(at), 2) * det::sin(working_pressure_angle)))
     .sqrt()
 }
 
@@ -425,7 +426,7 @@ pub fn contact_ratio_factor(eps_a: f64, eps_b: f64) -> f64 {
 
 /// Helix factor for pitting Zβ = 1/√cos β (ISO 6336-2:2006).
 pub fn helix_factor_contact(helix: f64) -> f64 {
-    1.0 / helix.cos().abs().sqrt()
+    1.0 / det::cos(helix).abs().sqrt()
 }
 
 /// Helix factor for the root Yβ (ISO 6336-3:2006): 1 − εβ·β/120°, εβ ≤ 1, β ≤ 30°.
@@ -492,11 +493,11 @@ pub struct RootForm {
 
 /// The virtual spur gear of a helical gear (normal section), or a near-rack for internal teeth.
 pub fn virtual_spur(g: &Involute, internal: bool) -> Involute {
-    let bb = (g.helix.sin() * g.pressure_angle.cos()).asin();
+    let bb = det::asin(det::sin(g.helix) * det::cos(g.pressure_angle));
     let zn = if internal {
         500.0
     } else {
-        g.z() / (bb.cos().powi(2) * g.helix.cos())
+        g.z() / (det::powi(det::cos(bb), 2) * det::cos(g.helix))
     };
     Involute {
         teeth: g.teeth.max(1),
@@ -510,26 +511,26 @@ pub fn virtual_spur(g: &Involute, internal: bool) -> Involute {
 /// transverse contact ratio (it places the outer point of single pair contact).
 pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
     let v = virtual_spur(g, internal);
-    let bb = (g.helix.sin() * g.pressure_angle.cos()).asin();
-    let ean = (eps_a / bb.cos().powi(2)).max(1.0);
+    let bb = det::asin(det::sin(g.helix) * det::cos(g.pressure_angle));
+    let ean = (eps_a / det::powi(det::cos(bb), 2)).max(1.0);
     let mn = v.module;
     let an = v.pressure_angle;
     let (rbn, ran) = (v.rb(), v.ra());
-    let pbn = PI * mn * an.cos();
+    let pbn = PI * mn * det::cos(an);
     let along = ((ran * ran - rbn * rbn).max(0.0).sqrt() - pbn * (ean - 1.0)).max(0.0);
     let ren = (along * along + rbn * rbn).sqrt().min(ran);
     let ge = v.half_angle_at(ren);
-    let aen = (rbn / ren).clamp(-1.0, 1.0).acos();
+    let aen = det::acos((rbn / ren).clamp(-1.0, 1.0));
     let afen = aen - ge;
-    let y_load = ren * (ge.cos() - ge.sin() * afen.tan());
+    let y_load = ren * (det::cos(ge) - det::sin(ge) * det::tan(afen));
     let half = tooth_half_sampler(&v);
     let rf = v.rf();
-    let pt = |r: f64| -> Option<(f64, f64)> { half(r).map(|h| (r * h.sin(), r * h.cos())) };
+    let pt = |r: f64| -> Option<(f64, f64)> { half(r).map(|h| (r * det::sin(h), r * det::cos(h))) };
     // The profile's angle to the tooth centre line at r (90° at the root, small on the flank).
     let dr = 2e-4 * mn;
     let angle = |r: f64| -> Option<f64> {
         let (a, b) = (pt(r - dr)?, pt(r + dr)?);
-        Some((a.0 - b.0).atan2(b.1 - a.1))
+        Some(det::atan2(a.0 - b.0, b.1 - a.1))
     };
     let target = 30f64.to_radians();
     let (lo_r, hi_r) = (rf + 2.0 * dr, ren);
@@ -564,10 +565,10 @@ pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
     };
     let s_fn = 2.0 * xt;
     let h_fe = (y_load - yt).max(1e-9);
-    let yf = 6.0 * (h_fe / mn) * afen.cos() / ((s_fn / mn).powi(2) * an.cos());
+    let yf = 6.0 * (h_fe / mn) * det::cos(afen) / (det::powi(s_fn / mn, 2) * det::cos(an));
     let l = s_fn / h_fe;
     let qs = s_fn / (2.0 * rho);
-    let ys = (1.2 + 0.13 * l) * qs.powf(1.0 / (1.21 + 2.3 / l));
+    let ys = (1.2 + 0.13 * l) * det::powf(qs, 1.0 / (1.21 + 2.3 / l));
     RootForm {
         yf,
         ys,
@@ -579,7 +580,7 @@ pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
 }
 
 fn circumradius(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
-    let d = |p: (f64, f64), q: (f64, f64)| ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt();
+    let d = |p: (f64, f64), q: (f64, f64)| (det::powi(p.0 - q.0, 2) + det::powi(p.1 - q.1, 2)).sqrt();
     let area2 = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();
     if area2 < 1e-15 {
         f64::INFINITY
@@ -596,16 +597,16 @@ pub fn lewis_form_factor(g: &Involute) -> f64 {
     let half = tooth_half_sampler(&v);
     let ra = v.ra();
     let ha = v.half_angle_at(ra).max(0.0);
-    let aa = (v.rb() / ra).clamp(-1.0, 1.0).acos();
+    let aa = det::acos((v.rb() / ra).clamp(-1.0, 1.0));
     let af = aa - ha;
-    let y_apex = ra * (ha.cos() - ha.sin() * af.tan());
+    let y_apex = ra * (det::cos(ha) - det::sin(ha) * det::tan(af));
     let rf = v.rf();
     let n = 1500;
     let mut best = f64::INFINITY;
     for i in 1..n {
         let r = rf + (ra - rf) * f64::from(i) / f64::from(n);
         if let Some(h) = half(r) {
-            let (x, y) = (r * h.sin(), r * h.cos());
+            let (x, y) = (r * det::sin(h), r * det::cos(h));
             if y < y_apex - 1e-9 && x > 0.0 {
                 best = best.min(x * x / (y_apex - y));
             }
@@ -750,12 +751,12 @@ pub fn rate_mesh(l: &MeshLoad) -> MeshRating {
         if internal {
             return 1.0;
         }
-        let r = |g: &Involute| ((g.ra() / g.rb()).powi(2) - 1.0).max(0.0).sqrt();
+        let r = |g: &Involute| (det::powi(g.ra() / g.rb(), 2) - 1.0).max(0.0).sqrt();
         let p = (r(ga) - 2.0 * PI / ga.z()) * (r(gb) - (ea - 1.0) * 2.0 * PI / gb.z());
         if p <= 0.0 {
             return 1.0;
         }
-        let mm = m.working_pressure_angle.tan() / p.sqrt();
+        let mm = det::tan(m.working_pressure_angle) / p.sqrt();
         let zb = if eb >= 1.0 { 1.0 } else { mm - eb * (mm - 1.0) };
         zb.max(1.0)
     };
@@ -848,13 +849,13 @@ fn mesh_facts(p: &mut Plan, pre: &str, l: &MeshLoad, r: &MeshRating) {
     f(
         p,
         format!("{pre}radial force Fr (N)"),
-        l.ft * l.mesh.working_pressure_angle.tan(),
+        l.ft * det::tan(l.mesh.working_pressure_angle),
     );
     if g1.helix != 0.0 {
         f(
             p,
             format!("{pre}axial force Fa (N)"),
-            l.ft * g1.helix.tan().abs(),
+            l.ft * det::tan(g1.helix).abs(),
         );
     }
     f(p, format!("{pre}dynamic factor KV"), r.kv);
@@ -1014,7 +1015,7 @@ pub(crate) fn rate(s: &Spec, p: &mut Plan) {
                 f(
                     p,
                     "axial force per half, cancelling (N)",
-                    ml.ft * g1.helix.tan().abs(),
+                    ml.ft * det::tan(g1.helix).abs(),
                 );
             }
             summary(p, &[r], &[l.material, l.material2]);
@@ -1171,27 +1172,27 @@ fn bevel(s: &Spec, p: &mut Plan) {
     let l = &s.load;
     let sigma = s.shaft_angle.to_radians();
     let (z1, z2) = (f64::from(s.teeth), f64::from(s.teeth2));
-    let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
+    let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
     let d2 = sigma - d1;
     let bm = if s.kind == Kind::SpiralBevel {
         s.spiral_angle.to_radians()
     } else {
         0.0
     };
-    let re = s.module * z1 / 2.0 / d1.sin();
+    let re = s.module * z1 / 2.0 / det::sin(d1);
     let b = s.face_width.min(re * 0.45);
     let mt = s.module * (1.0 - 0.5 * b / re);
     let dm1 = mt * z1;
     let virt = |z: u32, delta: f64, helix: f64, shift: f64| Involute {
         teeth: z,
-        module: mt * bm.cos(),
+        module: mt * det::cos(bm),
         pressure_angle: s.pressure_angle.to_radians(),
         helix,
         shift,
         rack: s.rack,
         backlash: s.backlash,
         tip_shortening: 0.0,
-        virtual_teeth: f64::from(z) / delta.cos(),
+        virtual_teeth: f64::from(z) / det::cos(delta),
     };
     let g1 = virt(s.teeth, d1, bm, s.shift);
     let g2 = virt(s.teeth2, d2, -bm, -s.shift);
@@ -1201,8 +1202,8 @@ fn bevel(s: &Spec, p: &mut Plan) {
     let an = s.pressure_angle.to_radians();
     load_facts(p, l, "gear 1");
     // Pinion forces, spiral hand and rotation pushing the pinion out of mesh (the usual choice).
-    let fa1 = ft / bm.cos() * (an.tan() * d1.sin() + bm.sin() * d1.cos());
-    let fr1 = ft / bm.cos() * (an.tan() * d1.cos() - bm.sin() * d1.sin());
+    let fa1 = ft / det::cos(bm) * (det::tan(an) * det::sin(d1) + det::sin(bm) * det::cos(d1));
+    let fr1 = ft / det::cos(bm) * (det::tan(an) * det::cos(d1) - det::sin(bm) * det::sin(d1));
     f(p, "gear 1 axial force Fa (N)", fa1);
     f(p, "gear 1 radial force Fr (N)", fr1);
     f(p, "mean pitch diameter gear 1", dm1);
@@ -1247,15 +1248,15 @@ pub fn worm_friction(vs: f64) -> f64 {
     if v <= 0.0 {
         0.15
     } else if v <= 10.0 {
-        0.124 * (-0.074 * v.powf(0.645)).exp()
+        0.124 * det::exp(-0.074 * det::powf(v, 0.645))
     } else {
-        0.103 * (-0.110 * v.powf(0.450)).exp() + 0.012
+        0.103 * det::exp(-0.110 * det::powf(v, 0.450)) + 0.012
     }
 }
 
 /// Worm efficiency driving (worm in) and back driving (wheel in; ≤ 0 means it locks).
 pub fn worm_efficiency(lead_angle: f64, normal_pressure_angle: f64, mu: f64) -> (f64, f64) {
-    let (c, t) = (normal_pressure_angle.cos(), lead_angle.tan());
+    let (c, t) = (det::cos(normal_pressure_angle), det::tan(lead_angle));
     ((c - mu * t) / (c + mu / t), (c - mu / t) / (c + mu * t))
 }
 
@@ -1269,14 +1270,14 @@ fn worm(s: &Spec, p: &mut Plan) {
     } else {
         10.0 * m
     };
-    let gamma = (PI * m * z1 / (PI * d1)).atan();
+    let gamma = det::atan(PI * m * z1 / (PI * d1));
     let an = s.pressure_angle.to_radians();
     let wheel = Involute {
         teeth: zw,
-        module: m * gamma.cos(),
+        module: m * det::cos(gamma),
         pressure_angle: an,
         helix: gamma,
-        shift: s.shift / gamma.cos(),
+        shift: s.shift / det::cos(gamma),
         rack: s.rack,
         backlash: s.backlash,
         tip_shortening: 0.0,
@@ -1294,13 +1295,13 @@ fn worm(s: &Spec, p: &mut Plan) {
         .max(s.face_width.min(d1));
     let t1 = l.torque_nm();
     let n1 = l.speed;
-    let vs = PI * d1 * n1 / (60_000.0 * gamma.cos());
+    let vs = PI * d1 * n1 / (60_000.0 * det::cos(gamma));
     let mu = worm_friction(vs);
     let (eta, eta_back) = worm_efficiency(gamma, an, mu);
     let w_t1 = 2000.0 * t1 / d1;
-    let w = w_t1 / (an.cos() * gamma.sin() + mu * gamma.cos());
-    let ft2 = w * (an.cos() * gamma.cos() - mu * gamma.sin());
-    let fr = w * an.sin();
+    let w = w_t1 / (det::cos(an) * det::sin(gamma) + mu * det::cos(gamma));
+    let ft2 = w * (det::cos(an) * det::cos(gamma) - mu * det::sin(gamma));
+    let fr = w * det::sin(an);
     let d2 = 2.0 * wheel.r();
     let n2 = n1 * z1 / f64::from(zw);
     let v2 = PI * d2 * n2 / 60_000.0;
@@ -1313,7 +1314,7 @@ fn worm(s: &Spec, p: &mut Plan) {
     f(p, "friction coefficient μ (steel on bronze)", mu);
     f(p, "efficiency, worm driving", eta);
     f(p, "efficiency, wheel driving (≤ 0 locks)", eta_back);
-    let rho0 = (0.15 / an.cos()).atan();
+    let rho0 = det::atan(0.15 / det::cos(an));
     let locks = gamma < rho0;
     f(
         p,
@@ -1331,8 +1332,8 @@ fn worm(s: &Spec, p: &mut Plan) {
     let ka = l.application_factor;
     let kv = (1200.0 + v2 * 196.85) / 1200.0;
     let at = wheel.alpha_t();
-    let ea = (((wheel.ra().powi(2) - wheel.rb().powi(2)).max(0.0)).sqrt() - wheel.r() * at.sin()
-        + s.rack.addendum * wheel.module / at.sin())
+    let ea = (((det::powi(wheel.ra(), 2) - det::powi(wheel.rb(), 2)).max(0.0)).sqrt() - wheel.r() * det::sin(at)
+        + s.rack.addendum * wheel.module / det::sin(at))
         / wheel.base_pitch();
     let eb = 0.0;
     let mat_w = l.material;
@@ -1405,22 +1406,22 @@ fn crossed(s: &Spec, p: &mut Plan) {
     let g1 = s.involute(s.teeth, s.shift, b1.to_degrees());
     let an = s.pressure_angle.to_radians();
     let ft1 = 2000.0 * l.torque_nm() / (2.0 * g1.r());
-    let fnn = ft1 / (an.cos() * b1.cos());
+    let fnn = ft1 / (det::cos(an) * det::cos(b1));
     load_facts(p, l, "gear 1");
     f(p, "gear 1 tangential force Ft (N)", ft1);
-    f(p, "gear 1 axial force Fa (N)", ft1 * b1.tan().abs());
+    f(p, "gear 1 axial force Fa (N)", ft1 * det::tan(b1).abs());
     f(
         p,
         "gear 2 tangential force (N)",
-        fnn * an.cos() * b2.cos().abs(),
+        fnn * det::cos(an) * det::cos(b2).abs(),
     );
-    f(p, "radial force Fr (N)", fnn * an.sin());
+    f(p, "radial force Fr (N)", fnn * det::sin(an));
     let v1 = PI * 2.0 * g1.r() * l.speed / 60_000.0;
     if l.speed > 0.0 {
         f(
             p,
             "sliding velocity (m/s)",
-            v1 * sigma.sin().abs() / b2.cos().abs().max(1e-6),
+            v1 * det::sin(sigma).abs() / det::cos(b2).abs().max(1e-6),
         );
     }
     p.warn("crossed helical gears touch at a point: no stress rating, only forces; they suit light loads");

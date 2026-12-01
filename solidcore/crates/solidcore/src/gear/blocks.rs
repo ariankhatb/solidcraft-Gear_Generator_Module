@@ -15,6 +15,7 @@
 //!   turn at another speed than the shaft's gears (an idler, a gear driven back at another
 //!   ratio) is not joined to it: it turns free on the shaft, bored [`FREE_FIT`] over its Ø.
 
+use crate::math::det;
 use crate::gear::axes::{add, cross, dot, len, mul, sub, unit, Axis};
 use crate::gear::items::{
     face_extent, gear_geoms, resolve_module, tol, BevelStyle, BlockSettings, Bore, FacePreset,
@@ -310,13 +311,13 @@ fn apex_side(it: &GearItem, geos: &[GearGeom], g: usize, r: f64) -> Option<(f64,
         return None;
     }
     let apex = add(me.centre, mul(u, t));
-    let theta = dot(unit(sub(me.centre, apex))?, unit(sub(mate.centre, apex))?)
+    let theta = det::acos(dot(unit(sub(me.centre, apex))?, unit(sub(mate.centre, apex))?)
         .clamp(-1.0, 1.0)
-        .acos();
+        );
     let clear = if theta >= std::f64::consts::FRAC_PI_2 {
-        r / (0.5 * theta).tan()
+        r / det::tan(0.5 * theta)
     } else {
-        2.0 * r / theta.sin().max(1e-6)
+        2.0 * r / det::sin(theta).max(1e-6)
     } + GAP;
     Some((t.signum(), (t.abs() - clear).max(0.0)))
 }
@@ -739,7 +740,7 @@ fn mesh_ratio(a: &GearGeom, b: &GearGeom) -> Option<f64> {
     };
     let e1 = unit(cross(ua, pick))?;
     let e2 = cross(ua, e1);
-    let on_a = |t: f64| add(a.centre, add(mul(e1, ra * t.cos()), mul(e2, ra * t.sin())));
+    let on_a = |t: f64| add(a.centre, add(mul(e1, ra * det::cos(t)), mul(e2, ra * det::sin(t))));
     let off_b = |t: f64| {
         let d = sub(on_a(t), b.centre);
         let along = dot(d, ub);

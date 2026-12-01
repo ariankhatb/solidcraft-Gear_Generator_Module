@@ -2,6 +2,7 @@
 //! assembled members clear each other and the case, and Simple mode designs them by outputs. Run
 //! with `--nocapture` for the numbers.
 
+use crate::math::det;
 use crate::gear::diff::{Diff, DriveKind, Goal, Mount, Style, solve, torsen_b_bias};
 use crate::gear::mesh2d::Verdict;
 use crate::gear::mesh3d::{MeshPair3, Pair, Solid, overlap};
@@ -209,7 +210,7 @@ fn torque_split_and_speeds() {
     assert!((fact(&p, "torque split ratio T_B / T_A (side B over side A)") - 1.5).abs() < 1e-12);
     assert!((fact(&p, "torque share side A") - 0.4).abs() < 1e-12);
     // 12 : 18 with 12-tooth pinions: cos Σ = 6 / 24.
-    assert!((fact(&p, "pinion axis angle to the axle") - 0.25f64.acos().to_degrees()).abs() < 1e-6);
+    assert!((fact(&p, "pinion axis angle to the axle") - det::acos(0.25f64).to_degrees()).abs() < 1e-6);
     assert!((fact(&p, "side B speed with side A held (× case speed)") - 30.0 / 18.0).abs() < 1e-12);
     let open = plan(&spec(Diff::defaults_for(Style::Open))).unwrap();
     assert!((fact(&open, "torque share side A") - 0.5).abs() < 1e-12);

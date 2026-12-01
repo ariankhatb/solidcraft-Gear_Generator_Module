@@ -63,6 +63,7 @@
 //! (ISO 23509's b2, which sizes the set); the pinion's covers the ring gear's face with a tenth
 //! of b2 more at each end, or is `face_width2`, moved along its cone by `face_offset2`.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::axes::{add, cross, dot, len, mul, num, sub};
@@ -186,13 +187,13 @@ struct Setup {
 
 impl Setup {
     fn a1(&self) -> V3 {
-        [self.sigma.sin(), 0.0, self.sigma.cos()]
+        [det::sin(self.sigma), 0.0, det::cos(self.sigma)]
     }
     /// The crossing point's height that puts the common normal in the pinion's axial plane.
     fn height(&self, phi: f64, e: f64) -> Option<f64> {
-        let (sd, cd) = self.d2.sin_cos();
-        let (sp, cp) = phi.sin_cos();
-        let (ss, cs) = self.sigma.sin_cos();
+        let (sd, cd) = det::sin_cos(self.d2);
+        let (sp, cp) = det::sin_cos(phi);
+        let (ss, cs) = det::sin_cos(self.sigma);
         let den = ss * cd * sp;
         if den.abs() < 1e-12 {
             return None;
@@ -203,8 +204,8 @@ impl Setup {
     /// The pitch cones with the mean point at angle `phi` and the pinion's axis through
     /// (0, −e, h): `e` is signed.
     fn trial(&self, phi: f64, h: f64, e: f64) -> Option<Trial> {
-        let (sd, cd) = self.d2.sin_cos();
-        let (sp, cp) = phi.sin_cos();
+        let (sd, cd) = det::sin_cos(self.d2);
+        let (sp, cp) = det::sin_cos(phi);
         let p = [self.rm2 * cp, self.rm2 * sp, 0.0];
         let n2 = [cd * cp, cd * sp, sd];
         let g2 = [-sd * cp, -sd * sp, cd];
@@ -224,8 +225,8 @@ impl Setup {
         if rm1 <= 1e-9 || dot(radial, n2) >= 0.0 {
             return None;
         }
-        let eps = dot(cross(g2, g1), n2).atan2(dot(g2, g1));
-        let res = rm1 * self.beta1.cos() * self.z2 - self.rm2 * (self.beta1 - eps).cos() * self.z1;
+        let eps = det::atan2(dot(cross(g2, g1), n2), dot(g2, g1));
+        let res = rm1 * det::cos(self.beta1) * self.z2 - self.rm2 * det::cos(self.beta1 - eps) * self.z1;
         Some(Trial {
             phi,
             h,
@@ -248,7 +249,7 @@ impl Setup {
     /// zero-offset position with ε′ > 0.
     fn solve(&self, e: f64) -> Option<(Trial, f64)> {
         if e < 1e-3 {
-            let h = self.rm2 / self.d2.tan();
+            let h = self.rm2 / det::tan(self.d2);
             return self.trial(PI, h, 0.0).map(|t| (t, 1.0));
         }
         let mut best: Option<(Trial, f64)> = None;
@@ -261,7 +262,7 @@ impl Setup {
                 let mut prev: Option<Trial> = None;
                 for i in 0..=n {
                     let d =
-                        10f64.powf(-7.0 + (7.0 + (PI / 2.0 - 1e-3).log10()) * f64::from(i) / f64::from(n));
+                        det::powf(10f64, -7.0 + (7.0 + det::log10(PI / 2.0 - 1e-3)) * f64::from(i) / f64::from(n));
                     let phi = PI + dir * d;
                     let cur = self.at(phi, es);
                     if let (Some(a), Some(b)) = (prev, cur) {
@@ -389,10 +390,10 @@ fn design_iso(s: &Spec) -> Result<Design, String> {
     // developed pitch cone is R_m2 / sin β2.
     let de2 = s.module * f64::from(s.teeth2);
     let miss = |d2: f64| -> Option<(f64, Design)> {
-        let b2 = s.face_width.min(0.45 * de2 / 2.0 / d2.sin());
-        let d = design_with(s, Some((d2, (de2 - b2 * d2.sin()) / 2.0))).ok()?;
+        let b2 = s.face_width.min(0.45 * de2 / 2.0 / det::sin(d2));
+        let d = design_with(s, Some((d2, (de2 - b2 * det::sin(d2)) / 2.0))).ok()?;
         let r = rho_lim(&d);
-        let own = d.cone_m2 / d.beta2.sin().abs().max(1e-6);
+        let own = d.cone_m2 / det::sin(d.beta2).abs().max(1e-6);
         (r.is_finite() && r > 0.0).then_some((r - own, d))
     };
     // From the bevel estimate a degree at a time towards the crossing (the limit radius grows
@@ -435,11 +436,11 @@ fn design_iso(s: &Spec) -> Result<Design, String> {
 pub(crate) fn rho_lim(d: &Design) -> f64 {
     let (r1, r2) = (d.cone_m1, d.cone_m2);
     let a = d.alpha_lim;
-    (d.beta1.tan() - d.beta2.tan())
-        / a.cos()
-        / (-a.tan() * (1.0 / (r1 * d.delta1.tan()) + 1.0 / (r2 * d.delta2.tan()))
-            + 1.0 / (r1 * d.beta1.cos())
-            - 1.0 / (r2 * d.beta2.cos()))
+    (det::tan(d.beta1) - det::tan(d.beta2))
+        / det::cos(a)
+        / (-det::tan(a) * (1.0 / (r1 * det::tan(d.delta1)) + 1.0 / (r2 * det::tan(d.delta2)))
+            + 1.0 / (r1 * det::cos(d.beta1))
+            - 1.0 / (r2 * det::cos(d.beta2)))
 }
 
 /// [`design`], with the ring gear's pitch cone angle and mean pitch radius given instead of
@@ -460,10 +461,10 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let mut warnings = Vec::new();
     let sigma = s.shaft_angle.to_radians();
     let u = z2 / z1;
-    let d2 = fix.map_or_else(|| (u * sigma.sin()).atan2(1.0 + u * sigma.cos()), |f| f.0);
+    let d2 = fix.map_or_else(|| det::atan2(u * det::sin(sigma), 1.0 + u * det::cos(sigma)), |f| f.0);
     if !(10f64.to_radians()..=85f64.to_radians()).contains(&d2) {
         // The shaft angles that keep the ring gear's pitch cone between 10° and 85°.
-        let cone = |sg: f64| (u * sg.sin()).atan2(1.0 + u * sg.cos());
+        let cone = |sg: f64| det::atan2(u * det::sin(sg), 1.0 + u * det::cos(sg));
         let edge = |want: f64| {
             let (mut lo, mut hi) = (1e-3, PI - 1e-3);
             for _ in 0..60 {
@@ -491,12 +492,12 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     }
     let de2 = s.module * z2;
     let re2 = de2 / 2.0;
-    let cone_e2 = re2 / d2.sin();
+    let cone_e2 = re2 / det::sin(d2);
     let b2 = s.face_width.min(0.45 * cone_e2);
     if s.face_width > cone_e2 * 0.34 {
         warnings.push(format!("the face width is over a third of the ring gear's cone distance ({} mm), which makes weak toes", num(cone_e2 / 3.0)));
     }
-    let rm2 = fix.map_or((de2 - b2 * d2.sin()) / 2.0, |f| f.1);
+    let rm2 = fix.map_or((de2 - b2 * det::sin(d2)) / 2.0, |f| f.1);
     let setup = Setup {
         z1,
         z2,
@@ -528,10 +529,10 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     };
     let beta1 = setup.beta1;
     let beta2 = beta1 - t.eps;
-    let delta1 = t.sd1.asin();
+    let delta1 = det::asin(t.sd1);
     let cone_m1 = t.rm1 / t.sd1;
-    let cone_m2 = rm2 / d2.sin();
-    let mmn = 2.0 * rm2 * beta2.cos() / z2;
+    let cone_m2 = rm2 / det::sin(d2);
+    let mmn = 2.0 * rm2 * det::cos(beta2) / z2;
     let hmw = 2.0 * s.rack.addendum * mmn;
     let c_ham = 0.21 + 0.29 / (u * u);
     let clearance = (s.rack.dedendum - s.rack.addendum).max(0.05) * mmn;
@@ -539,7 +540,7 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let ha1 = hmw - ha2;
     let (hf1, hf2) = (ha2 + clearance, ha1 + clearance);
     // The tooth line through P: β2 from the gear's generatrix, β1 from the pinion's.
-    let tooth = add(mul(t.g2, beta2.cos()), mul(cross(t.n2, t.g2), -beta2.sin()));
+    let tooth = add(mul(t.g2, det::cos(beta2)), mul(cross(t.n2, t.g2), -det::sin(beta2)));
     let apex1 = add(t.p, mul(t.g1, cone_m1));
     let apex2 = add(t.p, mul(t.g2, cone_m2));
     // Offset angles in each member's plane of rotation: from the plane through its axis parallel
@@ -548,12 +549,12 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let foot = add(t.o1, mul(t.a1, dot(sub(t.p, t.o1), t.a1)));
     let radial = unit(sub(t.p, foot));
     let down = unit(sub([0.0, 0.0, -1.0], mul(t.a1, -t.a1[2])));
-    let eta_pinion = dot(radial, down).clamp(-1.0, 1.0).acos();
+    let eta_pinion = det::acos(dot(radial, down).clamp(-1.0, 1.0));
     // ISO 23509's limit pressure angle.
-    let (td1, td2) = (delta1.tan(), d2.tan());
-    let alpha_lim = (-(td1 * td2 / t.eps.cos()) * (cone_m1 * beta1.sin() - cone_m2 * beta2.sin())
+    let (td1, td2) = (det::tan(delta1), det::tan(d2));
+    let alpha_lim = det::atan((-(td1 * td2 / det::cos(t.eps)) * (cone_m1 * det::sin(beta1) - cone_m2 * det::sin(beta2))
         / (cone_m1 * td1 + cone_m2 * td2))
-        .atan();
+        );
     // (A ring gear spiral angle under `LEAST_RING_SPIRAL` is refused by `design`.)
     if e > 0.25 * de2 {
         warnings.push("an offset over a quarter of the ring gear's diameter is more than hypoid sets usually use".into());
@@ -626,7 +627,7 @@ fn name(s: &Spec, base: &str) -> String {
 /// Where fit points go along a tooth's side (0 to 1): closer together towards both ends, where a
 /// fit point spline (which ends without curvature) strays most from the curve it is given.
 fn spread(x: f64) -> f64 {
-    0.2 * x + 0.8 * 0.5 * (1.0 - (PI * x).cos())
+    0.2 * x + 0.8 * 0.5 * (1.0 - det::cos(PI * x))
 }
 
 /// The ring gear's teeth, in the design frame (axis z, mean pitch circle on z = 0).
@@ -920,7 +921,7 @@ fn dense(zeta: &[f64], teeth: &[Teeth], n: usize) -> (Vec<f64>, Vec<Teeth>) {
 
 impl Form {
     fn new(s: &Spec, d: &Design) -> Result<Form, String> {
-        let (sd, cd) = d.delta2.sin_cos();
+        let (sd, cd) = det::sin_cos(d.delta2);
         let hap = d.cone_m2 * cd;
         let (ha, hf, c) = (d.ha2, d.hf2, d.clearance);
         if (ha + c) * sd > 0.5 * hap || hf * cd > 0.5 * d.rm2 {
@@ -937,7 +938,7 @@ impl Form {
             .alpha_lim
             .max(-alpha + 6f64.to_radians())
             .min(alpha - 6f64.to_radians());
-        let (convex, concave) = ((alpha + lim).tan(), (alpha - lim).tan());
+        let (convex, concave) = (det::tan(alpha + lim), det::tan(alpha - lim));
         let (tan_hi, tan_lo) = if d.beta2 >= 0.0 {
             (convex, concave)
         } else {
@@ -970,12 +971,12 @@ impl Form {
             rm: d.rm2,
             ha,
             hf,
-            k: d.beta2.tan() / sd,
-            psi: d.p[1].atan2(d.p[0]),
+            k: det::tan(d.beta2) / sd,
+            psi: det::atan2(d.p[1], d.p[0]),
             half: thick / 2.0,
             tan_lo,
             tan_hi,
-            lat: d.beta2.cos() * d.rm2,
+            lat: det::cos(d.beta2) * d.rm2,
             mu_i,
             mu_e,
             r_out: mu_e * (d.rm2 + ha * cd),
@@ -1012,7 +1013,7 @@ impl Form {
     }
     /// A tooth centre's angle at `mu`.
     fn centre(&self, mu: f64) -> f64 {
-        self.psi - self.k * mu.ln()
+        self.psi - self.k * det::ln(mu)
     }
     /// A tooth's reach round the axis below and above its centre, on the cone `t`.
     fn widths(&self, t: f64) -> (f64, f64) {
@@ -1176,7 +1177,7 @@ fn sound(rad: &[f64], lo: &[f64], hi: &[f64], pitch: f64) -> bool {
             && p.windows(3).all(|w| match w {
                 [a, b, c] => {
                     let (u, v) = (*b - *a, *c - *b);
-                    u.cross(v).atan2(u.dot(v)).abs() < 50f64.to_radians()
+                    det::atan2(u.cross(v), u.dot(v)).abs() < 50f64.to_radians()
                 }
                 _ => true,
             })
@@ -1256,14 +1257,14 @@ struct Carve<'a> {
 
 impl Carve<'_> {
     fn at(&self, r: f64, a: f64, zeta: f64) -> V3 {
-        let (s, c) = a.sin_cos();
+        let (s, c) = det::sin_cos(a);
         add(
             add(self.op, mul(self.zp, zeta)),
             mul(add(mul(self.xp, c), mul(self.yp, s)), r),
         )
     }
     fn blank(&self, x: V3, which: Blank) -> f64 {
-        let rho = x[0].hypot(x[1]);
+        let rho = det::hypot(x[0], x[1]);
         let Some((t, mu)) = self.f.coords(rho, x[2]) else {
             return -1e9;
         };
@@ -1355,7 +1356,7 @@ impl Carve<'_> {
             .map(|k| {
                 let a = win.0 + (win.1 - win.0) * k as f64 / N as f64;
                 let x = self.at(r, a, zeta);
-                let rho = x[0].hypot(x[1]);
+                let rho = det::hypot(x[0], x[1]);
                 let Some((t, mu)) = self.f.coords(rho, x[2]) else {
                     return Station {
                         clip: -1e9,
@@ -1376,7 +1377,7 @@ impl Carve<'_> {
                     // Pinion point θ passes world angle a at t = a − θ, when the gear has turned
                     // back by t·ratio. (A tooth's middle is off its centre line where its two
                     // flanks have different pressure angles.)
-                    base: x[1].atan2(x[0]) + a * self.ratio
+                    base: det::atan2(x[1], x[0]) + a * self.ratio
                         - self.f.centre(mu)
                         - 0.5 * (w_hi - w_lo),
                 }
@@ -1632,7 +1633,7 @@ impl PinionFace {
         if toe >= heel0 || heel <= toe0 || heel - toe < 0.1 * (heel0 - toe0) {
             return Err("the pinion's face misses the ring gear's: use a smaller face offset or a wider pinion face".into());
         }
-        let (sd, cd) = d.delta1.sin_cos();
+        let (sd, cd) = det::sin_cos(d.delta1);
         let scale = heel / d.cone_m1;
         let depth = d.ha1 + d.hf1;
         let under = -(d.hf1 * toe / d.cone_m1 + 0.5 * d.mmn);
@@ -1857,7 +1858,7 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
         clearance: d.clearance,
         r_ext: form.r_out + d.b2 + 2.0 * d.rm1,
         pitch: TAU / d.z1,
-        a_mesh: dot(rel, yp).atan2(dot(rel, xp)),
+        a_mesh: det::atan2(dot(rel, yp), dot(rel, xp)),
         reach: 3.0 * d.rm1 + 4.0 * (d.ha1 + d.hf1),
         land: 0.12 * d.mmn,
     };
@@ -2151,12 +2152,12 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     p.fact("gear pitch cone angle", d.delta2.to_degrees(), Unit::Deg);
     p.fact(
         "gear face cone angle",
-        (d.delta2 + (d.ha2 / d.cone_m2).atan()).to_degrees(),
+        (d.delta2 + det::atan(d.ha2 / d.cone_m2)).to_degrees(),
         Unit::Deg,
     );
     p.fact(
         "gear root cone angle",
-        (d.delta2 - (d.hf2 / d.cone_m2).atan()).to_degrees(),
+        (d.delta2 - det::atan(d.hf2 / d.cone_m2)).to_degrees(),
         Unit::Deg,
     );
     p.fact("pinion mean pitch diameter", 2.0 * d.rm1, Unit::Mm);
@@ -2208,12 +2209,12 @@ pub fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     };
     p.fact(
         "gear convex flank pressure angle",
-        convex.atan().to_degrees(),
+        det::atan(convex).to_degrees(),
         Unit::Deg,
     );
     p.fact(
         "gear concave flank pressure angle",
-        concave.atan().to_degrees(),
+        det::atan(concave).to_degrees(),
         Unit::Deg,
     );
     p.fact(
@@ -2570,7 +2571,7 @@ mod tests {
         let g2 = d.g2();
         let n1 = mul(d.n2, -1.0);
         assert!(dot(g1, d.n2).abs() < 1e-9 && dot(g2, d.n2).abs() < 1e-9);
-        assert!((dot(n1, d.a1) - d.delta1.sin()).abs() < 1e-9);
+        assert!((dot(n1, d.a1) - det::sin(d.delta1)).abs() < 1e-9);
         // The pinion apex is on its axis and the gear apex on z.
         let rel = sub(d.apex1, d.o1);
         assert!(
@@ -2579,22 +2580,22 @@ mod tests {
         );
         assert!(d.apex2[0].abs() < 1e-9 && d.apex2[1].abs() < 1e-9);
         // Pitch radii from the cones.
-        assert!((d.cone_m1 * d.delta1.sin() - d.rm1).abs() < 1e-9);
-        assert!((d.cone_m2 * d.delta2.sin() - d.rm2).abs() < 1e-9);
+        assert!((d.cone_m1 * det::sin(d.delta1) - d.rm1).abs() < 1e-9);
+        assert!((d.cone_m2 * det::sin(d.delta2) - d.rm2).abs() < 1e-9);
         // Equal normal pitch: m_mn = 2 r cos β / z for both.
-        let mn1 = 2.0 * d.rm1 * d.beta1.cos() / d.z1;
-        let mn2 = 2.0 * d.rm2 * d.beta2.cos() / d.z2;
+        let mn1 = 2.0 * d.rm1 * det::cos(d.beta1) / d.z1;
+        let mn2 = 2.0 * d.rm2 * det::cos(d.beta2) / d.z2;
         assert!((mn1 - mn2).abs() < 1e-6 * mn2, "{mn1} {mn2}");
         // The angle between the generatrices is ε′ and β1 − β2 = ε′.
-        let between = dot(g1, g2).clamp(-1.0, 1.0).acos();
+        let between = det::acos(dot(g1, g2).clamp(-1.0, 1.0));
         assert!((between - d.eps_pitch.abs()).abs() < 1e-9);
         assert!((d.beta1 - d.beta2 - d.eps_pitch).abs() < 1e-12);
         // The tooth line is in the pitch plane, β2 from the gear's generatrix and β1 from the
         // pinion's.
         assert!(dot(d.tooth, d.n2).abs() < 1e-9);
         assert!(
-            (dot(d.tooth, g2) - d.beta2.cos()).abs() < 1e-9
-                && (dot(d.tooth, g1) - d.beta1.cos()).abs() < 1e-9
+            (dot(d.tooth, g2) - det::cos(d.beta2)).abs() < 1e-9
+                && (dot(d.tooth, g1) - det::cos(d.beta1)).abs() < 1e-9
         );
         // The pinion's axis is E from the gear's.
         assert!((d.o1[1].abs() - d.offset).abs() < 1e-9);
@@ -2625,7 +2626,7 @@ mod tests {
         assert!(d.alpha_lim.abs() < 1e-9);
         // Cone angles of a 90° bevel pair, a common apex.
         assert!((d.delta1 + d.delta2 - PI / 2.0).abs() < 1e-9);
-        assert!((d.delta2.tan() - 41.0 / 11.0).abs() < 1e-9);
+        assert!((det::tan(d.delta2) - 41.0 / 11.0).abs() < 1e-9);
         assert!(len(sub(d.apex1, d.apex2)) < 1e-6);
         assert!((d.rm1 / d.rm2 - 11.0 / 41.0).abs() < 1e-9);
     }
@@ -2641,7 +2642,7 @@ mod tests {
         s.module = 99.0 / 45.0;
         let mut last: Option<f64> = None;
         for delta2 in [58.0f64, 61.0, 64.0, 67.0] {
-            let rm2 = (99.0 - 15.3 * delta2.to_radians().sin()) / 2.0;
+            let rm2 = (99.0 - 15.3 * det::sin(delta2.to_radians())) / 2.0;
             let d = design_with(&s, Some((delta2.to_radians(), rm2))).unwrap();
             consistent(&d);
             assert!((d.delta2.to_degrees() - delta2).abs() < 1e-9 && (d.rm2 - rm2).abs() < 1e-9);
@@ -2664,7 +2665,7 @@ mod tests {
             s.offset = e;
             let d = design(&s).unwrap();
             consistent(&d);
-            let own = d.cone_m2 / d.beta2.sin();
+            let own = d.cone_m2 / det::sin(d.beta2);
             eprintln!(
                 "E {e}: δ2 {:.3}° δ1 {:.3}° β2 {:.3}° ρlim {:.3} spiral ρ {:.3}",
                 d.delta2.to_degrees(),
@@ -2690,7 +2691,7 @@ mod tests {
         // Typical car axle numbers: ε′ several degrees, pinion enlarged 20-40%.
         let enlarge = d.rm1 * d.z2 / (d.rm2 * d.z1);
         assert!((1.1..1.6).contains(&enlarge), "{enlarge}");
-        assert!((enlarge - d.beta2.cos() / d.beta1.cos()).abs() < 1e-6);
+        assert!((enlarge - det::cos(d.beta2) / det::cos(d.beta1)).abs() < 1e-6);
         assert!(
             (3f64.to_radians()..25f64.to_radians()).contains(&d.eps_pitch),
             "{}",
@@ -3323,7 +3324,7 @@ mod tests {
             s.shaft_angle = sigma;
             let p = crate::gear::plan(&s).unwrap_or_else(|e| panic!("Σ {sigma}: {e}"));
             let (pz, gz) = (p.bodies[0].frame.z, p.bodies[1].frame.z);
-            let angle = dot(pz, gz).clamp(-1.0, 1.0).acos().to_degrees();
+            let angle = det::acos(dot(pz, gz).clamp(-1.0, 1.0)).to_degrees();
             assert!(
                 (angle - sigma).abs() < 1e-9 || (180.0 - angle - sigma).abs() < 1e-9,
                 "Σ {sigma}: axes {angle}°"
@@ -3487,7 +3488,7 @@ mod tests {
         let gear = Solid::of(&p.bodies[1], s.teeth2 as usize);
         let d = &set.d;
         let f = &set.form;
-        let iso = 2.0 * d.re2 + 2.0 * d.ha2 * d.cone_e2 / d.cone_m2 * d.delta2.cos();
+        let iso = 2.0 * d.re2 + 2.0 * d.ha2 * d.cone_e2 / d.cone_m2 * det::cos(d.delta2);
         let fact = p
             .facts
             .iter()
@@ -3532,7 +3533,7 @@ mod tests {
         let set = pair(&s);
         let (pen, gap) = set.run(Between::Spline, 1.0, 8, 0.0);
         // The ring gear thinned by j: each flank about j/2 · cos α apart.
-        let want = 0.5 * s.backlash * s.pressure_angle.to_radians().cos();
+        let want = 0.5 * s.backlash * det::cos(s.pressure_angle.to_radians());
         eprintln!("backlash 0.1: penetration {pen:.5} mm, largest least gap {gap:.5} mm (about {want:.3} expected)");
         assert!(pen < 1e-3, "{pen}");
         assert!(gap > 0.3 * want && gap < 2.5 * want, "{gap}");

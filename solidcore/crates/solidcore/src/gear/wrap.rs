@@ -1,6 +1,7 @@
 //! Wrapping drives (chains and belts) between two wheels: the open belt's path, its length, and
 //! a roller chain's length in links and the centre distance that a whole number of links gives.
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -8,7 +9,7 @@ use crate::gear::geom::{Outline, Seg, V2};
 /// The angle the straight runs make with the line of centres, for pitch radii `r1` (at the
 /// origin) and `r2` (at (`a`, 0)).
 pub fn run_angle(r1: f64, r2: f64, a: f64) -> f64 {
-    ((r2 - r1) / a).clamp(-1.0, 1.0).asin()
+    det::asin(((r2 - r1) / a).clamp(-1.0, 1.0))
 }
 
 /// The angle the belt or chain wraps round the smaller wheel (radians).
@@ -19,7 +20,7 @@ pub fn wrap_angle(r1: f64, r2: f64, a: f64) -> f64 {
 /// The pitch line length of an open belt round two wheels.
 pub fn belt_length(r1: f64, r2: f64, a: f64) -> f64 {
     let b = run_angle(r1, r2, a);
-    2.0 * a * b.cos() + r1 * (PI - 2.0 * b) + r2 * (PI + 2.0 * b)
+    2.0 * a * det::cos(b) + r1 * (PI - 2.0 * b) + r2 * (PI + 2.0 * b)
 }
 
 /// The closed path of an open belt (its pitch line moved outwards by `off`), counter-clockwise:
@@ -30,7 +31,7 @@ pub fn belt_path(r1: f64, r2: f64, a: f64, off: f64) -> Option<Outline> {
         return None;
     }
     let b = run_angle(r1, r2, a);
-    let up = V2::new(-b.sin(), b.cos());
+    let up = V2::new(-det::sin(b), det::cos(b));
     let down = up.flip_y();
     let c2 = V2::new(a, 0.0);
     let (q1, q2) = (r1 + off, r2 + off);

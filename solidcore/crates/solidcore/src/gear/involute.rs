@@ -16,6 +16,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::error::teeth::{TeethFailure, Why};
@@ -204,11 +205,11 @@ impl Involute {
     }
     /// Transverse module mt = mn / cos β.
     pub fn mt(&self) -> f64 {
-        self.module / self.helix.cos()
+        self.module / det::cos(self.helix)
     }
     /// Transverse pressure angle αt.
     pub fn alpha_t(&self) -> f64 {
-        (self.pressure_angle.tan() / self.helix.cos()).atan()
+        det::atan(det::tan(self.pressure_angle) / det::cos(self.helix))
     }
     /// Pitch (reference) radius.
     pub fn r(&self) -> f64 {
@@ -216,7 +217,7 @@ impl Involute {
     }
     /// Base radius.
     pub fn rb(&self) -> f64 {
-        self.r() * self.alpha_t().cos()
+        self.r() * det::cos(self.alpha_t())
     }
     /// External tip radius.
     pub fn ra(&self) -> f64 {
@@ -228,14 +229,14 @@ impl Involute {
     }
     /// Transverse tooth thickness on the pitch circle (arc length).
     pub fn thickness(&self) -> f64 {
-        PI * self.mt() / 2.0 + 2.0 * self.shift * self.module * self.alpha_t().tan() - self.backlash
+        PI * self.mt() / 2.0 + 2.0 * self.shift * self.module * det::tan(self.alpha_t()) - self.backlash
     }
     /// Half the tooth's angular thickness at radius `rr` (on the involute; radians).
     pub fn half_angle_at(&self, rr: f64) -> f64 {
         let r = self.r();
         let rb = self.rb();
         let at = self.alpha_t();
-        let ar = (rb / rr.max(rb)).clamp(-1.0, 1.0).acos();
+        let ar = det::acos((rb / rr.max(rb)).clamp(-1.0, 1.0));
         self.thickness() / (2.0 * r) + inv(at) - inv(ar)
     }
     /// The tooth's transverse thickness (arc) at radius `rr`.
@@ -244,23 +245,23 @@ impl Involute {
     }
     /// Smallest tooth count without undercut for this rack and shift.
     pub fn min_teeth_no_undercut(&self) -> f64 {
-        2.0 * (self.rack.addendum - self.shift) * self.helix.cos() / self.alpha_t().sin().powi(2)
+        2.0 * (self.rack.addendum - self.shift) * det::cos(self.helix) / det::powi(det::sin(self.alpha_t()), 2)
     }
     /// Whether the rack's straight flank, ending on the addendum line, reaches past the
     /// interference point (the textbook rule for undercut; [`ToothFlank::undercut`] is the
     /// generated tooth's own, with the cutter's tip round).
     pub fn undercut(&self) -> bool {
         let reach = (self.rack.addendum - self.shift) * self.module;
-        reach > self.r() * self.alpha_t().sin().powi(2) + 1e-9
+        reach > self.r() * det::powi(det::sin(self.alpha_t()), 2) + 1e-9
     }
     /// The tip radius at which the tooth becomes pointed.
     pub fn pointed_radius(&self) -> f64 {
         let v = self.thickness() / (2.0 * self.r()) + inv(self.alpha_t());
-        self.rb() / inv_inv(v).cos()
+        self.rb() / det::cos(inv_inv(v))
     }
     /// The base pitch (transverse).
     pub fn base_pitch(&self) -> f64 {
-        PI * self.mt() * self.alpha_t().cos()
+        PI * self.mt() * det::cos(self.alpha_t())
     }
     /// Span (base tangent) measurement over k teeth, with the k whose anvils touch the flanks
     /// nearest mid height (the usual tables' rule; for a shifted gear that is the circle through
@@ -269,19 +270,19 @@ impl Involute {
         let an = self.pressure_angle;
         let at = self.alpha_t();
         let z = self.z();
-        let (sb, cb) = self.helix.sin_cos();
+        let (sb, cb) = det::sin_cos(self.helix);
         let f = self.shift / z;
-        let q = cb * cb + an.tan().powi(2);
-        let reach = (q * (1.0 / cb + 2.0 * f).powi(2) - 1.0).max(0.0).sqrt();
-        let ideal = z / PI * ((1.0 + sb * sb / q) * reach - inv(at) - 2.0 * f * an.tan()) + 0.5;
+        let q = cb * cb + det::powi(det::tan(an), 2);
+        let reach = (q * det::powi(1.0 / cb + 2.0 * f, 2) - 1.0).max(0.0).sqrt();
+        let ideal = z / PI * ((1.0 + sb * sb / q) * reach - inv(at) - 2.0 * f * det::tan(an)) + 0.5;
         let k = if ideal.is_finite() {
             ideal.round().min((z - 1.0).max(1.0)).max(1.0)
         } else {
             1.0
         };
-        let w = self.module * an.cos() * (PI * (k - 0.5) + z * inv(at))
-            + 2.0 * self.shift * self.module * an.sin()
-            - self.backlash * an.cos() * self.helix.cos();
+        let w = self.module * det::cos(an) * (PI * (k - 0.5) + z * inv(at))
+            + 2.0 * self.shift * self.module * det::sin(an)
+            - self.backlash * det::cos(an) * det::cos(self.helix);
         (k as u32, w)
     }
     /// Measurement over two pins (balls for helical) of diameter `dp`; returns (M, pin diameter).
@@ -292,14 +293,14 @@ impl Involute {
         // Involute angle where the pin centre lies (ISO 21771, transverse).
         let v = self.thickness() / (2.0 * self.r())
             + inv(at)
-            + dp / (self.module * z * self.pressure_angle.cos())
+            + dp / (self.module * z * det::cos(self.pressure_angle))
             - PI / z;
         let am = inv_inv(v);
-        let rm = self.rb() / am.cos();
+        let rm = self.rb() / det::cos(am);
         let m = if self.teeth % 2 == 0 {
             2.0 * rm + dp
         } else {
-            2.0 * rm * (PI / (2.0 * z)).cos() + dp
+            2.0 * rm * det::cos(PI / (2.0 * z)) + dp
         };
         (m, dp)
     }
@@ -480,7 +481,7 @@ fn refusal_words(e: TeethFailure, pointed: bool) -> &'static str {
 fn polar_side(points: &[Point]) -> Vec<(f64, f64)> {
     points
         .iter()
-        .map(|&[x, y]| (x.hypot(y), y.atan2(x)))
+        .map(|&[x, y]| (det::hypot(x, y), det::atan2(y, x)))
         .collect()
 }
 
@@ -897,7 +898,7 @@ impl Internal {
         let g = &self.gear;
         let at = g.alpha_t();
         let reach = (g.rack.addendum - g.shift) * g.module;
-        let clear = g.rb().hypot((g.r() * at.sin() - reach / at.sin()).max(0.0));
+        let clear = det::hypot(g.rb(), (g.r() * det::sin(at) - reach / det::sin(at)).max(0.0));
         // (A tip circle that has no radius at all stays that way, for the plan to refuse.)
         let standard = g.r() - reach;
         if standard > 0.0 {
@@ -911,9 +912,9 @@ impl Internal {
     pub fn r_tip_clear(&self, pinion: &Involute, form_radius: f64, mesh: &Mesh) -> f64 {
         let rb1 = pinion.rb();
         let along = (form_radius * form_radius - rb1 * rb1).max(0.0).sqrt();
-        self.gear
+        det::hypot(self.gear
             .rb()
-            .hypot(mesh.center_distance * mesh.working_pressure_angle.sin() + along)
+            , mesh.center_distance * det::sin(mesh.working_pressure_angle) + along)
     }
     /// Internal root radius (outer).
     pub fn r_root(&self) -> f64 {
@@ -925,13 +926,13 @@ impl Internal {
     /// widens (ISO 21771; it is what makes `mesh_internal`'s working pressure angle hold).
     pub fn space(&self) -> f64 {
         let g = &self.gear;
-        PI * g.mt() / 2.0 + 2.0 * g.shift * g.module * g.alpha_t().tan() + g.backlash
+        PI * g.mt() / 2.0 + 2.0 * g.shift * g.module * det::tan(g.alpha_t()) + g.backlash
     }
     /// The space's half angle at radius `rr` (the involute, radial below the base circle).
     pub fn space_half_at(&self, rr: f64) -> f64 {
         let g = &self.gear;
         let rb = g.rb();
-        let ar = (rb / rr.max(rb)).acos();
+        let ar = det::acos(rb / rr.max(rb));
         self.space() / (2.0 * g.r()) + inv(g.alpha_t()) - inv(ar)
     }
     /// The tooth spaces as the teeth of a virtual external gear (its root on the ring's tip
@@ -1036,7 +1037,7 @@ fn space_side(spaces: &Spaces, tolerance: f64) -> crate::Result<Vec<(f64, f64)>>
     Ok(lower.map_or_else(Vec::new, |points| {
         points
             .iter()
-            .map(|&[x, y]| (x.hypot(y), (-y).atan2(x)))
+            .map(|&[x, y]| (det::hypot(x, y), det::atan2(-y, x)))
             .collect()
     }))
 }
@@ -1067,9 +1068,9 @@ pub fn rack_outline(g: &Involute, count: u32, depth_below: f64) -> Outline {
     // Tooth thickness on the line y = 0. A shift moves the whole profile up by x·mn (tips and
     // roots with it), so the datum line, where tooth and space are equal, is at y = x·mn and the
     // tooth is thicker on y = 0.
-    let s = p / 2.0 + 2.0 * g.shift * g.module * at.tan() - g.backlash;
-    let half_tip = s / 2.0 - ha * at.tan();
-    let half_root = s / 2.0 + hf * at.tan();
+    let s = p / 2.0 + 2.0 * g.shift * g.module * det::tan(at) - g.backlash;
+    let half_tip = s / 2.0 - ha * det::tan(at);
+    let half_root = s / 2.0 + hf * det::tan(at);
     let mut pts = vec![V2::new(0.0, -depth_below)];
     let x_end = p * f64::from(count);
     pts.push(V2::new(x_end, -depth_below));
@@ -1126,16 +1127,16 @@ pub struct Mesh {
 pub fn mesh_external(g1: &Involute, g2: &Involute, face: f64) -> Mesh {
     let at = g1.alpha_t();
     let (z1, z2) = (g1.z(), g2.z());
-    let inv_w = 2.0 * g1.pressure_angle.tan() * (g1.shift + g2.shift) / (z1 + z2) + inv(at);
+    let inv_w = 2.0 * det::tan(g1.pressure_angle) * (g1.shift + g2.shift) / (z1 + z2) + inv(at);
     let aw_t = inv_inv(inv_w);
     let a0 = g1.r() + g2.r();
-    let aw = a0 * at.cos() / aw_t.cos();
+    let aw = a0 * det::cos(at) / det::cos(aw_t);
     let (ra1, ra2) = (g1.ra(), g2.ra());
     let (rb1, rb2) = (g1.rb(), g2.rb());
     let ea = ((ra1 * ra1 - rb1 * rb1).max(0.0).sqrt() + (ra2 * ra2 - rb2 * rb2).max(0.0).sqrt()
-        - aw * aw_t.sin())
+        - aw * det::sin(aw_t))
         / g1.base_pitch();
-    let eb = face * g1.helix.abs().sin() / (PI * g1.module);
+    let eb = face * det::sin(g1.helix.abs()) / (PI * g1.module);
     Mesh {
         working_pressure_angle: aw_t,
         center_distance_ref: a0,
@@ -1154,16 +1155,16 @@ pub fn mesh_internal(pinion: &Involute, ring: &Internal, face: f64) -> Mesh {
     let at = pinion.alpha_t();
     let (z1, z2) = (pinion.z(), ring.gear.z());
     let inv_w =
-        2.0 * pinion.pressure_angle.tan() * (ring.gear.shift - pinion.shift) / (z2 - z1) + inv(at);
+        2.0 * det::tan(pinion.pressure_angle) * (ring.gear.shift - pinion.shift) / (z2 - z1) + inv(at);
     let aw_t = inv_inv(inv_w);
     let a0 = ring.gear.r() - pinion.r();
-    let aw = a0 * at.cos() / aw_t.cos();
+    let aw = a0 * det::cos(at) / det::cos(aw_t);
     let (ra1, ra2) = (pinion.ra(), ring.r_tip());
     let (rb1, rb2) = (pinion.rb(), ring.gear.rb());
     let ea = ((ra1 * ra1 - rb1 * rb1).max(0.0).sqrt() - (ra2 * ra2 - rb2 * rb2).max(0.0).sqrt()
-        + aw * aw_t.sin())
+        + aw * det::sin(aw_t))
         / pinion.base_pitch();
-    let eb = face * pinion.helix.abs().sin() / (PI * pinion.module);
+    let eb = face * det::sin(pinion.helix.abs()) / (PI * pinion.module);
     Mesh {
         working_pressure_angle: aw_t,
         center_distance_ref: a0,
@@ -1181,12 +1182,12 @@ pub fn mesh_internal(pinion: &Involute, ring: &Internal, face: f64) -> Mesh {
 pub fn shift_sum_for_center(g1: &Involute, g2: &Involute, aw: f64) -> Option<f64> {
     let at = g1.alpha_t();
     let a0 = g1.r() + g2.r();
-    let c = a0 * at.cos() / aw;
+    let c = a0 * det::cos(at) / aw;
     if !(-1.0..=1.0).contains(&c) {
         return None;
     }
-    let aw_t = c.acos();
-    Some((inv(aw_t) - inv(at)) * (g1.z() + g2.z()) / (2.0 * g1.pressure_angle.tan()))
+    let aw_t = det::acos(c);
+    Some((inv(aw_t) - inv(at)) * (g1.z() + g2.z()) / (2.0 * det::tan(g1.pressure_angle)))
 }
 
 /// How gear 2 must be turned to mesh with gear 1: gear 1 at the origin with tooth 0 at `phase1`,
@@ -1224,7 +1225,7 @@ pub fn contact_ratio_external(
     let along = |rr: f64, rb: f64| (rr * rr - rb * rb).max(0.0).sqrt();
     let form = |f: &ToothFlank| f.flank.first().map_or(f.rf, |p| p.0);
     // Along the line of action, from gear 1's base circle tangent point.
-    let l = mesh.center_distance * mesh.working_pressure_angle.sin();
+    let l = mesh.center_distance * det::sin(mesh.working_pressure_angle);
     let start = (l - along(f2.ra, rb2)).max(along(form(f1), rb1));
     let end = along(f1.ra, rb1).min(l - along(form(f2), rb2));
     (end - start) / g1.base_pitch()
@@ -1245,14 +1246,14 @@ pub fn internal_tip_interference(
     if a <= 1e-9 || ra2 <= rb2 || ra1 <= rb1 {
         return ra2 < rb2;
     }
-    let (aa1, aa2) = ((rb1 / ra1).acos(), (rb2 / ra2).acos());
-    let th1 = ((ra2 * ra2 - ra1 * ra1 - a * a) / (2.0 * a * ra1))
+    let (aa1, aa2) = (det::acos(rb1 / ra1), det::acos(rb2 / ra2));
+    let th1 = det::acos(((ra2 * ra2 - ra1 * ra1 - a * a) / (2.0 * a * ra1))
         .clamp(-1.0, 1.0)
-        .acos()
+        )
         + inv(aa1)
         - inv(aw);
-    let th2 = ((a * a + ra2 * ra2 - ra1 * ra1) / (2.0 * a * ra2))
+    let th2 = det::acos(((a * a + ra2 * ra2 - ra1 * ra1) / (2.0 * a * ra2))
         .clamp(-1.0, 1.0)
-        .acos();
+        );
     th1 * pinion.z() / ring.gear.z() + inv(aw) - inv(aa2) < th2
 }

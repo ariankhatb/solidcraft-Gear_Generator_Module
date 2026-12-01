@@ -24,6 +24,7 @@
 //! across units (Shaft links) are one rigid member ([`Plan::clusters`], [`super::solid`]). Bodies
 //! of different stages that would sweep into each other are refused, naming both.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::analysis::{
@@ -1285,7 +1286,7 @@ fn pair_unit(
                 })
                 .collect();
             let shaft_angle = match (s.geom.first(), s.geom.get(1)) {
-                (Some(a), Some(b)) => dot(a.axis, b.axis).clamp(-1.0, 1.0).acos().to_degrees(),
+                (Some(a), Some(b)) => det::acos(dot(a.axis, b.axis).clamp(-1.0, 1.0)).to_degrees(),
                 _ => 90.0,
             };
             let probe = Spec {
@@ -1375,8 +1376,8 @@ fn pair_unit(
         let sp = &mut solved.spec;
         let (z1, z2) = (f64::from(sp.teeth), f64::from(sp.teeth2));
         let sigma = sp.shaft_angle.to_radians();
-        let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
-        let re = sp.module * z1 / (2.0 * d1.sin().max(1e-9));
+        let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
+        let re = sp.module * z1 / (2.0 * det::sin(d1).max(1e-9));
         let third = (re / 3.0 * 10.0).floor() / 10.0;
         if third > 0.0 && sp.face_width > third {
             sp.face_width = third;
@@ -1480,7 +1481,7 @@ fn pair_unit(
         }
         // The kept body is the copy turned δ about its axis: the mate turns with it.
         let y = cross(c.frame.z, c.frame.x);
-        let delta = dot(kept.frame.x, y).atan2(dot(kept.frame.x, c.frame.x));
+        let delta = det::atan2(dot(kept.frame.x, y), dot(kept.frame.x, c.frame.x));
         // (Turns measured about each member's assembly axis, which may point against its frame's z.)
         let sign = |b: usize| {
             p.assembly
@@ -1500,7 +1501,7 @@ fn pair_unit(
             let f = &mut body.frame;
             let turn = delta * ratio;
             let fy = cross(f.z, f.x);
-            f.x = add(mul(f.x, turn.cos()), mul(fy, turn.sin()));
+            f.x = add(mul(f.x, det::cos(turn)), mul(fy, det::sin(turn)));
         }
     }
     let label = names
@@ -1601,7 +1602,7 @@ fn planetary_unit(
         } else {
             1.0
         };
-    let factor = 1.0 / helix.to_radians().cos();
+    let factor = 1.0 / det::cos(helix.to_radians());
     let module = resolve_module(blocks, item_index, &set).module.or_else(|| {
         let ds = [(2.0 * rs, factor), (2.0 * rp, factor), (2.0 * rr, factor)];
         Some(auto_module(&ds, 8).0)
@@ -1641,7 +1642,7 @@ fn planetary_unit(
     let zr = teeth_of(1).unwrap_or_else(|| ((2.0 * rr / (m * factor)).round() as u32).max(zp + 3));
     let a = apart(&gp, &gs).max(1e-9);
     let ra_p = m * (f64::from(zp) / 2.0 + 1.0 + xp);
-    let clears = |n: u32| n == 1 || 2.0 * a * (PI / f64::from(n)).sin() > 2.0 * ra_p + 0.5 * m;
+    let clears = |n: u32| n == 1 || 2.0 * a * det::sin(PI / f64::from(n)) > 2.0 * ra_p + 0.5 * m;
     let n = match item.planets {
         Some(n) if n >= 1 => n,
         _ => (1..=3)
@@ -1704,7 +1705,7 @@ fn planetary_unit(
         ));
     }
     let ring_body = nb - 1;
-    let pd = |z: u32| m * f64::from(z) / spec.helix.to_radians().cos();
+    let pd = |z: u32| m * f64::from(z) / det::cos(spec.helix.to_radians());
     let member = |z: u32, ring: bool, body: usize, meshes: Vec<usize>| SetMember {
         source: 0,
         module: m,
@@ -1851,7 +1852,7 @@ fn rack_unit(
         .unwrap_or_default();
     let module = resolve_module(blocks, pr.item, &settings).module;
     let helix = settings.helix.unwrap_or(0.0).abs();
-    let factor = 1.0 / helix.to_radians().cos();
+    let factor = 1.0 / det::cos(helix.to_radians());
     let sized = size_stage(
         Kind::Rack,
         &[StageGear {
@@ -2536,7 +2537,7 @@ impl Sweep {
                 let n = ((TAU * r / h).ceil() as usize).clamp(1, 2000);
                 for i in 0..n {
                     let t = TAU * i as f64 / n as f64;
-                    let q = add(centre, add(mul(e1, r * t.cos()), mul(e2, r * t.sin())));
+                    let q = add(centre, add(mul(e1, r * det::cos(t)), mul(e2, r * det::sin(t))));
                     if other.holds(q, eps) {
                         return Some(q);
                     }
@@ -2789,7 +2790,7 @@ fn trim_shafts(items: &[GearItem], out: &mut SystemPlan, sweeps: &mut Sweeps) {
                     let ring = (0..12).flat_map(|q| {
                         let t = TAU * f64::from(q) / 12.0;
                         [0.5 * r, r]
-                            .map(|rr| add(c, add(mul(e1, rr * t.cos()), mul(e2, rr * t.sin()))))
+                            .map(|rr| add(c, add(mul(e1, rr * det::cos(t)), mul(e2, rr * det::sin(t)))))
                     });
                     if std::iter::once(c).chain(ring).any(|q| sw.holds(q, eps)) {
                         *slot = Some(o);
@@ -3162,7 +3163,7 @@ pub(crate) fn read_mixed(
                 },
             ) {
                 crate::gear::axes::Relation::Intersecting { apex, .. } => {
-                    let cone = |c: V, r: f64| (len(sub(c, apex)).powi(2) + r * r).sqrt();
+                    let cone = |c: V, r: f64| (det::powi(len(sub(c, apex)), 2) + r * r).sqrt();
                     (cone(ga.centre, ra) - cone(gb.centre, rb)).abs() <= t
                 }
                 crate::gear::axes::Relation::Skew { offset, .. } => (offset - ra - rb).abs() <= t,

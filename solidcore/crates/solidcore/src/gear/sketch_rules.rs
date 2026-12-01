@@ -36,6 +36,7 @@
 //! number of circles (touching outside: a mesh; inside: a gear in a ring; concentric: gears on
 //! one shaft), sized by [`train_spec`] and planned by [`crate::gear::plan::train`].
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::axes::{Axis, MODULES, MODULES_2, num};
@@ -157,7 +158,7 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
         Kind::Bevel | Kind::SpiralBevel | Kind::BevelPlanetary => {
             let len = 1.6 * r(s.teeth.max(10));
             let a = s.shaft_angle.to_radians();
-            d.lines = vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * a.sin(), -len * a.cos())];
+            d.lines = vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * det::sin(a), -len * det::cos(a))];
         }
         Kind::FaceGear => {
             let rf = r(s.teeth2);
@@ -172,13 +173,13 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
         }
         Kind::CrossedHelical => {
             let b1 = (s.shaft_angle / 2.0).to_radians();
-            let (r1, r2) = (r(s.teeth) / b1.cos(), r(s.teeth2) / (s.shaft_angle.to_radians() - b1).cos());
+            let (r1, r2) = (r(s.teeth) / det::cos(b1), r(s.teeth2) / det::cos(s.shaft_angle.to_radians() - b1));
             d.circles = vec![c(0.0, 0.0, r1)];
             d.lines = vec![l(-1.5 * (r1 + r2), r1 + r2, 1.5 * (r1 + r2), r1 + r2)];
         }
         Kind::Sprocket => {
             let p = crate::gear::sprocket::chain_by_id(s.chain).map_or(s.chain_pitch, |c| c.pitch);
-            d.circles = vec![c(0.0, 0.0, p / (PI / f64::from(s.teeth.max(6))).sin() / 2.0)];
+            d.circles = vec![c(0.0, 0.0, p / det::sin(PI / f64::from(s.teeth.max(6))) / 2.0)];
         }
         Kind::Pulley => {
             let p = crate::gear::pulley::belt_by_id(s.belt).map_or(2.0, |b| b.pitch);
@@ -599,7 +600,7 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
                 crossing(&l1, &l2).ok_or("the two shaft lines are parallel: a bevel's shafts meet at the apex (parallel shafts make a pair)")?
             };
             let (r1, r2) = (ray(&l1, apex), ray(&l2, apex));
-            let sigma = r1.cross(r2).abs().atan2(r1.dot(r2)).to_degrees();
+            let sigma = det::atan2(r1.cross(r2).abs(), r1.dot(r2)).to_degrees();
             if !(5.0..=175.0).contains(&sigma) {
                 return Err(format!(
                     "the shafts meet at {}°: {} 5° to 175°",
@@ -1001,7 +1002,7 @@ fn and_list(items: &[String]) -> String {
 fn other_sizes(ds: &[(f64, f64)], m: f64, zs: &[u32], name: &dyn Fn(usize) -> String, works: &dyn Fn(f64, &[u32]) -> bool) -> Vec<String> {
     let mut ideas = Vec::new();
     let mut cands: Vec<f64> = MODULES.iter().chain(MODULES_2.iter()).copied().filter(|x| (x - m).abs() > 1e-9 * m).collect();
-    cands.sort_by(|a, b| (a / m).ln().abs().total_cmp(&(b / m).ln().abs()).then(b.total_cmp(a)));
+    cands.sort_by(|a, b| det::ln(a / m).abs().total_cmp(&det::ln(b / m).abs()).then(b.total_cmp(a)));
     let mut found = 0;
     for mm in cands {
         if found == 3 {
@@ -1158,7 +1159,7 @@ pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &S
 
 /// [`size_stage`] at module `m` with teeth `zs` (one per gear the module sizes).
 fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, notes: &mut Vec<String>) -> Result<StageSize, ShiftFail> {
-    let helix_of = |f: f64| (1.0 / f).clamp(-1.0, 1.0).acos().to_degrees();
+    let helix_of = |f: f64| det::acos((1.0 / f).clamp(-1.0, 1.0)).to_degrees();
     let inv = |m: f64, z: u32, f: f64| Spec { module: m, train: None, ..base.clone() }.involute(z.max(3), 0.0, helix_of(f));
     let built = |g: &StageGear, z: u32| m * g.factor * f64::from(z);
     // [`size_stage`] passes every gear the stage needs; a short list is refused, not read past.
@@ -1233,8 +1234,8 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
             }
             let sigma = base.shaft_angle.to_radians();
             let u = f64::from(z2) / f64::from(z1);
-            let d1 = sigma.sin().atan2(u + sigma.cos());
-            let virt = |z: u32, delta: f64| Involute { virtual_teeth: f64::from(z) / delta.cos().abs().max(1e-6), ..inv(me, z, 1.0) };
+            let d1 = det::atan2(det::sin(sigma), u + det::cos(sigma));
+            let virt = |z: u32, delta: f64| Involute { virtual_teeth: f64::from(z) / det::cos(delta).abs().max(1e-6), ..inv(me, z, 1.0) };
             let gs = [virt(z1, d1), virt(z2, sigma - d1)];
             out.module = me;
             out.teeth = vec![z1, z2];
@@ -1274,7 +1275,7 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
     let mut s = base.clone();
     s.kind = m.kind;
     let mut notes = m.notes.clone();
-    let inv_cos = |deg: f64| 1.0 / deg.to_radians().cos().max(1e-6);
+    let inv_cos = |deg: f64| 1.0 / det::cos(deg.to_radians()).max(1e-6);
     let helix = |k: Kind| if matches!(k, Kind::Spur) { 1.0 } else { inv_cos(s.helix) };
     let mut exact = |std: bool, m: f64| {
         if !std {
@@ -1302,7 +1303,7 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
                 crate::gear::pulley::belt_by_id(s.belt).map_or(2.0, |b| b.pitch)
             };
             let teeth = |d: f64| -> u32 {
-                let z = if m.kind == Kind::Sprocket { PI / (pitch / d).clamp(-1.0, 1.0).asin() } else { PI * d / pitch };
+                let z = if m.kind == Kind::Sprocket { PI / det::asin((pitch / d).clamp(-1.0, 1.0)) } else { PI * d / pitch };
                 z.round().clamp(6.0, 400.0) as u32
             };
             s.teeth = teeth(m.d1);
@@ -2052,7 +2053,7 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     // else the automatic one ([`auto_module`]). Each gear takes the teeth it asks, else the
     // whole count nearest its drawn diameter; the drawn centre distances are then held by
     // profile shift (below), so the drawn circles are the operating pitch circles.
-    let fs: Vec<f64> = gh.iter().map(|h| 1.0 / h.to_radians().cos()).collect();
+    let fs: Vec<f64> = gh.iter().map(|h| 1.0 / det::cos(h.to_radians())).collect();
     let mut module = vec![0.0f64; n];
     let mut teeth = vec![0u32; n];
     let roots: Vec<usize> = (0..n).filter(|i| at(&group, *i) == *i).collect();
@@ -2451,9 +2452,9 @@ fn sub3([ax, ay, az]: [f64; 3], [bx, by, bz]: [f64; 3]) -> [f64; 3] {
 
 /// A vector turned by `[tx, ty, tz]`: `tx` degrees about x, then `ty` about y, then `tz` about z.
 pub fn rotate([x, y, z]: [f64; 3], [tx, ty, tz]: [f64; 3]) -> [f64; 3] {
-    let (sx, cx) = tx.to_radians().sin_cos();
-    let (sy, cy) = ty.to_radians().sin_cos();
-    let (sz, cz) = tz.to_radians().sin_cos();
+    let (sx, cx) = det::sin_cos(tx.to_radians());
+    let (sy, cy) = det::sin_cos(ty.to_radians());
+    let (sz, cz) = det::sin_cos(tz.to_radians());
     let (y, z) = (cx * y - sx * z, sx * y + cx * z);
     let (x, z) = (cy * x + sy * z, -sy * x + cy * z);
     [cz * x - sz * y, sz * x + cz * y, z]
@@ -2497,7 +2498,7 @@ fn sketch_axes(m: &Measured, spec: &Spec) -> (Axis, Option<Axis>) {
         }
         Shape::Crossing | Shape::Missing => {
             let l = m.line.unwrap_or(x_line);
-            let shaft = axis(at(l.foot(c1), 0.0), add3(mul3(along(l.dir()), sigma.sin()), mul3(n, sigma.cos())));
+            let shaft = axis(at(l.foot(c1), 0.0), add3(mul3(along(l.dir()), det::sin(sigma)), mul3(n, det::cos(sigma))));
             if m.kind == Kind::Hypoid {
                 // The pinion turns about axis 1, the ring gear (the circle) about axis 2.
                 (shaft, Some(gear1))
@@ -2607,7 +2608,7 @@ mod tests {
     /// A side view: gear 1's shaft down −y from the dot at the origin, gear 2's at `deg` from it.
     fn side_view(deg: f64) -> Drawn {
         let a = deg.to_radians();
-        Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![line(0.0, 0.0, 0.0, -50.0), line(0.0, 0.0, 50.0 * a.sin(), -50.0 * a.cos())] }
+        Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![line(0.0, 0.0, 0.0, -50.0), line(0.0, 0.0, 50.0 * det::sin(a), -50.0 * det::cos(a))] }
     }
 
     #[test]
@@ -2645,7 +2646,7 @@ mod tests {
             let built = crate::gear::plan::bevel_planet::geometry(&s.spec).unwrap().sigma;
             let u = [-planet.z[0], -planet.z[1], -planet.z[2]];
             assert!(u[2].abs() < 1e-9 && u[0] > 0.0, "{deg}: {u:?}");
-            assert!((u[1] + built.cos()).abs() < 1e-9, "{deg}: {u:?} at {}", s.spec.shaft_angle);
+            assert!((u[1] + det::cos(built)).abs() < 1e-9, "{deg}: {u:?} at {}", s.spec.shaft_angle);
         }
         let mut off = side_view(90.0);
         off.points[0] = V2::new(5.0, 0.0);

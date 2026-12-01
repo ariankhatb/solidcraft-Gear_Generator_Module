@@ -11,6 +11,7 @@
 //!
 //! Not upstream: SolidCraft's gear library. No recursion.
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::axes::{cross, dot};
@@ -74,21 +75,21 @@ impl Cutter {
         let re = c.cone_distance;
         let a = c.pressure_angle;
         let psi0 = c.half_thickness / re;
-        let eps_tip = (c.dedendum / re).atan();
-        let g0 = [psi0.cos(), psi0.sin(), 0.0];
-        let tau = [-psi0.sin(), psi0.cos(), 0.0];
+        let eps_tip = det::atan(c.dedendum / re);
+        let g0 = [det::cos(psi0), det::sin(psi0), 0.0];
+        let tau = [-det::sin(psi0), det::cos(psi0), 0.0];
         // Along the flank from the pitch plane towards the tip, and the flank's outward normal.
-        let w = [-a.sin() * tau[0], -a.sin() * tau[1], -a.cos()];
-        let n = [a.cos() * tau[0], a.cos() * tau[1], -a.sin()];
+        let w = [-det::sin(a) * tau[0], -det::sin(a) * tau[1], -det::cos(a)];
+        let n = [det::cos(a) * tau[0], det::cos(a) * tau[1], -det::sin(a)];
         // The rounding: a small circle touching the tip cone and the flank, its centre no
         // further across than the tooth's middle.
         let centre = |rho: f64| -> (f64, f64) {
             let eps_c = eps_tip - rho;
             (
                 eps_c,
-                psi0 + (-(rho.sin() + a.sin() * eps_c.sin()) / (eps_c.cos() * a.cos()))
+                psi0 + det::asin((-(det::sin(rho) + det::sin(a) * det::sin(eps_c)) / (det::cos(eps_c) * det::cos(a)))
                     .clamp(-1.0, 1.0)
-                    .asin(),
+                    ),
             )
         };
         let mut rho = (c.tip_radius / re).max(1e-9);
@@ -107,24 +108,24 @@ impl Cutter {
         let (eps_c, psi_c) = centre(rho);
         let psi_c = psi_c.max(0.0);
         let at = |eps: f64, psi: f64| -> P3 {
-            [eps.cos() * psi.cos(), eps.cos() * psi.sin(), -eps.sin()]
+            [det::cos(eps) * det::cos(psi), det::cos(eps) * det::sin(psi), -det::sin(eps)]
         };
         let q = at(eps_c, psi_c);
         let touch = unit(mix(q, 1.0, n, -dot(q, n)));
-        let s_fillet = dot(touch, w).atan2(dot(touch, g0));
+        let s_fillet = det::atan2(dot(touch, w), dot(touch, g0));
         let tip = at(eps_tip, psi_c);
         let b1 = unit(mix(tip, 1.0, q, -dot(tip, q)));
         let mut b2 = cross(q, b1);
-        let mut t_end = dot(touch, b2).atan2(dot(touch, b1));
+        let mut t_end = det::atan2(dot(touch, b2), dot(touch, b1));
         if t_end < 0.0 {
             b2 = b2.map(|v| -v);
             t_end = -t_end;
         }
         // The flank runs on past the pitch plane to beyond where the gear's tip can touch it.
-        let s_top = -2.5 * (c.addendum / re).atan().max(0.2 * eps_tip) / a.cos();
+        let s_top = -2.5 * det::atan(c.addendum / re).max(0.2 * eps_tip) / det::cos(a);
         Cutter {
             delta: c.delta,
-            h: re * c.delta.cos(),
+            h: re * det::cos(c.delta),
             eps_tip,
             psi_c,
             rho,
@@ -145,26 +146,26 @@ impl Cutter {
                 let psi = self.psi_c * t;
                 (
                     [
-                        self.eps_tip.cos() * psi.cos(),
-                        self.eps_tip.cos() * psi.sin(),
-                        -self.eps_tip.sin(),
+                        det::cos(self.eps_tip) * det::cos(psi),
+                        det::cos(self.eps_tip) * det::sin(psi),
+                        -det::sin(self.eps_tip),
                     ],
-                    [-psi.sin(), psi.cos(), 0.0],
+                    [-det::sin(psi), det::cos(psi), 0.0],
                 )
             }
             1 => {
                 let a = self.t_end * t;
-                let round = mix(self.b1, a.cos(), self.b2, a.sin());
+                let round = mix(self.b1, det::cos(a), self.b2, det::sin(a));
                 (
-                    mix(self.q, self.rho.cos(), round, self.rho.sin()),
-                    mix(self.b1, -a.sin(), self.b2, a.cos()),
+                    mix(self.q, det::cos(self.rho), round, det::sin(self.rho)),
+                    mix(self.b1, -det::sin(a), self.b2, det::cos(a)),
                 )
             }
             _ => {
                 let s = self.s_fillet + (self.s_top - self.s_fillet) * t;
                 (
-                    mix(self.g0, s.cos(), self.w, s.sin()),
-                    mix(self.g0, -s.sin(), self.w, s.cos()),
+                    mix(self.g0, det::cos(s), self.w, det::sin(s)),
+                    mix(self.g0, -det::sin(s), self.w, det::cos(s)),
                 )
             }
         }
@@ -175,15 +176,15 @@ impl Cutter {
     fn gear(&self, k: usize, t: f64) -> (f64, f64) {
         let (v, d) = self.point(k, t);
         let psi = if d[1].abs() > 1e-300 {
-            (d[0] / d[1]).atan()
+            det::atan(d[0] / d[1])
         } else {
             0.0
         };
-        let (s, c) = psi.sin_cos();
+        let (s, c) = det::sin_cos(psi);
         let w = [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
-        let (sd, cd) = self.delta.sin_cos();
+        let (sd, cd) = det::sin_cos(self.delta);
         let (x, y, z) = (sd * w[0] + cd * w[2], w[1], -cd * w[0] + sd * w[2]);
-        (self.h * x.hypot(y) / (-z).max(1e-12), y.atan2(x) - psi / sd)
+        (self.h * det::hypot(x, y) / (-z).max(1e-12), det::atan2(y, x) - psi / sd)
     }
 }
 
@@ -246,10 +247,10 @@ impl Crown {
     }
     /// The radii of the root and tip cones on the large end's plane.
     pub fn radii(&self) -> (f64, f64) {
-        let h = self.cone_distance * self.delta.cos();
+        let h = self.cone_distance * det::cos(self.delta);
         (
-            h * (self.delta - (self.dedendum / self.cone_distance).atan()).tan(),
-            h * (self.delta + (self.addendum / self.cone_distance).atan()).tan(),
+            h * det::tan(self.delta - det::atan(self.dedendum / self.cone_distance)),
+            h * det::tan(self.delta + det::atan(self.addendum / self.cone_distance)),
         )
     }
     /// One of the gear's `teeth` teeth on the large end's plane: its two sides, each turned by

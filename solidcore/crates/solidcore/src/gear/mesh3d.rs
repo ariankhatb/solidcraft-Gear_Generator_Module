@@ -22,6 +22,7 @@
 //! Bounds: placed and grouped steps are followed 64 deep at most (the plans nest two); a step
 //! nested deeper, and a loft whose sections don't correspond, is taken as no material.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
@@ -439,8 +440,8 @@ pub(crate) fn spline_weights(xs: &[f64], x: f64) -> Vec<f64> {
                         m.get(k + 1).copied().unwrap_or(0.0),
                     );
                     let (t0, t1) = (xk1 - x, x - xk);
-                    mk * t0.powi(3) / (6.0 * hk)
-                        + mk1 * t1.powi(3) / (6.0 * hk)
+                    mk * det::powi(t0, 3) / (6.0 * hk)
+                        + mk1 * det::powi(t1, 3) / (6.0 * hk)
                         + (y(k) / hk - mk * hk / 6.0) * t0
                         + (y(k + 1) / hk - mk1 * hk / 6.0) * t1
                 })
@@ -752,12 +753,12 @@ fn make_part(st: &Step, h: f64, depth: usize) -> (Part, Op, (f64, f64, f64)) {
                 for k in 0..32 {
                     let c = V2::polar(r, TAU * f64::from(k) / 32.0);
                     let q = frame.world([c.x, c.y, z]);
-                    rr = rr.max(q[0].hypot(q[1]));
+                    rr = rr.max(det::hypot(q[0], q[1]));
                     zlo = zlo.min(q[2]);
                     zhi = zhi.max(q[2]);
                 }
             }
-            let slack = r * (1.0 - (PI / 32.0).cos()) / (PI / 32.0).cos();
+            let slack = r * (1.0 - det::cos(PI / 32.0)) / det::cos(PI / 32.0);
             (
                 Part::Placed {
                     frame: *frame,
@@ -935,7 +936,7 @@ impl Part {
                     .iter()
                     .chain(holes)
                     .map(|poly| {
-                        let n = layers(height.hypot(poly.rmax * twist.abs()));
+                        let n = layers(det::hypot(height, poly.rmax * twist.abs()));
                         let rows = (0..=n)
                             .map(|j| {
                                 let t = j as f64 / n as f64;
@@ -955,9 +956,9 @@ impl Part {
                 scale,
             } => {
                 let n = layers(
-                    height
-                        .hypot(poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
-                        .hypot(poly.rmax * twist.abs()),
+                    det::hypot(det::hypot(height
+                        , poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
+                        , poly.rmax * twist.abs()),
                 );
                 let rows = (0..=n)
                     .map(|j| {
@@ -1022,7 +1023,7 @@ impl Part {
             } => {
                 for poly in outer.iter().chain(holes) {
                     let turned = poly.rmax * twist.abs();
-                    let n = layers(height.hypot(turned));
+                    let n = layers(det::hypot(height, turned));
                     out.push(
                         (0..=n)
                             .map(|j| {
@@ -1074,9 +1075,9 @@ impl Part {
                 // lines through the apex (long on a flat cone, whose teeth run nearly square to
                 // the axis) and round with its turn.
                 let n = layers(
-                    height
-                        .hypot(poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
-                        .hypot(poly.rmax * twist.abs()),
+                    det::hypot(det::hypot(height
+                        , poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
+                        , poly.rmax * twist.abs()),
                 );
                 out.push(
                     (0..=n)
@@ -1136,7 +1137,7 @@ impl Part {
             } => {
                 let pts = refined(section, h);
                 let rmax = pts.iter().map(|q| q.x).fold(0.0, f64::max);
-                let n = layers(turns * (TAU * rmax).hypot(*pitch)).max(24);
+                let n = layers(turns * det::hypot(TAU * rmax, *pitch)).max(24);
                 let hand = if *left { -1.0 } else { 1.0 };
                 // Only the rows whose section reaches into the band.
                 let row = |z: f64| (z / (pitch * turns) * n as f64).max(0.0).min(n as f64);
@@ -1322,7 +1323,7 @@ impl Solid {
         let trimmed = self.parts.iter().any(|(_, op)| *op == Op::Intersect);
         let peak = best
             .values()
-            .map(|p| (p[0].hypot(p[1]), p[2]))
+            .map(|p| (det::hypot(p[0], p[1]), p[2]))
             .max_by(|a, b| a.0.total_cmp(&b.0));
         let ends = best
             .values()
@@ -1367,7 +1368,7 @@ impl Solid {
                 .take(trim)
                 .any(|(q, o)| matches!(o, Op::New | Op::Join) && q.contains(*p))
         };
-        let reach = |p: &P3| p[0].hypot(p[1]);
+        let reach = |p: &P3| det::hypot(p[0], p[1]);
         let mut best: std::collections::BTreeMap<u64, P3> = std::collections::BTreeMap::new();
         let mut take = |p: P3| {
             let row = best.entry(p[2].to_bits()).or_insert(p);
@@ -1479,7 +1480,7 @@ impl Solid {
         let l = self.local(p);
         l[2] >= self.z.0 - margin
             && l[2] <= self.z.1 + margin
-            && l[0] * l[0] + l[1] * l[1] <= (self.radius + margin).powi(2)
+            && l[0] * l[0] + l[1] * l[1] <= det::powi(self.radius + margin, 2)
     }
     /// The world box that holds the body's bounding cylinder.
     pub fn bounds(&self) -> (P3, P3) {
@@ -1512,10 +1513,10 @@ impl Solid {
                 for f in [1.0, 0.66, 0.33, 0.0] {
                     let c = V2::polar(rr * f, TAU * f64::from(i) / 96.0);
                     let l = self.local(other.frame.world([c.x, c.y, z]));
-                    rmin = rmin.min(l[0].hypot(l[1]));
+                    rmin = rmin.min(det::hypot(l[0], l[1]));
                     zlo = zlo.min(l[2]);
                     zhi = zhi.max(l[2]);
-                    angles.push(l[1].atan2(l[0]) + self.spin);
+                    angles.push(det::atan2(l[1], l[0]) + self.spin);
                 }
             }
         }
@@ -1608,7 +1609,7 @@ impl Surface {
             let z = zlo + (iz as f64 + 0.5) * dz;
             for ir in 0..nr {
                 let r = rmin + (ir as f64 + 0.5) * dr;
-                let margin = 1.0 + 0.5 * dr.hypot(dz) + r * da;
+                let margin = 1.0 + 0.5 * det::hypot(dr, dz) + r * da;
                 if (0..=na).any(|k| {
                     let q = V2::polar(r, amid - ahalf + da * k as f64);
                     other.near(solid.frame.world([q.x, q.y, z]), margin)
@@ -1623,7 +1624,7 @@ impl Surface {
         }
         let reachable = |p: P3| {
             let (ir, iz) = (
-                ((p[0].hypot(p[1]) - rmin) / dr).floor(),
+                ((det::hypot(p[0], p[1]) - rmin) / dr).floor(),
                 ((p[2] - zlo) / dz).floor(),
             );
             ir >= 0.0
@@ -1650,9 +1651,9 @@ impl Surface {
                         let p = zip4(a, b, c, d, |a, b, c, d| 0.25 * (a + b + c + d));
                         if p[2] < zlo
                             || p[2] > zhi
-                            || p[0].hypot(p[1]) < rmin
+                            || det::hypot(p[0], p[1]) < rmin
                             || window.is_some_and(|(mid, half)| {
-                                crate::gear::geom::wrap(p[1].atan2(p[0]) - mid).abs() > half
+                                crate::gear::geom::wrap(det::atan2(p[1], p[0]) - mid).abs() > half
                             })
                             || !reachable(p)
                         {
@@ -1702,7 +1703,7 @@ impl Surface {
             }
         }
         let sector = |s: &Sample| {
-            (((s.p[1].atan2(s.p[0]) + PI) / TAU * SECTORS as f64).floor() as usize).min(SECTORS - 1)
+            (((det::atan2(s.p[1], s.p[0]) + PI) / TAU * SECTORS as f64).floor() as usize).min(SECTORS - 1)
         };
         samples.sort_by_key(sector);
         let mut sectors = Vec::new();
@@ -1717,7 +1718,7 @@ impl Surface {
         Surface {
             samples,
             sectors,
-            reach: 0.5 * h.hypot(hz),
+            reach: 0.5 * det::hypot(h, hz),
         }
     }
     /// The samples near `other` as the two bodies are turned now, in world coordinates.
@@ -2066,7 +2067,7 @@ pub fn overlap(a: &Solid, b: &Solid, cell: f64) -> f64 {
     if vol <= 0.0 {
         return 0.0;
     }
-    let cell = cell.max((vol / 6.0e6).cbrt());
+    let cell = cell.max(det::cbrt(vol / 6.0e6));
     let n = size.map(|s| (s / cell).ceil().max(1.0) as usize);
     let d = zip3(size, n, |s, k| s / k as f64);
     let mut seed = 0x2545_F491_4F6C_DD1Du64;
@@ -2140,14 +2141,14 @@ pub fn expected_gap(s: &Spec) -> (f64, f64) {
     match s.kind {
         Kind::CrossedHelical => {
             let (b1, b2) = (s.helix.to_radians(), (s.shaft_angle - s.helix).to_radians());
-            let g = 0.5 * an.cos() * (j * b1.cos() + j2 * b2.cos());
+            let g = 0.5 * det::cos(an) * (j * det::cos(b1) + j2 * det::cos(b2));
             (g, g)
         }
         Kind::Bevel | Kind::SpiralBevel => {
             let sigma = s.shaft_angle.to_radians();
             let (z1, z2) = (f64::from(s.teeth), f64::from(s.teeth2));
-            let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
-            let re = s.module * z1 / 2.0 / d1.sin();
+            let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
+            let re = s.module * z1 / 2.0 / det::sin(d1);
             let beta = if s.kind == Kind::SpiralBevel {
                 s.spiral_angle.to_radians()
             } else {
@@ -2155,7 +2156,7 @@ pub fn expected_gap(s: &Spec) -> (f64, f64) {
             };
             // The same turn of play is less gap nearer the apex: over the stretch of the cone
             // both members' teeth are on.
-            let g = j * an.cos() * beta.cos();
+            let g = j * det::cos(an) * det::cos(beta);
             let (lo, hi) = crate::gear::plan::faces_overlap(s, re);
             (g * lo / re, g * hi / re)
         }
@@ -2165,12 +2166,12 @@ pub fn expected_gap(s: &Spec) -> (f64, f64) {
             } else {
                 10.0 * s.module
             };
-            let gamma = (s.module * f64::from(s.starts.max(1)) / d1).atan();
-            let g = 0.25 * (j + j2) * an.cos() * gamma.cos();
+            let gamma = det::atan(s.module * f64::from(s.starts.max(1)) / d1);
+            let g = 0.25 * (j + j2) * det::cos(an) * det::cos(gamma);
             (g, g)
         }
         Kind::BevelPlanetary => crate::gear::plan::bevel_planet::expected_gap(s),
-        _ => (0.0, j * an.cos()),
+        _ => (0.0, j * det::cos(an)),
     }
 }
 

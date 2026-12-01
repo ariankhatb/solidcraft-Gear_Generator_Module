@@ -3,6 +3,7 @@
 //! angle, close to a crown gear), where a plane section square to the axis runs far past the
 //! cones. Run with `--nocapture` for the numbers.
 
+use crate::math::det;
 use crate::gear::mesh3d::Solid;
 use crate::gear::mesh3d_tests::measure;
 use crate::gear::plan::{Kind, Op, Spec, Step, faces_of, plan};
@@ -33,7 +34,7 @@ pub(crate) fn flat_sets() -> Vec<(&'static str, Spec)> {
 /// Each member's pitch cone angle (radians).
 fn cones(s: &Spec) -> [f64; 2] {
     let sigma = s.shaft_angle.to_radians();
-    let d1 = sigma.sin().atan2(f64::from(s.teeth2) / f64::from(s.teeth) + sigma.cos());
+    let d1 = det::atan2(det::sin(sigma), f64::from(s.teeth2) / f64::from(s.teeth) + det::cos(sigma));
     [d1, sigma - d1]
 }
 
@@ -88,24 +89,24 @@ fn bevels_end_on_their_back_and_front_cones() {
     for (label, s) in sets {
         let p = plan(&s).unwrap_or_else(|e| panic!("{label}: {e}"));
         let m = s.module;
-        let ha = s.rack.addendum * m * if s.kind == Kind::SpiralBevel { s.spiral_angle.to_radians().cos() } else { 1.0 };
+        let ha = s.rack.addendum * m * if s.kind == Kind::SpiralBevel { det::cos(s.spiral_angle.to_radians()) } else { 1.0 };
         for (i, (body, delta)) in p.bodies.iter().zip(cones(&s)).enumerate() {
             let z = if i == 0 { s.teeth } else { s.teeth2 };
             let r = m * f64::from(z) / 2.0;
-            let re = r / delta.sin();
+            let re = r / det::sin(delta);
             let face = faces_of(&s, re)[i];
             let (heel, toe) = (face.heel, face.toe());
-            let h = re * delta.cos();
+            let h = re * det::cos(delta);
             let trims = body.steps.iter().filter(|st| matches!(st, Step::Revolve { op: Op::Intersect, .. })).count();
             assert_eq!(trims, 1, "{label} {}: {:?}", body.name, body.steps.len());
             let pts = Solid::new(body, 0.03 * m).material_points(0.1 * m);
             assert!(pts.len() > 1000, "{label} {}: {} points", body.name, pts.len());
-            let (sd, cd) = delta.sin_cos();
+            let (sd, cd) = det::sin_cos(delta);
             // Along the pitch element at each point's own azimuth.
-            let along = |q: &[f64; 3]| q[0].hypot(q[1]) * sd - (q[2] - h) * cd;
+            let along = |q: &[f64; 3]| det::hypot(q[0], q[1]) * sd - (q[2] - h) * cd;
             let most = pts.iter().map(along).fold(f64::MIN, f64::max);
-            let tip = pts.iter().map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
-            let want = heel / re * (r + ha * delta.cos());
+            let tip = pts.iter().map(|q| det::hypot(q[0], q[1])).fold(0.0, f64::max);
+            let want = heel / re * (r + ha * det::cos(delta));
             eprintln!(
                 "{label:<36} {:<12} δ {:5.1}°  tip Ø {:8.3} (r + ha·cos δ: {:8.3}, {:+.3}%)  most along the element {:8.3} of {:8.3}",
                 body.name,
@@ -317,12 +318,12 @@ fn dump_trim_scripts() {
         if std::env::var("FLAT_BLANK").as_deref() == Ok("cyl") {
             // Cylinders through the pitch circles at the heel and the toe instead of the cones.
             let sigma = s.shaft_angle.to_radians();
-            let d1 = sigma.sin().atan2(f64::from(s.teeth2) / f64::from(s.teeth) + sigma.cos());
+            let d1 = det::atan2(det::sin(sigma), f64::from(s.teeth2) / f64::from(s.teeth) + det::cos(sigma));
             let delta = if i == 0 { d1 } else { sigma - d1 };
             let r = s.module * f64::from(if i == 0 { s.teeth } else { s.teeth2 }) / 2.0;
-            let re = r / delta.sin();
+            let re = r / det::sin(delta);
             let b = s.face_width.min(0.45 * re);
-            let (rh, rt) = (r, (re - b) * delta.sin());
+            let (rh, rt) = (r, (re - b) * det::sin(delta));
             let (lo, hi, face) = (profile[0].y, profile[3].y, profile[profile.len() - 1].y);
             profile = [(0.0, lo), (rh, lo), (rh, hi), (rt, hi), (rt, face), (0.0, face)].iter().map(|q| crate::gear::geom::V2::new(q.0, q.1)).collect();
         }
@@ -373,7 +374,7 @@ fn rc_diff_bevels_stay_inside_their_tip_diameter() {
                     let tip = p.facts.iter().find(|f| f.label == want).unwrap_or_else(|| panic!("{label}: no {want}")).value / 2.0;
                     let pts = Solid::new(body, 0.03 * s.module).material_points(0.15 * s.module);
                     assert!(pts.len() > 200, "{label} {}: {} points", body.name, pts.len());
-                    let most = pts.iter().map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
+                    let most = pts.iter().map(|q| det::hypot(q[0], q[1])).fold(0.0, f64::max);
                     let over = most - tip;
                     if over > worst.0 {
                         worst = (over, format!("{label} {}", body.name));

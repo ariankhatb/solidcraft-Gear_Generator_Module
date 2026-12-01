@@ -1,3 +1,4 @@
+use crate::math::det;
 use super::*;
 use crate::gear::plan::plan;
 use std::time::Instant;
@@ -1254,7 +1255,7 @@ fn schematic_diameters_match_the_plan() {
         v_sub(ang.points[2], ang.points[0]),
     );
     let cos = v_dot(a1, a2) / (v_dot(a1, a1) * v_dot(a2, a2)).sqrt();
-    assert!((cos.acos().to_degrees() - 90.0).abs() < 1e-6);
+    assert!((det::acos(cos).to_degrees() - 90.0).abs() < 1e-6);
 }
 
 #[test]

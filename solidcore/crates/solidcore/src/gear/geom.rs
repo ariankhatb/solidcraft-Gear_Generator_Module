@@ -8,6 +8,7 @@
 //!
 //! Not upstream: SolidCraft's gear library.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 use std::ops::{Add, Mul, Neg, Sub};
 
@@ -32,16 +33,16 @@ impl V2 {
     }
     /// The point at radius `r` and polar angle `a` (radians, counter-clockwise from +x).
     pub fn polar(r: f64, a: f64) -> Self {
-        let (s, c) = a.sin_cos();
+        let (s, c) = det::sin_cos(a);
         Self { x: r * c, y: r * s }
     }
     /// The distance from the origin.
     pub fn len(self) -> f64 {
-        self.x.hypot(self.y)
+        det::hypot(self.x, self.y)
     }
     /// The polar angle (radians, counter-clockwise from +x).
     pub fn angle(self) -> f64 {
-        self.y.atan2(self.x)
+        det::atan2(self.y, self.x)
     }
     /// The dot product.
     pub fn dot(self, o: V2) -> f64 {
@@ -58,7 +59,7 @@ impl V2 {
     /// Turned counter-clockwise by `a` radians about the origin.
     #[must_use]
     pub fn rot(self, a: f64) -> Self {
-        let (s, c) = a.sin_cos();
+        let (s, c) = det::sin_cos(a);
         Self {
             x: self.x * c - self.y * s,
             y: self.x * s + self.y * c,
@@ -308,7 +309,7 @@ impl Seg {
 fn arc_steps(r: f64, sweep: f64, tol: f64) -> usize {
     let tol = tol.max(1e-6);
     let step = if r > tol {
-        2.0 * (1.0 - tol / r).clamp(-1.0, 1.0).acos()
+        2.0 * det::acos((1.0 - tol / r).clamp(-1.0, 1.0))
     } else {
         PI
     };
@@ -415,7 +416,7 @@ pub fn fit_profile(
         .into_iter()
         .chain(triples(&pts).scan(0.0, |sum, (a, b, c)| {
             let (u, v) = (b - a, c - b);
-            *sum += u.cross(v).atan2(u.dot(v)).abs();
+            *sum += det::atan2(u.cross(v), u.dot(v)).abs();
             Some(*sum)
         }))
         .collect();
@@ -454,7 +455,7 @@ pub fn fit_profile(
             .map(|j| {
                 let t = j as f64 / n as f64;
                 // Somewhat closer together at the ends, where the spline's free ends sag most.
-                let u = 0.6 * t + 0.4 * (1.0 - (PI * t).cos()) / 2.0;
+                let u = 0.6 * t + 0.4 * (1.0 - det::cos(PI * t)) / 2.0;
                 if j == 0 {
                     0.0
                 } else if j == n {
@@ -485,7 +486,7 @@ pub fn fit_profile(
         let sharpest = triples(&q)
             .map(|(a, b, c)| {
                 let (u, v) = (b - a, c - b);
-                u.cross(v).atan2(u.dot(v)).abs()
+                det::atan2(u.cross(v), u.dot(v)).abs()
             })
             .fold(0.0, f64::max);
         let mut curve = Vec::new();
@@ -625,10 +626,10 @@ pub fn inv_inv(v: f64) -> f64 {
         return 0.0;
     }
     // Cheng's starting guess, then Newton on tan a − a − v (derivative tan² a).
-    let mut a = (3.0 * v).cbrt() - 0.2 * v.powf(1.0 / 3.0) * v.powf(2.0 / 3.0).min(1.0);
+    let mut a = det::cbrt(3.0 * v) - 0.2 * det::powf(v, 1.0 / 3.0) * det::powf(v, 2.0 / 3.0).min(1.0);
     a = a.clamp(1e-6, 1.5);
     for _ in 0..50 {
-        let t = a.tan();
+        let t = det::tan(a);
         let f = t - a - v;
         let d = t * t;
         if d <= 0.0 {

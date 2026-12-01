@@ -1,3 +1,4 @@
+use crate::math::det;
 use std::f64::consts::PI;
 
 use super::*;
@@ -14,42 +15,42 @@ fn close(a: f64, b: f64, rel: f64) -> bool {
 fn iso_method_b(g: &Involute, eps_a: f64) -> (f64, f64) {
     let mn = g.module;
     let an = g.pressure_angle;
-    let bb = (g.helix.sin() * an.cos()).asin();
-    let zn = g.z() / (bb.cos().powi(2) * g.helix.cos());
+    let bb = det::asin(det::sin(g.helix) * det::cos(an));
+    let zn = g.z() / (det::powi(det::cos(bb), 2) * det::cos(g.helix));
     let x = g.shift;
     let hfp = g.rack.dedendum * mn;
     let rhofp = g.rack.root_radius * mn;
-    let e = PI / 4.0 * mn - hfp * an.tan() - (1.0 - an.sin()) * rhofp / an.cos();
+    let e = PI / 4.0 * mn - hfp * det::tan(an) - (1.0 - det::sin(an)) * rhofp / det::cos(an);
     let gg = rhofp / mn - hfp / mn + x;
     let h = 2.0 / zn * (PI / 2.0 - e / mn) - PI / 3.0;
     let mut th = PI / 6.0;
     for _ in 0..50 {
-        th = 2.0 * gg / zn * th.tan() - h;
+        th = 2.0 * gg / zn * det::tan(th) - h;
     }
-    let s_fn = mn * (zn * (PI / 3.0 - th).sin() + 3f64.sqrt() * (gg / th.cos() - rhofp / mn));
-    let rho_f = mn * (rhofp / mn + 2.0 * gg * gg / (th.cos() * (zn * th.cos().powi(2) - 2.0 * gg)));
+    let s_fn = mn * (zn * det::sin(PI / 3.0 - th) + 3f64.sqrt() * (gg / det::cos(th) - rhofp / mn));
+    let rho_f = mn * (rhofp / mn + 2.0 * gg * gg / (det::cos(th) * (zn * det::powi(det::cos(th), 2) - 2.0 * gg)));
     let dn = mn * zn;
-    let dbn = dn * an.cos();
+    let dbn = dn * det::cos(an);
     let dan = dn + 2.0 * (g.rack.addendum + x) * mn;
-    let ean = eps_a / bb.cos().powi(2);
+    let ean = eps_a / det::powi(det::cos(bb), 2);
     let den = 2.0
-        * ((((dan / 2.0).powi(2) - (dbn / 2.0).powi(2)).sqrt() - PI * mn * an.cos() * (ean - 1.0))
-            .powi(2)
-            + (dbn / 2.0).powi(2))
+        * (det::powi(((det::powi(dan / 2.0, 2) - det::powi(dbn / 2.0, 2)).sqrt() - PI * mn * det::cos(an) * (ean - 1.0))
+            , 2)
+            + det::powi(dbn / 2.0, 2))
         .sqrt();
-    let aen = (dbn / den).acos();
-    let ge = (0.5 * PI + 2.0 * an.tan() * x) / zn + inv(an) - inv(aen);
+    let aen = det::acos(dbn / den);
+    let ge = (0.5 * PI + 2.0 * det::tan(an) * x) / zn + inv(an) - inv(aen);
     let afen = aen - ge;
     let h_fe = 0.5
         * mn
-        * ((ge.cos() - ge.sin() * afen.tan()) * den / mn
-            - zn * (PI / 3.0 - th).cos()
-            - gg / th.cos()
+        * ((det::cos(ge) - det::sin(ge) * det::tan(afen)) * den / mn
+            - zn * det::cos(PI / 3.0 - th)
+            - gg / det::cos(th)
             + rhofp / mn);
-    let yf = 6.0 * h_fe / mn * afen.cos() / ((s_fn / mn).powi(2) * an.cos());
+    let yf = 6.0 * h_fe / mn * det::cos(afen) / (det::powi(s_fn / mn, 2) * det::cos(an));
     let l = s_fn / h_fe;
     let qs = s_fn / (2.0 * rho_f);
-    let ys = (1.2 + 0.13 * l) * qs.powf(1.0 / (1.21 + 2.3 / l));
+    let ys = (1.2 + 0.13 * l) * det::powf(qs, 1.0 / (1.21 + 2.3 / l));
     (yf, ys)
 }
 
@@ -204,7 +205,7 @@ fn pair_rating_by_hand() {
     let p = plan(&s).unwrap();
     // Ft = 2000 T / d1 = 2000 · 50 / 40.
     assert!((fact(&p, "tangential force Ft (N)") - 2500.0).abs() < 1e-9);
-    assert!((fact(&p, "radial force Fr (N)") - 2500.0 * 20f64.to_radians().tan()).abs() < 1e-6);
+    assert!((fact(&p, "radial force Fr (N)") - 2500.0 * det::tan(20f64.to_radians())).abs() < 1e-6);
     let v = PI * 40.0 * 1500.0 / 60_000.0;
     assert!((fact(&p, "pitch line velocity (m/s)") - v).abs() < 1e-9);
     // KV Method C, grade 7 spur: 1 + (K1/(KA·Ft/b) + K2)·z1·v/100·√(u²/(1+u²)).
@@ -366,8 +367,8 @@ fn worm_efficiency_and_self_locking() {
     // Efficiency is tan γ / tan(γ + ρ') with ρ' = atan(μ / cos αn).
     let (g, an, mu) = (10f64.to_radians(), 20f64.to_radians(), 0.05);
     let (eta, back) = worm_efficiency(g, an, mu);
-    let rho = (mu / an.cos()).atan();
-    assert!((eta - g.tan() / (g + rho).tan()).abs() < 0.01);
+    let rho = det::atan(mu / det::cos(an));
+    assert!((eta - det::tan(g) / det::tan(g + rho)).abs() < 0.01);
     assert!(back < eta && back > 0.0);
     // A single-start worm with a large diameter locks.
     let (_, back) = worm_efficiency(3f64.to_radians(), an, 0.08);

@@ -2,6 +2,7 @@
 //! pitches (a whole input turn for the cycloidal drive) no pair overlaps and the flanks stay in
 //! contact (or a backlash apart). Run with `--nocapture` for the numbers of every case.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Region, V2};
@@ -81,7 +82,7 @@ fn pair_row(label: &str, s: &Spec) -> Row {
     let (a, b) = (member(&p.preview[0], s.module), member(&p.preview[1], s.module));
     let stat = run(&a, &b, 0.0, 2.0 * TAU / f64::from(s.teeth), STEPS);
     let aw = fact(&p, "working pressure angle").to_radians();
-    Row { label: format!("pair {label}"), m: s.module, stat, want_gap: s.backlash * aw.cos(), warnings: p.warnings }
+    Row { label: format!("pair {label}"), m: s.module, stat, want_gap: s.backlash * det::cos(aw), warnings: p.warnings }
 }
 
 #[test]
@@ -156,8 +157,8 @@ fn planetary_rows(label: &str, s: &Spec) -> [Row; 2] {
             }
         }
     }
-    let at = (s.pressure_angle.to_radians().tan() / s.helix.to_radians().cos()).atan();
-    let want = s.backlash * at.cos();
+    let at = det::atan(det::tan(s.pressure_angle.to_radians()) / det::cos(s.helix.to_radians()));
+    let want = s.backlash * det::cos(at);
     [
         Row { label: format!("planetary {label} sun-planet"), m: s.module, stat: sp.unwrap(), want_gap: want, warnings: p.warnings.clone() },
         Row { label: format!("planetary {label} planet-ring"), m: s.module, stat: pr.unwrap(), want_gap: want, warnings: p.warnings },
@@ -249,7 +250,7 @@ fn internal_row(zr: u32, zp: u32, xr: f64, xp: f64, helix: f64, backlash: f64) -
         label: format!("internal {zr} pinion {zp} x {xr}/{xp} helix {helix} backlash {backlash}"),
         m: s.module,
         stat,
-        want_gap: backlash * mesh.working_pressure_angle.cos(),
+        want_gap: backlash * det::cos(mesh.working_pressure_angle),
         warnings: p.warnings,
     };
     (row, flagged)
@@ -310,7 +311,7 @@ fn rack_row(zp: u32, xp: f64, xr: f64, helix: f64, backlash: f64) -> Row {
         label: format!("rack pinion {zp} x {xp} rack x {xr} helix {helix} backlash {backlash}"),
         m: s.module,
         stat,
-        want_gap: backlash * pinion.alpha_t().cos(),
+        want_gap: backlash * det::cos(pinion.alpha_t()),
         warnings: p.warnings,
     }
 }

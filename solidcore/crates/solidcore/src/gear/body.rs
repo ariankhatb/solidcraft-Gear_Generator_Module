@@ -18,6 +18,7 @@
 //! dedendum grows by δ / m, the root fillet with it). Bores and shafts are not compensated.
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::gear::axes::num;
@@ -67,8 +68,8 @@ impl Spec {
         if !(self.xy_compensation > 0.0) {
             return 0.0;
         }
-        let at = (self.pressure_angle.to_radians().tan() / helix_deg.to_radians().cos()).atan();
-        2.0 * self.xy_compensation / at.cos()
+        let at = det::atan(det::tan(self.pressure_angle.to_radians()) / det::cos(helix_deg.to_radians()));
+        2.0 * self.xy_compensation / det::cos(at)
     }
     /// Gear 2's backlash (its own, or gear 1's when it has none of its own).
     pub fn backlash_of2(&self) -> f64 {
@@ -237,7 +238,7 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
     if s.kind.involute() && s.kind != Kind::Spline {
         // As `plan::check` does for the rack itself: the cutter must still have a tip with the
         // deeper root the clearance, the compensation and the elephant-foot relief ask for.
-        let tan = s.pressure_angle.to_radians().tan();
+        let tan = det::tan(s.pressure_angle.to_radians());
         let dedendum = s.rack_eff().dedendum + s.elephant_foot / m;
         if PI / 4.0 - dedendum * tan < 0.01 {
             return Err(format!(
@@ -247,7 +248,7 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
             ));
         }
         let widest = s.backlash.max(s.backlash_of2())
-            + 2.0 * (s.xy_compensation + s.elephant_foot) / s.pressure_angle.to_radians().cos().max(0.1) / s.helix.to_radians().cos().abs().max(0.17);
+            + 2.0 * (s.xy_compensation + s.elephant_foot) / det::cos(s.pressure_angle.to_radians()).max(0.1) / det::cos(s.helix.to_radians()).abs().max(0.17);
         if widest >= PI * m / 4.0 {
             return Err(format!(
                 "backlash, horizontal-expansion compensation and elephant-foot relief together must thin the teeth by less than a quarter of the pitch ({} mm)",
@@ -368,7 +369,7 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
         extra: crate::gear::equations::Vars::default(),
     });
     let outline = teeth_outline(f, g.teeth, phase);
-    let twist_total = face * g.helix.tan() / g.r();
+    let twist_total = face * det::tan(g.helix) / g.r();
     if s.crowning > 0.0 {
         if twist_total != 0.0 || herringbone {
             p.warn(format!("{who}: crowning is only built on straight teeth; left out"));
@@ -394,7 +395,7 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
     if s.elephant_foot > 0.0 {
         let e = s.elephant_foot;
         let mut inner = *g;
-        inner.backlash += 2.0 * e / g.alpha_t().cos();
+        inner.backlash += 2.0 * e / det::cos(g.alpha_t());
         inner.tip_shortening += e;
         inner.rack.dedendum += e / g.module;
         let mut fi = external_flank(&inner);
@@ -656,7 +657,7 @@ fn shaft_end(sh: &Shaft, base: f64, dir: f64, buried: f64, reach: f64, steps: &m
             let hex = Bore { kind: BoreKind::Hex, diameter: af, ..Bore::default() };
             match hex.outline() {
                 Some(o) if af < 0.999 * d && af / 2.0 > 1.05 * reach && af > 0.3 * d => {
-                    let corner = af / 2.0 / (PI / 6.0).cos();
+                    let corner = af / 2.0 / det::cos(PI / 6.0);
                     let (z0, h) = span(len);
                     steps.push(cut(Region { outer: vec![Outline::circle(V2::ZERO, 1.2 * r.max(corner) + 0.1)], holes: vec![o] }, z0, h));
                 }
@@ -786,12 +787,12 @@ pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Pl
             continue;
         }
         let size = c.size.min(0.8 * (m.tip - inner));
-        let depth = (size * c.angle.to_radians().tan()).min(0.5 * depth_left);
+        let depth = (size * det::tan(c.angle.to_radians())).min(0.5 * depth_left);
         if !(size > 1e-6 && depth > 1e-6) {
             p.warn(format!("{who}: no room for the {side} tooth chamfer; left out"));
             continue;
         }
-        if size < c.size || depth < 0.999 * size * c.angle.to_radians().tan() {
+        if size < c.size || depth < 0.999 * size * det::tan(c.angle.to_radians()) {
             p.warn(format!("{who}: the {side} tooth chamfer is cut down to {} × {} mm to fit", num(size), num(depth)));
         }
         depth_left -= depth;
@@ -839,7 +840,7 @@ pub(crate) fn pockets(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Plan)
 /// A frame (in the body's) with z pointing out from the axis at angle `a` in the plane z = `zc`,
 /// and y along the body's +z.
 fn radial_frame(a: f64, zc: f64) -> Frame {
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = det::sin_cos(a);
     Frame { origin: [0.0, 0.0, zc], x: [-sn, cs, 0.0], z: [cs, sn, 0.0] }
 }
 
@@ -962,7 +963,7 @@ pub(crate) fn ring_chamfers(s: &Spec, tip: f64, outer: f64, face: f64, steps: &m
             continue;
         }
         let size = c.size.min(0.8 * (outer - tip));
-        let depth = (size * c.angle.to_radians().tan()).min(0.5 * depth_left);
+        let depth = (size * det::tan(c.angle.to_radians())).min(0.5 * depth_left);
         if !(size > 1e-6 && depth > 1e-6 && tip > 0.0) {
             p.warn(format!("{who}: no room for the {side} tooth chamfer; left out"));
             continue;

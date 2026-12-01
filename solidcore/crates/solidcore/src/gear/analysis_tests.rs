@@ -1,5 +1,6 @@
 //! Drivetrain analysis: ratios and paths between members, the drive table, stages, mesh checks.
 
+use crate::math::det;
 use std::f64::consts::TAU;
 
 use crate::gear::V2;
@@ -76,7 +77,7 @@ fn a_compound_train_gives_every_ratio_its_path_and_stages() {
     assert_eq!(r.path[0].teeth, Some((20, 30)));
     assert_eq!(r.path[1].teeth, Some((15, 20)), "across the compound: gear 3 drives gear 4");
     assert!(close(r.path.iter().map(|s| s.ratio).product(), r.ratio));
-    assert!(close(r.efficiency, 0.99f64.powi(7)));
+    assert!(close(r.efficiency, det::powi(0.99f64, 7)));
     // Backwards: the inverse.
     let back = ratio_between(&p.assembly, g(9), g(0)).unwrap();
     assert!(close(back.ratio * r.ratio, 1.0));
@@ -106,7 +107,7 @@ fn the_drive_table_gives_speed_torque_and_power_at_every_member() {
         let st = &table[g(k)];
         assert!(st.reached && !st.locked, "{st:?}");
         assert!(close(st.rpm, 100.0 * wk), "gear {}: {}", k + 1, st.rpm);
-        let eff = 0.99f64.powi(st.path.len() as i32);
+        let eff = det::powi(0.99f64, st.path.len() as i32);
         assert!(close(st.efficiency, eff));
         assert!(close(st.power, p_in * eff));
         // Torque grows with the reduction and is signed as the turn.
@@ -115,7 +116,7 @@ fn the_drive_table_gives_speed_torque_and_power_at_every_member() {
     // Overridden: every mesh 0.9.
     let e = Efficiencies { per_link: (0..p.assembly.links.len()).map(|k| (k, 0.9)).collect(), ..Efficiencies::default() };
     let table = drive_table(&p.assembly, g(0), 100.0, 2.0, &e);
-    assert!(close(table[g(9)].efficiency, 0.9f64.powi(7)));
+    assert!(close(table[g(9)].efficiency, det::powi(0.9f64, 7)));
 }
 
 #[test]
@@ -261,7 +262,7 @@ fn a_rack_travels_its_pitch_circumference_per_turn() {
 fn worm_efficiency_and_self_locking() {
     // 1 start, q = 10: λ = 5.71°, μ 0.05: about 65 % forward, back-drivable.
     let w = Efficiencies::default().worm(1);
-    assert!(close(w.lead_angle, 0.1f64.atan().to_degrees()));
+    assert!(close(w.lead_angle, det::atan(0.1f64).to_degrees()));
     assert!((w.forward - 0.649).abs() < 0.002, "{w:?}");
     assert!(!w.self_locking && w.back > 0.4);
     // 2° lead: self-locking.

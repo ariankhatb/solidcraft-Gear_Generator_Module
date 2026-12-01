@@ -42,6 +42,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -521,7 +522,7 @@ pub fn relation_of(angle: f64, offset: f64) -> Relation {
     } else {
         0.0
     };
-    let parallel = angle.to_radians().sin().abs() < 1e-6;
+    let parallel = det::sin(angle.to_radians()).abs() < 1e-6;
     match (parallel, e < 1e-6) {
         (true, true) => Relation::Coincident,
         (true, false) => Relation::Parallel {
@@ -738,7 +739,7 @@ pub fn auto_kind(relation: &Relation, sizes: &Simple) -> Vec<(Kind, &'static str
             let ec = dbig / 2.0 * (1.0 + 1.0 / ur);
             // (Within about ±15 % of touching in full, none past ±45 %; never where a hypoid is natural.)
             let c_size = if sized {
-                1.0 - smooth((e / ec).ln().abs(), 0.15, 0.6)
+                1.0 - smooth(det::ln(e / ec).abs(), 0.15, 0.6)
             } else {
                 1.0
             } * smooth(q, 0.3, 0.45);
@@ -768,7 +769,7 @@ pub fn auto_kind(relation: &Relation, sizes: &Simple) -> Vec<(Kind, &'static str
                 _ => 0.0,
             };
             let w_size = match (d1, d2) {
-                (Some(a), Some(b)) => 1.0 - smooth((2.0 * e / (a + b)).ln().abs(), 0.1, 0.4),
+                (Some(a), Some(b)) => 1.0 - smooth(det::ln(2.0 * e / (a + b)).abs(), 0.1, 0.4),
                 // The worm's circle alone: the wheel is what is left of twice the offset.
                 (Some(a), None) if u.is_none() => smooth((2.0 * e - a) / a, 1.5, 2.5),
                 _ if sized => smooth(q, 0.45, 0.55) * (1.0 - smooth(q, 0.9, 1.3)),
@@ -942,7 +943,7 @@ fn modules(pin: Option<f64>, lo: f64, hi: f64, printable: bool) -> Vec<(f64, boo
         let want = 0.5 * (lo + hi);
         if let Some(m) = all
             .into_iter()
-            .min_by(|a, b| (a / want).ln().abs().total_cmp(&(b / want).ln().abs()))
+            .min_by(|a, b| det::ln(a / want).abs().total_cmp(&det::ln(b / want).abs()))
         {
             v.push((m, false));
         }
@@ -969,7 +970,7 @@ fn counts(ratio: f64, want: u32, least: u32, pin: Option<u32>) -> (u32, u32) {
             continue;
         }
         let z2 = z2.max(3);
-        let err = (f64::from(z2) / f64::from(z1) / ratio).ln().abs();
+        let err = det::ln(f64::from(z2) / f64::from(z1) / ratio).abs();
         let score = 400.0 * err
             + 0.02 * (f64::from(z1) - f64::from(want)).abs()
             + if gcd(z1, z2) == 1 { 0.0 } else { 0.05 };
@@ -1209,7 +1210,7 @@ fn single(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let s = c.s;
     let helix = c.signed_helix(kind);
     c.spec.helix = helix;
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let zlo = zmin(&c.spec, helix).min(s.teeth.unwrap_or(u32::MAX));
     let ha = c.spec.rack_eff().addendum;
     let pitch = move |m: f64, z: u32| m * f64::from(z) / cb;
@@ -1345,7 +1346,7 @@ fn pair(c: &mut Ctx) -> Result<(), String> {
     if s.herringbone && helix == 0.0 {
         c.note("herringbone needs a helix angle: give one, or the pair is built spur");
     }
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let (d1, d2) = (
         s.pitch_diameter.filter(|d| *d > 0.0),
         s.pitch_diameter2.filter(|d| *d > 0.0),
@@ -1395,7 +1396,7 @@ fn pair(c: &mut Ctx) -> Result<(), String> {
                     }
                 });
                 let score = 100.0 * (got - d).abs() / d
-                    + 40.0 * (f64::from(z2) / f64::from(z1) / ratio).ln().abs()
+                    + 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                     + 0.03 * (f64::from(z1.min(z2)) - 24.0).max(0.0)
                     + if second { 0.3 } else { 0.0 }
                     + if gcd(z1, z2) == 1 { 0.0 } else { 0.02 }
@@ -1551,7 +1552,7 @@ fn goal_for(c: &Ctx, ratio: f64, tol: f64, cd: f64, od: f64, helix: f64, lo: f64
 /// `a` exactly ([`design::suggest`], then [`axes::solve`]'s pair as the fallback).
 fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
     let s = c.s;
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let zlo = zmin(&c.spec, helix);
     if s.exact {
         if let (Some(d1), Some(d2)) = (s.pitch_diameter, s.pitch_diameter2) {
@@ -1607,7 +1608,7 @@ fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
                     0.0
                 }
             });
-            40.0 * (g.ratio / ratio).ln().abs()
+            40.0 * det::ln(g.ratio / ratio).abs()
                 + 0.05 * (small - 24.0).max(0.0)
                 + 0.3 * (g.shift.abs() + g.shift2.abs())
                 + if ISO54_SERIES_2.contains(&g.module) {
@@ -1685,7 +1686,7 @@ fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
 
 fn internal(c: &mut Ctx) -> Result<(), String> {
     let s = c.s;
-    let cb = c.spec.helix.to_radians().cos();
+    let cb = det::cos(c.spec.helix.to_radians());
     let rack = c.spec.rack_eff();
     let rim_k = if c.spec.rim > 0.0 { None } else { Some(3.0) };
     let rim_mm = c.spec.rim;
@@ -1794,7 +1795,7 @@ fn internal(c: &mut Ctx) -> Result<(), String> {
 fn planetary(c: &mut Ctx) -> Result<(), String> {
     let s = c.s;
     let helix = c.spec.helix;
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let n = s.planets.unwrap_or(c.spec.planets).clamp(1, 24);
     c.spec.planets = n;
     let (ds, dp, dr) = (
@@ -1890,12 +1891,12 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
                 let mt = m / cb;
                 let a = mt * f64::from(zs + zp) / 2.0;
                 let ra_p = mt * f64::from(zp) / 2.0 + ha * m;
-                if n > 1 && 2.0 * a * (PI / f64::from(n)).sin() <= 2.0 * ra_p + 0.5 * m {
+                if n > 1 && 2.0 * a * det::sin(PI / f64::from(n)) <= 2.0 * ra_p + 0.5 * m {
                     continue;
                 }
                 let even = (zs + zr).is_multiple_of(n);
                 let got = 1.0 + f64::from(zr) / f64::from(zs);
-                let mut score = 40.0 * (got / ratio).ln().abs()
+                let mut score = 40.0 * det::ln(got / ratio).abs()
                     + if even { 0.0 } else { 3.0 }
                     + if second { 0.3 } else { 0.0 };
                 for (have, want) in size_of(m, zs, zp) {
@@ -1969,7 +1970,7 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
 fn rack(c: &mut Ctx) -> Result<(), String> {
     let s = c.s;
     let helix = c.spec.helix;
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let zlo = zmin(&c.spec, helix);
     let base = c.same.then_some((c.base.module, c.base.teeth));
     if let Some(d) = s.pitch_diameter.filter(|d| *d > 0.0) {
@@ -2043,7 +2044,7 @@ fn rack(c: &mut Ctx) -> Result<(), String> {
 /// Pitch cone angles of a bevel pair (radians), or None where the builder refuses them.
 fn cones(sigma_deg: f64, z1: f64, z2: f64) -> Option<(f64, f64)> {
     let sigma = sigma_deg.to_radians();
-    let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
+    let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
     let d2 = sigma - d1;
     let ok = |d: f64| (2.0..=85.0).contains(&d.to_degrees());
     (ok(d1) && ok(d2)).then_some((d1, d2))
@@ -2087,9 +2088,9 @@ fn bevel(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let target = d1.or_else(|| d2.map(|d| d / ratio)).or_else(|| {
         s.cone_distance
             .filter(|r| *r > 0.0)
-            .map(|re| 2.0 * re * dl1.sin())
+            .map(|re| 2.0 * re * det::sin(dl1))
     });
-    let zl = (14.0 * dl1.cos()).ceil().max(6.0) as u32;
+    let zl = (14.0 * det::cos(dl1)).ceil().max(6.0) as u32;
     let base = c
         .same
         .then_some((c.base.module, c.base.teeth, c.base.teeth2));
@@ -2116,7 +2117,7 @@ fn bevel(c: &mut Ctx, kind: Kind) -> Result<(), String> {
                 let got = m * f64::from(z1);
                 let stay = base.is_some_and(|b| (b.0 - m).abs() < 1e-12 && b.1 == z1 && b.2 == z2);
                 let score = 100.0 * (got - d).abs() / d
-                    + 40.0 * (f64::from(z2) / f64::from(z1) / ratio).ln().abs()
+                    + 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                     + 0.03 * (f64::from(z1) - 24.0).max(0.0)
                     + 0.1 * (16.0 - f64::from(z1)).max(0.0)
                     + if second { 0.3 } else { 0.0 }
@@ -2153,7 +2154,7 @@ fn bevel(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let (z1, z2) = (f64::from(c.spec.teeth), f64::from(c.spec.teeth2));
     let (dl1, dl2) = cones(sigma, z1, z2).ok_or("the tooth counts make a cone over 85°")?;
     let m = c.spec.module;
-    let re = m * z1 / 2.0 / dl1.sin();
+    let re = m * z1 / 2.0 / det::sin(dl1);
     c.face(0.3 * re);
     c.row("module", m, Unit::None);
     c.row("pinion teeth", z1, Unit::None);
@@ -2243,9 +2244,9 @@ fn bevel_planetary(c: &mut Ctx) -> Result<(), String> {
     let target = d1.or_else(|| d2.map(|d| d / ratio)).or_else(|| {
         s.cone_distance
             .filter(|r| *r > 0.0)
-            .map(|re| 2.0 * re * dl1.sin())
+            .map(|re| 2.0 * re * det::sin(dl1))
     });
-    let zl = (14.0 * dl1.cos()).ceil().max(6.0) as u32;
+    let zl = (14.0 * det::cos(dl1)).ceil().max(6.0) as u32;
     let base = c
         .same
         .then_some((c.base.module, c.base.teeth, c.base.teeth2));
@@ -2279,7 +2280,7 @@ fn bevel_planetary(c: &mut Ctx) -> Result<(), String> {
             let Ok(g) = bevel_planet::geometry(&cand) else {
                 continue;
             };
-            let mut score = 40.0 * (f64::from(z2) / f64::from(z1) / ratio).ln().abs()
+            let mut score = 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                 + 2.0 * (g.sigma.to_degrees() - sigma).abs()
                 + if second { 0.3 } else { 0.0 };
             if mode != BevelPlanetMode::Single && !(z1 + g.z_far).is_multiple_of(n) {
@@ -2433,8 +2434,8 @@ fn hypoid(c: &mut Ctx) -> Result<(), String> {
     {
         c.spec.bore2.diameter = 0.4 * ring;
     }
-    let dl2 = (ratio * sigma.to_radians().sin()).atan2(1.0 + ratio * sigma.to_radians().cos());
-    let cone = ring / 2.0 / dl2.sin();
+    let dl2 = det::atan2(ratio * det::sin(sigma.to_radians()), 1.0 + ratio * det::cos(sigma.to_radians()));
+    let cone = ring / 2.0 / det::sin(dl2);
     c.face(0.3 * cone);
     // An offset this large for the ring gear unwinds its spiral (under
     // `hypoid::LEAST_RING_SPIRAL`): unless the spiral angle was given, a steeper pinion spiral
@@ -2508,7 +2509,7 @@ fn crossed(c: &mut Ctx) -> Result<(), String> {
     });
     c.spec.helix = b1;
     let b2 = sigma - b1;
-    let (cb1, cb2) = (b1.to_radians().cos(), b2.to_radians().cos());
+    let (cb1, cb2) = (det::cos(b1.to_radians()), det::cos(b2.to_radians()));
     let ratio = s
         .ratio
         .or(match (s.pitch_diameter, s.pitch_diameter2) {
@@ -2557,7 +2558,7 @@ fn crossed(c: &mut Ctx) -> Result<(), String> {
                     continue;
                 }
                 let stay = base.is_some_and(|b| (b.0 - m).abs() < 1e-12 && b.1 == z1 && b.2 == z2);
-                let score = 40.0 * (f64::from(z2) / f64::from(z1) / ratio).ln().abs()
+                let score = 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                     + 0.5 * gap.abs()
                     + 0.03 * (f64::from(z1.min(z2)) - 24.0).max(0.0)
                     + if second { 0.15 } else { 0.0 }
@@ -2665,10 +2666,10 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
             modules(s.module, d / zw / 1.3, d / zw * 1.3, s.printable)
                 .into_iter()
                 .min_by(|x, y| {
-                    (x.0 * zw / d)
-                        .ln()
+                    det::ln((x.0 * zw / d)
+                        )
                         .abs()
-                        .total_cmp(&(y.0 * zw / d).ln().abs())
+                        .total_cmp(&det::ln(y.0 * zw / d).abs())
                 })
                 .map_or(d / zw, |x| x.0)
         };
@@ -2699,10 +2700,10 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
         c.spec.module = modules(None, d / 14.0, d / 8.0, s.printable)
             .into_iter()
             .min_by(|x, y| {
-                (d / x.0 / 10.0)
-                    .ln()
+                det::ln((d / x.0 / 10.0)
+                    )
                     .abs()
-                    .total_cmp(&(d / y.0 / 10.0).ln().abs())
+                    .total_cmp(&det::ln(d / y.0 / 10.0).abs())
             })
             .map_or(d / 10.0, |x| x.0);
     }
@@ -2741,7 +2742,7 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
     c.versus("centre distance", a, (d1 + m * zw) / 2.0 + c.spec.shift * m);
     c.row(
         "lead angle",
-        (f64::from(c.spec.starts) * m / d1).atan().to_degrees(),
+        det::atan(f64::from(c.spec.starts) * m / d1).to_degrees(),
         Unit::Deg,
     );
     c.row("face width", c.spec.face_width, Unit::Mm);
@@ -2893,7 +2894,7 @@ fn wrapped(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let (lo, hi) = if chain { (6, 250) } else { (6, 400) };
     let from_d = |d: f64| -> u32 {
         let z = if chain {
-            PI / (pitch / d).clamp(-1.0, 1.0).asin()
+            PI / det::asin((pitch / d).clamp(-1.0, 1.0))
         } else {
             PI * d / pitch
         };
@@ -2901,7 +2902,7 @@ fn wrapped(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     };
     let dia = |z: u32| {
         if chain {
-            pitch / (PI / f64::from(z)).sin()
+            pitch / det::sin(PI / f64::from(z))
         } else {
             f64::from(z) * pitch / PI
         }
@@ -3283,7 +3284,7 @@ pub fn measures(spec: &Spec) -> Simple {
             } else {
                 s.teeth + 2 * s.teeth2
             };
-            let mt = s.module / s.helix.to_radians().cos();
+            let mt = s.module / det::cos(s.helix.to_radians());
             o.ratio = Some(1.0 + f64::from(zr) / f64::from(s.teeth));
             o.planets = Some(s.planets);
             o.pitch_diameter = Some(mt * f64::from(s.teeth));
@@ -3298,7 +3299,7 @@ pub fn measures(spec: &Spec) -> Simple {
             o.offset = Some(0.0);
         }
         Kind::Rack => {
-            let mt = s.module / s.helix.to_radians().cos();
+            let mt = s.module / det::cos(s.helix.to_radians());
             o.length = Some(PI * mt * f64::from(s.rack_teeth.max(1)));
             o.pitch_diameter = Some(mt * f64::from(s.teeth));
             o.teeth = Some(s.teeth);
@@ -3311,7 +3312,7 @@ pub fn measures(spec: &Spec) -> Simple {
             o.pitch_diameter = Some(s.module * f64::from(s.teeth));
             o.pitch_diameter2 = Some(s.module * f64::from(s.teeth2));
             if let Some((d1, _)) = cones(s.shaft_angle, f64::from(s.teeth), f64::from(s.teeth2)) {
-                o.cone_distance = Some(s.module * f64::from(s.teeth) / 2.0 / d1.sin());
+                o.cone_distance = Some(s.module * f64::from(s.teeth) / 2.0 / det::sin(d1));
             }
             o.teeth = Some(s.teeth);
             o.module = Some(s.module);
@@ -3386,7 +3387,7 @@ pub fn measures(spec: &Spec) -> Simple {
             let dia = |z: u32| {
                 if s.kind == Kind::Sprocket {
                     let (_, p, ..) = crate::gear::plan::extras::chain_of(s);
-                    p / (PI / f64::from(z)).sin()
+                    p / det::sin(PI / f64::from(z))
                 } else {
                     f64::from(z) * crate::gear::plan::extras::belt_of(s).pitch / PI
                 }
@@ -4168,7 +4169,7 @@ pub fn schematic(spec: &Spec) -> Schematic {
                 let j = b.add(
                     &format!("planet {}", k + 1),
                     2,
-                    at([a * th.cos(), a * th.sin(), 0.0]),
+                    at([a * det::cos(th), a * det::sin(th), 0.0]),
                     2.0 * planet.r(),
                     pp,
                 );
@@ -4234,7 +4235,7 @@ pub fn schematic(spec: &Spec) -> Schematic {
                 Frame {
                     origin: [o[0] + e, o[1], o[2]],
                     x: [-1.0, 0.0, 0.0],
-                    z: [0.0, sigma.sin(), sigma.cos()],
+                    z: [0.0, det::sin(sigma), det::cos(sigma)],
                 },
                 2.0 * g2.r(),
                 p2,
@@ -4309,8 +4310,8 @@ pub fn schematic(spec: &Spec) -> Schematic {
                     Part {
                         role: Role::Body,
                         shape: Shape::Offset {
-                            x: pc * t.cos(),
-                            y: pc * t.sin(),
+                            x: pc * det::cos(t),
+                            y: pc * det::sin(t),
                             r: pr,
                             z0: 0.0,
                             z1: s.face_width,
@@ -4429,8 +4430,8 @@ pub fn schematic(spec: &Spec) -> Schematic {
             let r1 = pinion.r();
             // The undercut limit (FaceGear::undercut_radius without its cutter).
             let top = s.rack.addendum * m;
-            let rw = (pinion.rb().powi(2) / (r1 - top).max(1e-9))
-                .max(pinion.rb() / 8f64.to_radians().cos());
+            let rw = (det::powi(pinion.rb(), 2) / (r1 - top).max(1e-9))
+                .max(pinion.rb() / det::cos(8f64.to_radians()));
             let r_min = rw * f64::from(s.teeth2) / f64::from(s.teeth);
             let ri = if s.inner_diameter > 0.0 {
                 (s.inner_diameter / 2.0).max(r_min)
@@ -4530,8 +4531,8 @@ pub fn schematic(spec: &Spec) -> Schematic {
             let c1: Vec<[f64; 3]> = (0..120)
                 .map(|i| {
                     let t = TAU * f64::from(i) / 120.0;
-                    let r = sb * m / (1.0 - e * e * t.cos().powi(2)).max(1e-12).sqrt();
-                    [r * t.cos(), r * t.sin(), z]
+                    let r = sb * m / (1.0 - e * e * det::powi(det::cos(t), 2)).max(1e-12).sqrt();
+                    [r * det::cos(t), r * det::sin(t), z]
                 })
                 .collect();
             let c2: Vec<[f64; 3]> = curve2.iter().map(|q| [q[0] * m, q[1] * m, z]).collect();
@@ -4584,12 +4585,12 @@ fn bevel_schematic(b: &mut Build) {
     let o = s.origin;
     let sigma = s.shaft_angle.to_radians();
     let (z1, z2) = (f64::from(s.teeth), f64::from(s.teeth2));
-    let d1 = sigma.sin().atan2(z2 / z1 + sigma.cos());
+    let d1 = det::atan2(det::sin(sigma), z2 / z1 + det::cos(sigma));
     let d2 = sigma - d1;
     let m = s.module;
     let (r1, r2) = (m * z1 / 2.0, m * z2 / 2.0);
-    let re = r1 / d1.sin();
-    let (h1, h2) = (re * d1.cos(), re * d2.cos());
+    let re = r1 / det::sin(d1);
+    let (h1, h2) = (re * det::cos(d1), re * det::cos(d2));
     // Each member's teeth run from its toe to its heel along the pitch cone (gear 2's own face
     // width and heel offset, as the plan builds them).
     let faces = crate::gear::plan::faces_of(s, re);
@@ -4599,7 +4600,7 @@ fn bevel_schematic(b: &mut Build) {
     } else {
         0.0
     };
-    let mn = m * spiral.cos();
+    let mn = m * det::cos(spiral);
     let member =
         |r: f64, h: f64, delta: f64, sign: f64, face: crate::gear::plan::ConeFace| -> Vec<Part> {
             let shift = sign * s.shift;
@@ -4611,8 +4612,8 @@ fn bevel_schematic(b: &mut Build) {
             // distance, on z = 0).
             let (z0, z1) = (h * (1.0 - face.heel / re), h * (1.0 - face.toe() / re));
             let cone = |rr: f64, role: Role| {
-                let apex = rr / delta.tan();
-                let at = |z: f64| (rr - z * delta.tan()).max(0.0);
+                let apex = rr / det::tan(delta);
+                let at = |z: f64| (rr - z * det::tan(delta)).max(0.0);
                 Part {
                     role,
                     shape: Shape::Cone {
@@ -4627,8 +4628,8 @@ fn bevel_schematic(b: &mut Build) {
             };
             vec![
                 cone(r, Role::Pitch),
-                cone(r + ha.max(0.0) * delta.cos(), Role::Tip),
-                cone((r - hf * delta.cos()).max(0.0), Role::Root),
+                cone(r + ha.max(0.0) * det::cos(delta), Role::Tip),
+                cone((r - hf * det::cos(delta)).max(0.0), Role::Root),
             ]
         };
     let mut p1 = member(r1, h1, d1, 1.0, faces[0]);
@@ -4644,11 +4645,11 @@ fn bevel_schematic(b: &mut Build) {
         }
     }
     let apex = [o[0], o[1], o[2] + h1];
-    let ax2 = [-sigma.sin(), 0.0, sigma.cos()];
+    let ax2 = [-det::sin(sigma), 0.0, det::cos(sigma)];
     let origin2 = v_sub(apex, v_mul(ax2, h2));
     let frame2 = Frame {
         origin: origin2,
-        x: [sigma.cos(), 0.0, sigma.sin()],
+        x: [det::cos(sigma), 0.0, det::sin(sigma)],
         z: ax2,
     };
     let i = b.add("gear 1", 1, Frame::at(o), 2.0 * r1, p1);
@@ -4714,7 +4715,7 @@ fn bevel_planet_schematic(b: &mut Build) {
     let m = s.module;
     let re = g.re;
     let scale = (re - g.face) / re;
-    let mn = m * g.spiral.cos();
+    let mn = m * det::cos(g.spiral);
     let (ha, hf) = (s.rack.addendum * mn, s.rack.dedendum * mn);
     // Pitch, tip and root cones from the large end (z = 0) towards the apex (+z); a ring's tip
     // is inside its pitch cone and its root outside.
@@ -4722,11 +4723,11 @@ fn bevel_planet_schematic(b: &mut Build) {
     // heel face_offset2 in from the cone distance).
     let faces = crate::gear::plan::faces_of(s, re);
     let cones_on = |delta: f64, internal: bool, face: crate::gear::plan::ConeFace| -> Vec<Part> {
-        let h = re * delta.cos();
-        let r = re * delta.sin();
+        let h = re * det::cos(delta);
+        let r = re * det::sin(delta);
         let (z0, z1) = (h * (1.0 - face.heel / re), h * (1.0 - face.toe() / re));
         let cone = |rr: f64, role: Role| {
-            let at = |z: f64| rr - z * delta.tan();
+            let at = |z: f64| rr - z * det::tan(delta);
             Part {
                 role,
                 shape: Shape::Cone {
@@ -4734,15 +4735,15 @@ fn bevel_planet_schematic(b: &mut Build) {
                     z0,
                     r1: at(z1),
                     z1,
-                    apex_z: (rr / delta.tan()).min(1e9),
+                    apex_z: (rr / det::tan(delta)).min(1e9),
                     half_angle: delta.to_degrees(),
                 },
             }
         };
         let (tip, root) = if internal {
-            (r - ha * delta.cos(), r + hf * delta.cos())
+            (r - ha * det::cos(delta), r + hf * det::cos(delta))
         } else {
-            (r + ha * delta.cos(), (r - hf * delta.cos()).max(0.0))
+            (r + ha * det::cos(delta), (r - hf * det::cos(delta)).max(0.0))
         };
         vec![
             cone(r, Role::Pitch),
@@ -4757,11 +4758,11 @@ fn bevel_planet_schematic(b: &mut Build) {
                 Role::Bore,
                 bore.diameter / 2.0,
                 0.0,
-                re * delta.cos() * (1.0 - scale),
+                re * det::cos(delta) * (1.0 - scale),
             ));
         }
     };
-    let (sigma, h_sun, h_planet) = (g.sigma, re * g.delta_sun.cos(), re * g.delta_planet.cos());
+    let (sigma, h_sun, h_planet) = (g.sigma, re * det::cos(g.delta_sun), re * det::cos(g.delta_planet));
     let mut ps = cones(g.delta_sun, false);
     bored(&mut ps, &s.bore, g.delta_sun);
     let sun = b.add(
@@ -4776,15 +4777,15 @@ fn bevel_planet_schematic(b: &mut Build) {
         ps,
     );
     let rot = |v: [f64; 3], t: f64| {
-        let (sn, cs) = t.sin_cos();
+        let (sn, cs) = det::sin_cos(t);
         [v[0] * cs - v[1] * sn, v[0] * sn + v[1] * cs, v[2]]
     };
     let mut first = None;
     for (k, th) in g.azimuths.iter().enumerate() {
-        let ax = rot([-sigma.sin(), 0.0, sigma.cos()], *th);
+        let ax = rot([-det::sin(sigma), 0.0, det::cos(sigma)], *th);
         let frame = Frame {
             origin: v_sub(o, v_mul(ax, h_planet)),
-            x: rot([sigma.cos(), 0.0, sigma.sin()], *th),
+            x: rot([det::cos(sigma), 0.0, det::sin(sigma)], *th),
             z: ax,
         };
         let mut pp = cones_on(g.delta_planet, false, faces[1]);
@@ -4812,7 +4813,7 @@ fn bevel_planet_schematic(b: &mut Build) {
                 "sun 2",
                 3,
                 Frame {
-                    origin: [o[0], o[1], o[2] + re * d.cos()],
+                    origin: [o[0], o[1], o[2] + re * det::cos(d)],
                     x: [1.0, 0.0, 0.0],
                     z: [0.0, 0.0, -1.0],
                 },
@@ -4824,21 +4825,21 @@ fn bevel_planet_schematic(b: &mut Build) {
             let d = g.delta_far;
             let mut pr = cones(d, true);
             let rim = if s.rim > 0.0 { s.rim } else { 3.0 * m };
-            let outer = re * d.sin() + hf * d.cos() + rim;
+            let outer = re * det::sin(d) + hf * det::cos(d) + rim;
             pr.push(Part {
                 role: Role::Body,
                 shape: Shape::Tube {
-                    r_in: re * d.sin() * scale,
+                    r_in: re * det::sin(d) * scale,
                     r_out: outer,
                     z0: 0.0,
-                    z1: re * d.cos() * (1.0 - scale),
+                    z1: re * det::cos(d) * (1.0 - scale),
                 },
             });
             Some(b.add(
                 "ring",
                 3,
                 Frame {
-                    origin: [o[0], o[1], o[2] - re * d.cos()],
+                    origin: [o[0], o[1], o[2] - re * det::cos(d)],
                     x: [1.0, 0.0, 0.0],
                     z: [0.0, 0.0, 1.0],
                 },
@@ -4853,7 +4854,7 @@ fn bevel_planet_schematic(b: &mut Build) {
     let (Some(apex_w), Some(sun_o), Some(large)) = (
         b.world(sun, [0.0, 0.0, h_sun]),
         b.world(sun, [0.0; 3]),
-        b.world(sun, [re * g.delta_sun.sin(), 0.0, 0.0]),
+        b.world(sun, [re * det::sin(g.delta_sun), 0.0, 0.0]),
     ) else {
         return;
     };
@@ -4944,7 +4945,7 @@ fn hypoid_parts(s: &Spec) -> Result<HypoidParts, String> {
         let d = &l.d;
         let sub = v_sub;
         // The gear: its pitch cone over the face, in its body frame (z up from the back face).
-        let (sd2, cd2) = d.delta2.sin_cos();
+        let (sd2, cd2) = det::sin_cos(d.delta2);
         let apex2_z = d.apex2[2] - l.back;
         let gear_cone = |c: f64| [c * sd2, apex2_z - c * cd2];
         let (c_in, c_out) = (d.cone_m2 - d.b2 / 2.0, d.cone_m2 + d.b2 / 2.0);
@@ -4989,7 +4990,7 @@ fn hypoid_parts(s: &Spec) -> Result<HypoidParts, String> {
         };
         let pz = l.pinion_z;
         let apex1 = v_dot(sub(world(d.apex1), l.pinion_origin), pz);
-        let t1 = d.delta1.tan();
+        let t1 = det::tan(d.delta1);
         // (Between its heel and toe cones.)
         let (z_heel, z_toe) = (l.pinion_heel[1], l.pinion_toe[1]);
         let profile: Vec<[f64; 2]> = (0..=8)
@@ -5129,7 +5130,7 @@ fn hypoid_schematic(b: &mut Build) {
                 Frame {
                     origin: [o[0], o[1] + side * s.offset, o[2] + 0.3 * ring],
                     x: [0.0, 0.0, 1.0],
-                    z: [sigma.sin(), 0.0, sigma.cos()],
+                    z: [det::sin(sigma), 0.0, det::cos(sigma)],
                 },
                 s.module * f64::from(s.teeth),
                 vec![],
@@ -5159,8 +5160,8 @@ fn worm_schematic(b: &mut Build) {
         10.0 * m
     };
     let lead = PI * m * f64::from(z1);
-    let gamma = (lead / (PI * d1)).atan();
-    let ax = (s.pressure_angle.to_radians().tan() / gamma.cos()).atan();
+    let gamma = det::atan(lead / (PI * d1));
+    let ax = det::atan(det::tan(s.pressure_angle.to_radians()) / det::cos(gamma));
     let (ha, hf) = (s.rack.addendum * m, s.rack.dedendum * m);
     let clearance = hf - ha;
     let (r1, ra1, rf1) = (d1 / 2.0, d1 / 2.0 + ha, d1 / 2.0 - hf);
@@ -5170,7 +5171,7 @@ fn worm_schematic(b: &mut Build) {
     let outside = throat + 0.5 * m;
     // The wheel's face, as the plan narrows it.
     let lean_limit = {
-        let ok = |th: f64| ax.tan() * th.cos() - gamma.tan() * th.sin() >= 6f64.to_radians().tan();
+        let ok = |th: f64| det::tan(ax) * det::cos(th) - det::tan(gamma) * det::sin(th) >= det::tan(6f64.to_radians());
         let (mut lo, mut hi) = (0.0, FRAC_PI_2);
         for _ in 0..50 {
             let mid = 0.5 * (lo + hi);
@@ -5180,16 +5181,16 @@ fn worm_schematic(b: &mut Build) {
                 hi = mid;
             }
         }
-        2.0 * r1 * lo.sin()
+        2.0 * r1 * det::sin(lo)
     };
     let face = s.face_width.min((1.8 * rf1).min(lean_limit));
     let length = if s.worm_length > 0.0 {
         s.worm_length
     } else {
-        (2.0 * (outside.powi(2) - (r2 - m).powi(2)).max(0.0).sqrt() + lead).max(4.0 * PI * m)
+        (2.0 * (det::powi(outside, 2) - det::powi(r2 - m, 2)).max(0.0).sqrt() + lead).max(4.0 * PI * m)
     };
     // The wheel's throat: its tips follow the worm's root round.
-    let throat_at = |w: f64| a - ((rf1 + clearance).powi(2) - w * w).max(0.0).sqrt();
+    let throat_at = |w: f64| a - (det::powi(rf1 + clearance, 2) - w * w).max(0.0).sqrt();
     let profile: Vec<[f64; 2]> = (0..=10)
         .map(|k| -face / 2.0 + face * f64::from(k) / 10.0)
         .map(|w| [throat_at(w).min(outside), w])
@@ -5216,7 +5217,7 @@ fn worm_schematic(b: &mut Build) {
             .map(|i| {
                 let z = -length / 2.0 + length * i as f64 / steps as f64;
                 let t = hand * TAU * (z / lead) + TAU * f64::from(k) / f64::from(z1);
-                [r1 * t.cos(), r1 * t.sin(), z]
+                [r1 * det::cos(t), r1 * det::sin(t), z]
             })
             .collect();
         pworm.push(Part {
@@ -5328,7 +5329,7 @@ fn wrapped_schematic(b: &mut Build) {
             // A strand lying on the upper half.
             let pts: Vec<[f64; 3]> = (0..=24)
                 .map(|k| PI * f64::from(k) / 24.0)
-                .map(|t| [r1 * t.cos(), r1 * t.sin(), width / 2.0])
+                .map(|t| [r1 * det::cos(t), r1 * det::sin(t), width / 2.0])
                 .collect();
             let pl = Frame::at(o);
             let place = |f: Frame| match &s.placement {
@@ -5437,7 +5438,7 @@ fn train_schematic(b: &mut Build, t: &crate::gear::plan::Train) {
     let s = b.s;
     let o = s.origin;
     for (i, g) in t.gears.iter().enumerate() {
-        let r = g.module * f64::from(g.teeth) / 2.0 / g.helix.to_radians().cos().max(1e-6);
+        let r = g.module * f64::from(g.teeth) / 2.0 / det::cos(g.helix.to_radians()).max(1e-6);
         let (z0, z1) = (g.z, g.z + s.face_width);
         let mut parts = vec![cyl(Role::Pitch, r, z0, z1)];
         if g.ring {
@@ -5476,7 +5477,7 @@ pub fn shafts_only(simple: &Simple, note: Option<String>) -> Schematic {
     let f2 = Frame {
         origin: [e, 0.0, 0.0],
         x: [-1.0, 0.0, 0.0],
-        z: [0.0, sg.sin(), sg.cos()],
+        z: [0.0, det::sin(sg), det::cos(sg)],
     };
     for (k, f) in [f1, f2].into_iter().enumerate() {
         out.members.push(Member {
@@ -5489,7 +5490,7 @@ pub fn shafts_only(simple: &Simple, note: Option<String>) -> Schematic {
         });
     }
     let reach = e.max(50.0);
-    if sg.sin().abs() > 1e-6 {
+    if det::sin(sg).abs() > 1e-6 {
         out.dims.push(Dim {
             kind: DimKind::ShaftAngle,
             label: "shaft angle".into(),
@@ -5499,7 +5500,7 @@ pub fn shafts_only(simple: &Simple, note: Option<String>) -> Schematic {
             points: vec![
                 [0.0; 3],
                 [0.0, 0.0, reach],
-                [0.0, reach * sg.sin(), reach * sg.cos()],
+                [0.0, reach * det::sin(sg), reach * det::cos(sg)],
             ],
             field: Some(Field::ShaftAngle),
         });
@@ -5507,7 +5508,7 @@ pub fn shafts_only(simple: &Simple, note: Option<String>) -> Schematic {
     if e > 1e-6 {
         out.dims.push(Dim {
             kind: DimKind::Offset,
-            label: if sg.sin().abs() > 1e-6 {
+            label: if det::sin(sg).abs() > 1e-6 {
                 "offset".into()
             } else {
                 "centre distance".into()

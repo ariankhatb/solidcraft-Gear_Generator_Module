@@ -1,6 +1,7 @@
 //! Property sweeps over the whole input space: deterministic pseudo-random specs for every kind,
 //! each either refused with a message or planned into outlines the CAD kernel can build.
 
+use crate::math::det;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -28,7 +29,7 @@ impl Rng {
         a + (b - a) * self.f()
     }
     pub fn log_range(&mut self, a: f64, b: f64) -> f64 {
-        (a.ln() + (b.ln() - a.ln()) * self.f()).exp()
+        det::exp(det::ln(a) + (det::ln(b) - det::ln(a)) * self.f())
     }
     pub fn int(&mut self, a: u32, b: u32) -> u32 {
         a + (self.next() % u64::from(b - a + 1)) as u32
@@ -89,7 +90,7 @@ pub(crate) fn random_spec(r: &mut Rng, kind: Kind) -> Spec {
     };
     s.face_width = s.module * r.log_range(0.5, 20.0);
     if kind == Kind::Pair && r.chance(0.4) {
-        let hc = s.helix.to_radians().cos();
+        let hc = det::cos(s.helix.to_radians());
         let a0 = s.module / hc * f64::from(s.teeth + s.teeth2) / 2.0;
         s.center_distance = a0 * r.range(0.97, 1.05);
     }
@@ -430,7 +431,7 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
                 }
                 for (j, w) in p.windows(3).enumerate() {
                     let (u, v) = (w[1] - w[0], w[2] - w[1]);
-                    let turn = u.cross(v).atan2(u.dot(v)).abs().to_degrees();
+                    let turn = det::atan2(u.cross(v), u.dot(v)).abs().to_degrees();
                     if turn > 60.0 {
                         return Err(format!("kink of {turn:.1}° in spline {i} at point {} of {}", j + 1, p.len()));
                     }
@@ -501,7 +502,7 @@ fn check_polygon(p: &[V2], what: &str, radial: bool) -> Result<(), String> {
     let mut closed = p.to_vec();
     closed.push(p[0]);
     let (lo, hi) = bbox(p);
-    if signed_area(&closed).abs() < 1e-12 * (hi - lo).len().powi(2) {
+    if signed_area(&closed).abs() < 1e-12 * det::powi((hi - lo).len(), 2) {
         return Err(format!("{what}: no area"));
     }
     if first_crossing(&[&closed], 1e-9 * (hi - lo).len()).is_some() {

@@ -1,3 +1,4 @@
+use crate::math::det;
 use std::time::Instant;
 
 use super::*;
@@ -232,7 +233,7 @@ fn ratios_split_into_even_hunting_stages() {
     for (total, n) in [(20.0, 2), (100.0, 3), (5.0, 1), (12.0, 2), (64.0, 3), (7.3, 2), (300.0, 4), (1.0, 1), (2.0, 3)] {
         let out = split_ratio(total, n, &l);
         assert!(!out.is_empty(), "{total} in {n}");
-        let even = total.powf(1.0 / f64::from(n));
+        let even = det::powf(total, 1.0 / f64::from(n));
         let s = &out[0];
         eprintln!(
             "{total} in {n}: {:?} = {:.4} ({:+.3} %)",

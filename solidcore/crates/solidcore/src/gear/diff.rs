@@ -54,6 +54,7 @@
 //! friction origin of torque bias), Chocholek, "The development of a differential for the
 //! improvement of traction control" (`IMechE` 1988, the Torsen T‑1 worm differential).
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::axes::{Axis, dot, len as norm, num, sub};
@@ -592,7 +593,7 @@ fn teeth_points(b: &Body, h: f64) -> Vec<V3> {
 /// smallest).
 fn least_root(b: &Body, h: f64) -> f64 {
     let first = Body { name: String::new(), frame: b.frame, steps: teeth_steps(b) };
-    Solid::new(&first, h).material_points(4.0 * h).iter().map(|q| q[0].hypot(q[1])).fold(f64::INFINITY, f64::min)
+    Solid::new(&first, h).material_points(4.0 * h).iter().map(|q| det::hypot(q[0], q[1])).fold(f64::INFINITY, f64::min)
 }
 
 /// A name with the set's name in front.
@@ -686,10 +687,10 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
             num(c)
         ));
     }
-    let sigma = c.acos();
+    let sigma = det::acos(c);
     let m = d.module;
-    let ds = sigma.sin().atan2(fp / fa + sigma.cos());
-    let re = m * fa / (2.0 * ds.sin());
+    let ds = det::atan2(det::sin(sigma), fp / fa + det::cos(sigma));
+    let re = m * fa / (2.0 * det::sin(ds));
     let face = if d.face_width > 0.0 { d.face_width } else { (0.3 * re * 10.0).round() / 10.0 };
     let probe = Spec {
         kind: Kind::BevelPlanetary,
@@ -711,10 +712,10 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     };
     let g = crate::gear::plan::bevel_planet::geometry(&probe).map_err(|e| renamed(&e))?;
     // The pinion's small end: the pin goes through it.
-    let mn = m * (d.spiral.to_radians()).cos();
+    let mn = m * det::cos(d.spiral.to_radians());
     let k_small = (g.re - g.face) / g.re;
-    let pinion_root_small = k_small * (m * fp / 2.0 - probe.rack.dedendum * mn * g.delta_planet.cos());
-    let side_root_small = k_small * (m * fa / 2.0 - probe.rack.dedendum * mn * g.delta_sun.cos());
+    let pinion_root_small = k_small * (m * fp / 2.0 - probe.rack.dedendum * mn * det::cos(g.delta_planet));
+    let side_root_small = k_small * (m * fa / 2.0 - probe.rack.dedendum * mn * det::cos(g.delta_sun));
     let pin = if d.pin_diameter > 0.0 { d.pin_diameter } else { ((1.1 * pinion_root_small) * 2.0).floor() / 2.0 };
     if pin < 1.0 {
         return Err(format!(
@@ -762,7 +763,7 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     // cone, its body on a flat back face a little under the roots there (local z = the taper's
     // start, below the frame's origin on the large end's pitch plane).
     let back_of = |b: &Body| b.steps.iter().find_map(|st| if let Step::Taper { z0, .. } = st { Some(*z0) } else { None }).unwrap_or(0.0);
-    let heel_tip = |b: &Body| teeth_points(b, h).iter().map(|q| local_of(&b.frame, *q)).map(|[x, y, _]| x.hypot(y)).fold(0.0, f64::max);
+    let heel_tip = |b: &Body| teeth_points(b, h).iter().map(|q| local_of(&b.frame, *q)).map(|[x, y, _]| det::hypot(x, y)).fold(0.0, f64::max);
     let [side_a, side_b, ..] = bodies.as_slice() else {
         return Err("the bevel differential's planner made no side gears".into());
     };
@@ -797,8 +798,8 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
             step: Box::new(Step::Prism { region: circle(V2::ZERO, pin / 2.0), z0: 0.0, height: rs + 0.7 * wall, twist: 0.0, op }),
         });
     }
-    let near_end = (g.re - g.face) * g.delta_sun.cos().min((PI - g.delta_far).cos());
-    if pin / 2.0 + clr > near_end * (sigma.sin()).max(0.2) && (sigma - PI / 2.0).abs() < 1e-6 {
+    let near_end = (g.re - g.face) * det::cos(g.delta_sun).min(det::cos(PI - g.delta_far));
+    if pin / 2.0 + clr > near_end * (det::sin(sigma)).max(0.2) && (sigma - PI / 2.0).abs() < 1e-6 {
         p.warn(format!("the pinion pins (Ø{}) come within the running clearance of the side gears' small ends", num(pin)));
     }
     bodies.push(Body { name: named(s, "Pinion pins"), frame: Frame::at([0.0; 3]), steps: pin_steps });
@@ -808,15 +809,15 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         let ra_p = bodies.iter().take(nb).skip(2).map(heel_tip).fold(0.0, f64::max);
         let half_h = (ra_p + clr).min(0.85 * h_a.min(h_b));
         let gap = if n == 1 { PI } else { PI / f64::from(n) };
-        let half_w = (ra_p + clr).min(rs * (gap - (pin / 2.0 + wall) / rs).max(0.0).sin());
+        let half_w = (ra_p + clr).min(rs * det::sin((gap - (pin / 2.0 + wall) / rs).max(0.0)));
         if half_w > 0.3 * ra_p && half_h > 0.3 * ra_p {
             for (i, th) in g.azimuths.iter().enumerate() {
                 if n == 1 && i > 0 {
                     break;
                 }
                 let az = th + gap;
-                let z = [az.cos(), az.sin(), 0.0];
-                let f = Frame { origin: [0.0; 3], x: [-az.sin(), az.cos(), 0.0], z };
+                let z = [det::cos(az), det::sin(az), 0.0];
+                let f = Frame { origin: [0.0; 3], x: [-det::sin(az), det::cos(az), 0.0], z };
                 let o = stadium(half_w.min(half_h), half_h.max(half_w));
                 let o = if half_w > half_h { o.rotated(PI / 2.0) } else { o };
                 cuts.push(Step::Placed {
@@ -892,27 +893,27 @@ fn bevel_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
 /// Returns (bias ratio, the element pocket loss fraction, the side thrust face loss fraction).
 pub fn torsen_b_bias(zs: u32, ze: u32, module: f64, helix_deg: f64, pressure_deg: f64, mu: f64, r_thrust: f64) -> (f64, f64, f64) {
     let beta = helix_deg.to_radians();
-    let at = (pressure_deg.to_radians().tan() / beta.cos()).atan();
-    let mt = module / beta.cos();
+    let at = det::atan(det::tan(pressure_deg.to_radians()) / det::cos(beta));
+    let mt = module / det::cos(beta);
     let (rs, re) = (mt * f64::from(zs) / 2.0, mt * f64::from(ze) / 2.0);
     let ra_e = re + module;
     // Element 1 at (a, 0); side A at the origin; element 2 at the same radius, 2·re away.
     let a = rs + re;
-    let phi = 2.0 * (re / a).asin();
+    let phi = 2.0 * det::asin(re / a);
     let c1 = V2::new(a, 0.0);
     let c2 = V2::polar(a, phi);
     let u1 = (V2::ZERO - c1).norm();
     let u2 = (c2 - c1).norm();
     let perp = |u: V2| V2::new(-u.y, u.x);
-    let fr = at.tan();
+    let fr = det::tan(at);
     // Unit tangential force: from side A driving, from element 2 resisting.
     let f_a = perp(u1) - u1 * fr;
     let f_2 = perp(u2) * -1.0 - u2 * fr;
     let wall_load = f_a.len() + f_2.len();
     let f_wall = mu * wall_load * ra_e / re;
-    let f_side = mu * beta.tan() * r_thrust / rs;
+    let f_side = mu * det::tan(beta) * r_thrust / rs;
     let eta_mesh = 0.99f64;
-    let eta = (1.0 - f_side).max(0.0).powi(2) * (1.0 - f_wall).max(0.0).powi(2) * eta_mesh.powi(3);
+    let eta = det::powi((1.0 - f_side).max(0.0), 2) * det::powi((1.0 - f_wall).max(0.0), 2) * det::powi(eta_mesh, 3);
     let tbr = if eta > 1e-6 { 1.0 / eta } else { f64::INFINITY };
     (tbr, f_wall, f_side)
 }
@@ -939,7 +940,7 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let cax = (0.15 * m).max(0.5);
     let a = mesh_external(&ga, &e1, w).center_distance;
     let aee = mesh_external(&e1, &e2, lz).center_distance;
-    let phi = 2.0 * (aee / (2.0 * a)).asin();
+    let phi = 2.0 * det::asin(aee / (2.0 * a));
     let ra_e = e1.ra();
     let ra_s = ga.ra();
     // Pairs round the side gears at whole multiples of π / zs: every pair then meshes side gear B
@@ -958,7 +959,7 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         for (k, &th) in thetas.iter().enumerate() {
             let next = thetas.get(k + 1).copied().unwrap_or(theta0 + TAU);
             let free = next - th - phi;
-            if 2.0 * a * (free / 2.0).sin() < 2.0 * ra_e + 2.0 * clr {
+            if 2.0 * a * det::sin(free / 2.0) < 2.0 * ra_e + 2.0 * clr {
                 return Err(format!(
                     "{n} element pairs don't fit round the side gears (neighbouring elements collide): use fewer pairs, fewer element teeth or more side gear teeth"
                 ));
@@ -980,7 +981,7 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let za_lo = za_hi - w;
     let zb_lo = lz / 2.0 + cax;
     let zb_hi = zb_lo + w;
-    let tw = |g: &Involute, z: f64| z * g.helix.tan() / g.r();
+    let tw = |g: &Involute, z: f64| z * det::tan(g.helix) / g.r();
     let prism = |g: &Involute, phase: f64, z0: f64, z1: f64| {
         let (o, _) = external_outline(g, phase + tw(g, z0));
         Step::Prism { region: Region { outer: vec![o], holes: vec![] }, z0, height: z1 - z0, twist: tw(g, z1 - z0), op: Op::New }
@@ -1028,7 +1029,7 @@ fn torsen_b_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
         1.0,
         ga.r(),
     )];
-    let gap = d.backlash * d.pa().to_radians().cos() * beta.to_radians().cos();
+    let gap = d.backlash * det::cos(d.pa().to_radians()) * det::cos(beta.to_radians());
     let cuts = Vec::new();
     let (fs, fe) = (f64::from(zs), f64::from(ze));
     for (k, th) in thetas.iter().enumerate() {
@@ -1128,14 +1129,14 @@ pub fn torsen_a_layout(d: &Diff) -> Vec<(String, f64, Unit)> {
     let lambda = (90.0 - d.helix).to_radians();
     let (zw, ze) = (f64::from(d.side_teeth), f64::from(d.pinion_teeth));
     // The worm's pitch diameter from its lead: lead = zw·π·m_axial, tan λ = lead / (π·d).
-    let mx = m / lambda.cos();
-    let dw = zw * mx / lambda.tan();
-    let de = ze * m / d.helix.to_radians().cos();
+    let mx = m / det::cos(lambda);
+    let dw = zw * mx / det::tan(lambda);
+    let de = ze * m / det::cos(d.helix.to_radians());
     let mu = d.friction;
-    let rho = mu.atan();
-    let eta_f = lambda.tan() / (lambda + rho).tan();
-    let eta_b = if lambda > rho { (lambda - rho).tan() / lambda.tan() } else { 0.0 };
-    let eta = eta_f * eta_b * 0.99f64.powi(2);
+    let rho = det::atan(mu);
+    let eta_f = det::tan(lambda) / det::tan(lambda + rho);
+    let eta_b = if lambda > rho { det::tan(lambda - rho) / det::tan(lambda) } else { 0.0 };
+    let eta = eta_f * eta_b * det::powi(0.99f64, 2);
     let tbr = if eta > 1e-6 { 1.0 / eta } else { f64::INFINITY };
     vec![
         ("side worm starts".into(), zw, Unit::None),
@@ -1154,14 +1155,14 @@ pub fn torsen_a_layout(d: &Diff) -> Vec<(String, f64, Unit)> {
 fn spun(b: &Body, a: f64) -> Body {
     let f = b.frame;
     let y = f.y();
-    let (s, c) = a.sin_cos();
+    let (s, c) = det::sin_cos(a);
     let ([xx, xy, xz], [yx, yy, yz]) = (f.x, y);
     Body { frame: Frame { x: [xx * c + yx * s, xy * c + yy * s, xz * c + yz * s], ..f }, ..b.clone() }
 }
 
 /// A body turned about the world's z axis (through the origin) by `a`.
 fn turned_about_z(b: &Body, a: f64) -> Body {
-    let (s, c) = a.sin_cos();
+    let (s, c) = det::sin_cos(a);
     let r = |[x, y, z]: V3| [x * c - y * s, x * s + y * c, z];
     Body { frame: Frame { origin: r(b.frame.origin), x: r(b.frame.x), z: r(b.frame.z) }, ..b.clone() }
 }
@@ -1171,10 +1172,10 @@ fn swept_all(b: &Body, h: f64, n: u32) -> Vec<V3> {
     let pts = body_points(b, h, 4.0 * h);
     let mut out = Vec::new();
     for [x, y, z] in pts {
-        let r = x.hypot(y);
+        let r = det::hypot(x, y);
         for k in 0..n {
             let t = TAU * f64::from(k) / f64::from(n);
-            out.push(b.frame.world([r * t.cos(), r * t.sin(), z]));
+            out.push(b.frame.world([r * det::cos(t), r * det::sin(t), z]));
         }
     }
     out
@@ -1234,7 +1235,7 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let ra_sp = spur.ra();
     // Along the element's axis: the wheel in the middle, the spurs past the side gear's tips.
     let w_sp = 0.6 * w;
-    let l0 = (w / 2.0 + clr).max(((ra_s + clr).powi(2) - (e - ra_sp).max(0.0).powi(2)).max(0.0).sqrt() + clr);
+    let l0 = (w / 2.0 + clr).max((det::powi(ra_s + clr, 2) - det::powi((e - ra_sp).max(0.0), 2)).max(0.0).sqrt() + clr);
     let (o_sp1, _) = external_outline(&spur, 0.0);
     let psi2 = mesh_phase(z_sp, 0.0, z_sp, PI / 2.0);
     let (o_sp2, _) = external_outline(&spur, psi2);
@@ -1260,10 +1261,10 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let h = 0.05 * m;
     let swept: Vec<V3> = [&e1, &e2].iter().flat_map(|b| swept_all(b, h, 48)).collect();
     let r1 = ra_s + clr;
-    let rc = swept.iter().map(|q| q[0].hypot(q[1])).fold(0.0, f64::max) + clr;
+    let rc = swept.iter().map(|q| det::hypot(q[0], q[1])).fold(0.0, f64::max) + clr;
     // (How far the elements reach along the axle is the case layout's to work out.)
     let washer = if d.washer > 0.0 { d.washer } else { 1.0 };
-    let near = swept.iter().filter(|q| q[0].hypot(q[1]) < r1 + clr).map(|q| q[2].abs()).fold(0.0, f64::max) + clr;
+    let near = swept.iter().filter(|q| det::hypot(q[0], q[1]) < r1 + clr).map(|q| q[2].abs()).fold(0.0, f64::max) + clr;
     let za = (dz + w / 2.0 + washer).max(near);
     l_hub = l_hub.max(za - (dz + w / 2.0) + 2.0);
     // Pairs round the axle; side B and the second elements follow side A's phase.
@@ -1284,13 +1285,13 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     let r_j = (0.35 * ge.rf()).max(1.0);
     // The journals end inside the case wall (their far corners too), so the wall takes them.
     let wall = if d.wall > 0.0 { d.wall } else { (2.0 * m).max(3.0).max(3.0 * r_j) };
-    let y_end = ((rc + 0.8 * wall).powi(2) - (e + r_j).powi(2)).max(0.0).sqrt();
+    let y_end = (det::powi(rc + 0.8 * wall, 2) - det::powi(e + r_j, 2)).max(0.0).sqrt();
     if (e * e + y_end * y_end).sqrt() < rc + 0.1 * wall || y_end < l0 + w_sp + r_j {
         return Err("Torsen Type A: the case wall is too thin to hold the element journals: give a thicker wall".into());
     }
     let an = d.pa().to_radians();
-    let gap_sw = 0.5 * an.cos() * d.backlash * (beta_s.to_radians().cos() + (90.0 - beta_s).to_radians().cos());
-    let gap_sp = d.backlash * 20f64.to_radians().cos();
+    let gap_sw = 0.5 * det::cos(an) * d.backlash * (det::cos(beta_s.to_radians()) + det::cos((90.0 - beta_s).to_radians()));
+    let gap_sp = d.backlash * det::cos(20f64.to_radians());
     let fs = f64::from(zs);
     let fe = f64::from(ze);
     for k in 0..n {
@@ -1331,7 +1332,7 @@ fn torsen_a_core(s: &Spec, p: &mut Plan) -> Result<Core, String> {
     }
     // Neighbouring pairs mustn't meet: their ends at the journals' reach.
     if n > 1 {
-        let half = (y_end.max(l0 + w_sp)).atan2(e - ra_sp.max(ra_e));
+        let half = det::atan2(y_end.max(l0 + w_sp), e - ra_sp.max(ra_e));
         if 2.0 * half > TAU / f64::from(n) {
             return Err(format!(
                 "{n} element pairs don't fit round the side gears (each spans {}° with its spurs and journals): use fewer pairs or smaller elements",
@@ -1404,8 +1405,8 @@ fn drive_spec(s: &Spec, ring_bore: f64) -> Option<Spec> {
         DriveKind::SpiralBevel | DriveKind::Bevel => {
             let kind = if d.drive == DriveKind::Bevel { Kind::Bevel } else { Kind::SpiralBevel };
             let (z1, z2) = (f64::from(zp), f64::from(zr));
-            let d2 = (z2 / z1).atan();
-            let re = m * z2 / (2.0 * d2.sin());
+            let d2 = det::atan(z2 / z1);
+            let re = m * z2 / (2.0 * det::sin(d2));
             // (A straight bevel's own planner meshes cleanly with a narrower face.)
             let k = if d.drive == DriveKind::Bevel { 0.22 } else { 0.3 };
             let face = if d.drive_face > 0.0 { d.drive_face } else { (k * re).min(10.0 * m) };
@@ -1544,7 +1545,7 @@ fn plan_drive(s: &Spec, core: &Core, r_case: f64, p: &mut Plan) -> Result<Option
     let (ratio, _, period) = crate::gear::mesh3d::motion(&sub);
     let gap = crate::gear::mesh3d::expected_gap(&sub);
     let radii = match d.drive {
-        DriveKind::Helical => (m * zp / (2.0 * d.drive_helix.to_radians().cos()), m * zr / (2.0 * d.drive_helix.to_radians().cos())),
+        DriveKind::Helical => (m * zp / (2.0 * det::cos(d.drive_helix.to_radians())), m * zr / (2.0 * det::cos(d.drive_helix.to_radians()))),
         _ => (m * zp / 2.0, m * zr / 2.0),
     };
     let mesh = MeshPair3 {
@@ -1675,7 +1676,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
         if *r == Role::Side {
             for q in body_points(b, h, dz) {
                 let [x, y, z] = b.frame.world(q);
-                pts.push((z, x.hypot(y)));
+                pts.push((z, det::hypot(x, y)));
             }
         }
     }
@@ -1703,7 +1704,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
     for (b, r) in core.bodies.iter().zip(&core.roles) {
         match r {
             Role::Carried => {
-                let local: Vec<(f64, f64)> = body_points(b, h, dz).iter().map(|[x, y, z]| (*z, x.hypot(*y))).collect();
+                let local: Vec<(f64, f64)> = body_points(b, h, dz).iter().map(|[x, y, z]| (*z, det::hypot(x, *y))).collect();
                 // `bands` gives one band or more.
                 let bs = bands(&local, dz, clr + dz, clr);
                 let (first, last) = (bs.first().map_or(0.0, |b| b.0), bs.last().map_or(0.0, |b| b.0));
@@ -1719,7 +1720,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
                 let profile = tidy_profile(profile);
                 pockets.push(Step::Placed { frame: b.frame, step: Box::new(Step::Revolve { profile, op: Op::Cut }) });
                 for [x, y, z] in swept_all(b, h, 36) {
-                    reach = reach.max(x.hypot(y));
+                    reach = reach.max(det::hypot(x, y));
                     zr = (zr.0.min(z - clr), zr.1.max(z + clr));
                 }
             }
@@ -1907,13 +1908,13 @@ fn pinion_to_case(pinion: &Body, case: &CaseShape, h: f64) -> f64 {
     let mut least = f64::INFINITY;
     let pts = solid.material_points(4.0 * h);
     for [x, y, z] in pts {
-        let r = x.hypot(y);
+        let r = det::hypot(x, y);
         for k in 0..36 {
             let t = TAU * f64::from(k) / 36.0;
-            let [wx, wy, wz] = pinion.frame.world([r * t.cos(), r * t.sin(), z]);
+            let [wx, wy, wz] = pinion.frame.world([r * det::cos(t), r * det::sin(t), z]);
             let rc = case.radius(wz);
             if rc > 0.0 {
-                least = least.min(wx.hypot(wy) - rc);
+                least = least.min(det::hypot(wx, wy) - rc);
             }
         }
     }
@@ -1935,7 +1936,7 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
     p.fact("load: side gear A torque (N·m)", t_case * split_a, Unit::None);
     p.fact("load: side gear B torque (N·m)", t_case * split_b, Unit::None);
     let t_side = t_case * split_a.max(split_b);
-    let tau = 16.0 * t_side * 1000.0 / (PI * d.axle_diameter.powi(3));
+    let tau = 16.0 * t_side * 1000.0 / (PI * det::powi(d.axle_diameter, 3));
     p.fact("load: axle shear stress (MPa)", tau, Unit::None);
     let n = f64::from(d.pinions.max(1));
     let pa = d.pa().to_radians();
@@ -1991,14 +1992,14 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
         let mt = d.module * (1.0 - 0.5 * g.face / g.re);
         let virt = |z: u32, delta: f64, helix: f64| Involute {
             teeth: z,
-            module: mt * bm.cos(),
+            module: mt * det::cos(bm),
             pressure_angle: pa,
             helix,
             shift: 0.0,
             rack: crate::gear::involute::BasicRack::default(),
             backlash: 0.0,
             tip_shortening: 0.0,
-            virtual_teeth: f64::from(z) / delta.cos(),
+            virtual_teeth: f64::from(z) / det::cos(delta),
         };
         let za = d.side_teeth;
         let zb = if d.style == Style::Biased { d.side_b() } else { za };
@@ -2027,7 +2028,7 @@ fn rate(s: &Spec, core: &Core, drive: Option<&Drive>, p: &mut Plan) {
         rate_one(p, "side gear – element", gs, ge, face, ft, 1.2);
         let ge2 = base.involute(d.pinion_teeth, 0.0, d.helix);
         rate_one(p, "element – element", ge, ge2, face, ft, 1.2);
-        p.fact("load: side gear axial force (N)", ft * n * d.helix.to_radians().tan(), Unit::None);
+        p.fact("load: side gear axial force (N)", ft * n * det::tan(d.helix.to_radians()), Unit::None);
     }
     if least_sf.is_finite() {
         p.fact("differential minimum bending safety SF (static)", least_sf, Unit::None);
@@ -2440,8 +2441,8 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
                         continue;
                     }
                     // Both side gears' pitch cones under 72° (flatter ones take no full-depth teeth).
-                    let sg = c.acos();
-                    let ds = sg.sin().atan2(f64::from(zp) / f64::from(za) + sg.cos());
+                    let sg = det::acos(c);
+                    let ds = det::atan2(det::sin(sg), f64::from(zp) / f64::from(za) + det::cos(sg));
                     let dfar = PI - (2.0 * sg - ds);
                     if ds.to_degrees() > 72.0 || dfar.to_degrees() > 72.0 {
                         continue;
@@ -2612,7 +2613,7 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
 pub fn goal_of(s: &Spec) -> Goal {
     let d = &s.diff;
     let ring_d = match d.drive {
-        DriveKind::Helical => d.drive_module * f64::from(d.ring_teeth) / d.drive_helix.to_radians().cos(),
+        DriveKind::Helical => d.drive_module * f64::from(d.ring_teeth) / det::cos(d.drive_helix.to_radians()),
         _ => d.drive_module * f64::from(d.ring_teeth),
     };
     Goal {
@@ -2680,7 +2681,7 @@ fn schematic_of(spec: &Spec) -> crate::gear::simple::Schematic {
         for q in &pts {
             let k = (((q[2] - z0) / dz).round() as usize).min(n);
             if let Some(rk) = r.get_mut(k) {
-                *rk = rk.max(q[0].hypot(q[1]));
+                *rk = rk.max(det::hypot(q[0], q[1]));
             }
         }
         let mut profile = Vec::new();

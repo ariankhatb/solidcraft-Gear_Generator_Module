@@ -19,6 +19,7 @@
 //! powers and function arguments) and refuses deeper text.
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -408,7 +409,7 @@ impl Parser<'_> {
         if self.peek() == Some(b'^') {
             self.i += 1;
             let e = self.unary()?;
-            return Ok(base.powf(e));
+            return Ok(det::powf(base, e));
         }
         Ok(base)
     }
@@ -486,16 +487,16 @@ impl Parser<'_> {
                     self.i += 1;
                     let b = args.get(1).copied();
                     return Ok(match (id.as_str(), b) {
-                        ("sin", None) => a.sin(),
-                        ("cos", None) => a.cos(),
-                        ("tan", None) => a.tan(),
-                        ("atan", None) => a.atan(),
-                        ("acos", None) => a.acos(),
-                        ("asin", None) => a.asin(),
+                        ("sin", None) => det::sin(a),
+                        ("cos", None) => det::cos(a),
+                        ("tan", None) => det::tan(a),
+                        ("atan", None) => det::atan(a),
+                        ("acos", None) => det::acos(a),
+                        ("asin", None) => det::asin(a),
                         ("sqrt", None) => a.sqrt(),
                         ("abs", None) => a.abs(),
-                        ("atan2", Some(b)) => a.atan2(b),
-                        ("hypot", Some(b)) => a.hypot(b),
+                        ("atan2", Some(b)) => det::atan2(a, b),
+                        ("hypot", Some(b)) => det::hypot(a, b),
                         ("round", None) => a.round(),
                         ("floor", None) => a.floor(),
                         ("ceil", None) => a.ceil(),
@@ -610,16 +611,16 @@ fn tolerances(m: f64) -> (f64, f64) {
 fn involute_at(v: &Vars, p: &str, hb_key: &str, u: f64) -> Option<V2> {
     let rb = v.value(&format!("{p}rb"))?;
     let hb = v.value(hb_key)?;
-    Some(V2::polar(rb * (1.0 + u * u).sqrt(), hb - u + u.atan()))
+    Some(V2::polar(rb * (1.0 + u * u).sqrt(), hb - u + det::atan(u)))
 }
 
 /// The fillet's point (upper side, phase 0) at `t` (modules along the cutter).
 fn fillet_at(v: &Vars, p: &str, t: f64) -> Option<V2> {
     let m = v.value("module")?;
     let (rho, bc, r, th0) = (v.value(&format!("{p}rho"))?, v.value(&format!("{p}bc"))?, v.value(&format!("{p}r"))?, v.value(&format!("{p}th0"))?);
-    let k = 1.0 + rho / (t * m).hypot(bc);
+    let k = 1.0 + rho / det::hypot(t * m, bc);
     let (x, y) = (t * m * k, r + bc * k);
-    Some(V2::polar(x.hypot(y), th0 + t * m / r - (x / y).atan()))
+    Some(V2::polar(det::hypot(x, y), th0 + t * m / r - det::atan(x / y)))
 }
 
 /// Tooth 0's angle in the formulas: one of the source's phase templates whose value is
@@ -875,7 +876,7 @@ fn crossing(v: &Vars, p: &str, h: f64, tf: f64) -> Option<(f64, f64)> {
         }
     }
     let mut t = 0.5 * (lo + up);
-    let mut u = ((h / rb).powi(2) - 1.0).max(0.0).sqrt();
+    let mut u = (det::powi(h / rb, 2) - 1.0).max(0.0).sqrt();
     // Newton on the two points meeting (fillet(t) = involute(u)).
     for _ in 0..30 {
         let a = fillet_at(v, p, t)?;

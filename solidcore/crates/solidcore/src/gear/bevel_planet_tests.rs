@@ -3,6 +3,7 @@
 //! inside the other and the flanks stay in contact (or the backlash apart); half a pitch out of
 //! phase they collide. Run with `--nocapture` for the numbers.
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::mesh2d::{Verdict, check_mesh};
@@ -56,10 +57,10 @@ pub(crate) fn prove(label: &str, s: &Spec) -> Plan {
             eprintln!(
                 "    deepest at driver {:.4}: a r {:.3} z {:.3} (z {:?}), b r {:.3} z {:.3} (z {:?})",
                 r.at,
-                la[0].hypot(la[1]),
+                det::hypot(la[0], la[1]),
                 la[2],
                 pair.a.z,
-                lb[0].hypot(lb[1]),
+                det::hypot(lb[0], lb[1]),
                 lb[2],
                 pair.b.z
             );
@@ -172,19 +173,19 @@ fn geometry_follows_the_derivation() {
     let g = geometry(&d()).unwrap();
     assert_eq!(g.z_far, 16);
     assert!((g.sigma - PI / 2.0).abs() < 1e-12);
-    assert!((g.delta_sun.tan() - 1.6).abs() < 1e-12);
+    assert!((det::tan(g.delta_sun) - 1.6).abs() < 1e-12);
     assert!((g.delta_far - (PI / 2.0 + g.delta_planet)).abs() < 1e-12);
     // zf = zs + 2·zp·cos Σ and the far cone's pitch is the planets'.
     let s = set(BevelPlanetMode::Ring, 60.0, 24, 12, 3);
     let g = geometry(&s).unwrap();
     assert_eq!(g.z_far, 36);
-    assert!((2.0 * g.re * g.delta_far.sin() / s.module - 36.0).abs() < 1e-9);
-    assert!((2.0 * g.re * g.delta_planet.sin() / s.module - 12.0).abs() < 1e-9);
+    assert!((2.0 * g.re * det::sin(g.delta_far) / s.module - 36.0).abs() < 1e-9);
+    assert!((2.0 * g.re * det::sin(g.delta_planet) / s.module - 12.0).abs() < 1e-9);
     // Differential at 80°: 16 + 2·10·cos 80° = 19.47 → 19 teeth, built at 81.37°, with a warning.
     let s = set(BevelPlanetMode::Differential, 80.0, 16, 10, 3);
     let g = geometry(&s).unwrap();
     assert_eq!(g.z_far, 19);
-    assert!((g.sigma.to_degrees() - (3.0f64 / 20.0).acos().to_degrees()).abs() < 1e-9);
+    assert!((g.sigma.to_degrees() - det::acos(3.0f64 / 20.0).to_degrees()).abs() < 1e-9);
     assert!(g.warnings.iter().any(|w| w.contains("cone angle is")), "{:?}", g.warnings);
     // (16 + 19) / 3 is not whole: the nearest places, with a warning.
     assert!(g.warnings.iter().any(|w| w.contains("not whole")), "{:?}", g.warnings);
@@ -264,7 +265,7 @@ fn window_check_names_every_planet() {
     if let Some(b) = &mut p.meshes3d[2].bodies {
         let f = &mut b[1].frame;
         let y = f.y();
-        f.x = [0, 1, 2].map(|i| f.x[i] * half.cos() + y[i] * half.sin());
+        f.x = [0, 1, 2].map(|i| f.x[i] * det::cos(half) + y[i] * det::sin(half));
     }
     let r = check_mesh(&p);
     assert_eq!(r[2].verdict, Verdict::Interferes, "{}", r[2].message);
@@ -275,7 +276,7 @@ fn placement_from_a_side_view_sketch() {
     // Sun shaft down the sketch's -y, planet shaft at 80° from it, apex at (5, 5, 0), sketch on
     // the world xy plane.
     let a = 80f64.to_radians();
-    let (f, sigma) = placement_from_shafts([5.0, 5.0, 0.0], [0.0, -1.0, 0.0], [a.sin(), -a.cos(), 0.0]).unwrap();
+    let (f, sigma) = placement_from_shafts([5.0, 5.0, 0.0], [0.0, -1.0, 0.0], [det::sin(a), -det::cos(a), 0.0]).unwrap();
     assert!((sigma - 80.0).abs() < 1e-9);
     let s = Spec { origin: [0.0; 3], placement: Some(f), shaft_angle: sigma, bevel_planet_mode: BevelPlanetMode::Single, ..d() };
     let p = plan(&s).unwrap();
@@ -313,7 +314,7 @@ fn bevel_ring_is_one_solid_without_a_cut() {
         for b in p.bodies.iter().filter(|b| b.name.starts_with("Planet")) {
             let with = overlap(&Solid::new(b, 0.05), &cut, 0.1);
             eprintln!("{label}: {} in the ring {with:.3} mm3", b.name);
-            assert!(with < 0.01 * s.module.powi(3), "{label}: {} overlaps the ring by {with} mm3", b.name);
+            assert!(with < 0.01 * det::powi(s.module, 3), "{label}: {} overlaps the ring by {with} mm3", b.name);
         }
     }
 }
@@ -379,7 +380,7 @@ fn simple_mode_bevel_planetary_spec_is_stable() {
         let len = 1.6 * r(s.teeth.max(10));
         let a = s.shaft_angle.to_radians();
         let l = |ax: f64, ay: f64, bx: f64, by: f64| Line { a: V2::new(ax, ay), b: V2::new(bx, by) };
-        let d = Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * a.sin(), -len * a.cos())] };
+        let d = Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * det::sin(a), -len * det::cos(a))] };
         let picks = sketch_rules::auto_picks(Kind::BevelPlanetary, &d);
         let m = sketch_rules::measure(Kind::BevelPlanetary, &d, &picks).unwrap();
         let settings = crate::gear::simple::Simple { bevel_planet_mode: mode, ..Default::default() };
@@ -453,7 +454,7 @@ fn the_whole_set_has_a_carrier_that_touches_no_gear() {
         let carrier = Solid::new(&p.bodies[c], 0.1);
         for (i, b) in p.bodies.iter().enumerate().filter(|(i, _)| *i != c) {
             let with = overlap(&Solid::new(b, 0.1), &carrier, 0.1);
-            assert!(with < 0.05 * s.module.powi(3), "{label}: the carrier overlaps {} by {with} mm3", b.name);
+            assert!(with < 0.05 * det::powi(s.module, 3), "{label}: the carrier overlaps {} by {with} mm3", b.name);
             let planet = b.name.starts_with("Planet");
             assert_eq!(p.assembly.members[i].carrier, planet.then_some(c), "{label}: {}", b.name);
         }

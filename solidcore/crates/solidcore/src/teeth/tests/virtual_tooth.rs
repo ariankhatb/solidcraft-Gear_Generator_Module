@@ -6,6 +6,7 @@
 //! turned back in proportion to the radius, a tip round touches the flank and the tip circle, and
 //! the largest round leaves the land asked for.
 
+use crate::math::det;
 use super::common::dist;
 use crate::error::teeth::{TeethFailure, Why};
 use crate::teeth::involute::{inv, External, Tips};
@@ -26,7 +27,7 @@ fn shaft_of(module: f64, teeth: u32, shift: f64) -> External {
 }
 
 fn polar(radius: f64, angle: f64) -> Point {
-    [radius * angle.cos(), radius * angle.sin()]
+    [radius * det::cos(angle), radius * det::sin(angle)]
 }
 
 /// The distance from `p` to the nearest chord of `line`.
@@ -113,18 +114,18 @@ fn a_count_that_is_not_whole_moves_the_pitch_circle() {
     // root by the addendum, dedendum and shift.
     let r = 2.0 * 23.47 / 2.0;
     assert!((tooth.pitch_radius() - r).abs() < 1e-12);
-    assert!((tooth.base_radius() - r * 20f64.to_radians().cos()).abs() < 1e-12);
+    assert!((tooth.base_radius() - r * det::cos(20f64.to_radians())).abs() < 1e-12);
     assert!((tooth.tip_radius() - (r + 2.0 * 1.2)).abs() < 1e-12);
     assert!((tooth.root_radius() - (r - 2.0 * 1.05)).abs() < 1e-12);
     // On the flank, the half angle of the involute: s / 2r + inv(a) - inv(a at radius).
     let alpha = 20f64.to_radians();
-    let s = std::f64::consts::PI * 2.0 / 2.0 + 2.0 * 0.2 * 2.0 * alpha.tan();
+    let s = std::f64::consts::PI * 2.0 / 2.0 + 2.0 * 0.2 * 2.0 * det::tan(alpha);
     for radius in [
         tooth.form_radius(),
         0.5 * (tooth.form_radius() + tooth.tip_radius()),
         tooth.tip_radius(),
     ] {
-        let at = (tooth.base_radius() / radius).acos();
+        let at = det::acos(tooth.base_radius() / radius);
         let want = s / (2.0 * r) + inv(alpha) - inv(at);
         let got = tooth.half_angle_at(radius).expect("on the flank");
         assert!(
@@ -231,8 +232,8 @@ fn the_largest_tool_tip_radius_is_where_the_rounds_meet() {
         // The closed form: rho (1 - sin a) / cos a = pi / 4 + thinning / 2m - dedendum tan a.
         let a = 20f64.to_radians();
         let m = shaft.module;
-        let want = (std::f64::consts::FRAC_PI_4 + thinning / (2.0 * m) - 1.25 * a.tan()) * a.cos()
-            / (1.0 - a.sin());
+        let want = (std::f64::consts::FRAC_PI_4 + thinning / (2.0 * m) - 1.25 * det::tan(a)) * det::cos(a)
+            / (1.0 - det::sin(a));
         assert!((largest - want).abs() < 1e-12, "{largest} against {want}");
         let with = |rho: f64| External {
             tool_tip_radius: rho,
@@ -278,28 +279,28 @@ fn a_relieved_flank_falls_away_from_the_involute_in_proportion_to_the_radius() {
     // Each point is the involute's, turned back by relief / rb at the tip, in proportion to the
     // radius above rs: within the tolerance along the normal.
     for &[x, y] in &side.flank {
-        let r = x.hypot(y);
+        let r = det::hypot(x, y);
         let turn = if r > rs {
             relief / rb * (r - rs) / height
         } else {
             0.0
         };
         let want = tooth.half_angle_at(r.min(ra)).expect("on the flank") - turn;
-        let off = (y.atan2(x) - want) * rb;
+        let off = (det::atan2(y, x) - want) * rb;
         assert!(off.abs() < 1e-9, "at r {r}: {off} off");
     }
     // On the tip circle the flank stands the relief inside the involute, along its normal.
     let &[x, y] = side.flank.last().expect("a last point");
-    assert!((x.hypot(y) - ra).abs() < 1e-9 * ra);
-    let normal = (tooth.tip_half_angle() - y.atan2(x)) * rb;
+    assert!((det::hypot(x, y) - ra).abs() < 1e-9 * ra);
+    let normal = (tooth.tip_half_angle() - det::atan2(y, x)) * rb;
     assert!((normal - relief).abs() < 1e-12, "{normal}");
-    assert!((side.tip_half_angle - y.atan2(x)).abs() < 1e-15);
+    assert!((side.tip_half_angle - det::atan2(y, x)).abs() < 1e-15);
     // Below the relief the flank is the plain involute (checked above), and it starts where the
     // fillet ends.
     assert!(
         side.flank
             .iter()
-            .filter(|p| p[0].hypot(p[1]) < rs - 1e-9)
+            .filter(|p| det::hypot(p[0], p[1]) < rs - 1e-9)
             .count()
             > 2
     );
@@ -325,8 +326,8 @@ fn a_tip_round_touches_the_flank_and_the_tip_circle() {
         let ra = tooth.tip_radius();
         let [cx, cy] = centre;
         // Inside the tip circle by its radius, and where the land starts.
-        assert!((cx.hypot(cy) + radius - ra).abs() < 1e-12 * ra);
-        assert!((side.tip_half_angle - cy.atan2(cx)).abs() < 1e-15);
+        assert!((det::hypot(cx, cy) + radius - ra).abs() < 1e-12 * ra);
+        assert!((side.tip_half_angle - det::atan2(cy, cx)).abs() < 1e-15);
         // It touches the flank where the flank ends, and the flank runs outside it.
         let last = side.flank.last().copied().expect("a last point");
         assert!(
@@ -343,7 +344,7 @@ fn a_tip_round_touches_the_flank_and_the_tip_circle() {
             [last[0] - before[0], last[1] - before[1]],
             [last[0] - cx, last[1] - cy],
         );
-        let cos = (d[0] * n[0] + d[1] * n[1]) / (d[0].hypot(d[1]) * n[0].hypot(n[1]));
+        let cos = (d[0] * n[0] + d[1] * n[1]) / (det::hypot(d[0], d[1]) * det::hypot(n[0], n[1]));
         assert!(cos.abs() < dist(last, before) / radius, "{cos}");
     }
 }

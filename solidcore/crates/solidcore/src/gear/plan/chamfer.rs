@@ -10,6 +10,7 @@
 //! A size that would take the whole tooth tip (the addendum) or half the face is refused, naming
 //! the gear. Off (size 0) it changes nothing.
 
+use crate::math::det;
 use crate::gear::axes::{dot, len, num, sub};
 use crate::gear::geom::V2;
 use crate::gear::items::{face_extent, gear_geoms, who, GearItem, GearRef, ItemKind};
@@ -372,7 +373,7 @@ fn bevel_cuts(
     c: f64,
     faces: ChamferFaces,
 ) -> Result<Vec<Vec<V2>>, String> {
-    let (sd, cd) = b.delta.sin_cos();
+    let (sd, cd) = det::sin_cos(b.delta);
     let apex = V2::new(0.0, b.apex_z);
     let pitch = |d: f64| V2::new(d * sd, b.apex_z - d * cd);
     // Where the teeth end at cone distance d: a point and the line's direction out from the axis.

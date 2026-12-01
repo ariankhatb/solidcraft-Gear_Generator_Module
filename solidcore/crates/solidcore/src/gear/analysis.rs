@@ -16,6 +16,7 @@
 //!
 //! Plain data, no engine types: the engine and the dialog show these as they are.
 
+use crate::math::det;
 use std::f64::consts::TAU;
 
 use crate::gear::axes::dot;
@@ -383,8 +384,8 @@ impl Efficiencies {
             return worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle);
         }
         let lead = self.worm_lead_angle.unwrap_or_else(|| {
-            (f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9))
-                .atan()
+            det::atan((f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9))
+                )
                 .to_degrees()
         });
         worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle)
@@ -409,8 +410,8 @@ pub struct WormEfficiency {
 /// η' = (cos αn − μ cot λ) / (cos αn + μ tan λ), self-locking when that is ≤ 0.
 pub fn worm_efficiency(lead_angle: f64, friction: f64, pressure_angle: f64) -> WormEfficiency {
     let (t, c, mu) = (
-        lead_angle.to_radians().tan().max(1e-12),
-        pressure_angle.to_radians().cos(),
+        det::tan(lead_angle.to_radians()).max(1e-12),
+        det::cos(pressure_angle.to_radians()),
         friction.max(0.0),
     );
     let forward = ((c - mu * t) / (c + mu / t)).clamp(0.0, 1.0);

@@ -1,5 +1,6 @@
 //! Tests for sprockets, pulleys, splines and face gears.
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::face_gear::FaceGear;
@@ -81,12 +82,12 @@ fn chain_table_and_iso_606_sprocket_dimensions() {
     // Odd teeth: caliper diameter d·cos(90°/z) − d1.
     assert!(close(
         s.caliper_diameter(),
-        69.12 * (PI / 34.0).cos() - 8.51,
+        69.12 * det::cos(PI / 34.0) - 8.51,
         0.01
     ));
     assert!(
         s.seating_radius() > 0.505 * 8.51
-            && s.seating_radius() < 0.505 * 8.51 + 0.069 * 8.51f64.cbrt()
+            && s.seating_radius() < 0.505 * 8.51 + 0.069 * det::cbrt(8.51f64)
     );
     let t = s.outline(0.0, s.tip_diameter() / 2.0);
     closed(&t.outline);
@@ -101,7 +102,7 @@ fn chain_table_and_iso_606_sprocket_dimensions() {
     ));
     let area = t.outline.area();
     assert!(
-        area > PI * t.r_min.powi(2) && area < PI * t.ra.powi(2),
+        area > PI * det::powi(t.r_min, 2) && area < PI * det::powi(t.ra, 2),
         "{area}"
     );
     // Tooth width per ISO 606.
@@ -190,7 +191,7 @@ fn timing_pulley_dimensions_and_grooves() {
     else {
         panic!()
     };
-    let b = ((flank_r - tip_r).powi(2) - (depth - tip_r).powi(2)).sqrt();
+    let b = (det::powi(flank_r - tip_r, 2) - det::powi(depth - tip_r, 2)).sqrt();
     assert!(close(b, 0.40, 0.01), "{b}");
     let htd5 = belt_by_id("htd_5m").unwrap();
     // HTD 5M 30 teeth: pitch Ø 47.75, OD 46.60.
@@ -389,7 +390,7 @@ fn face_gear_limits_and_sections() {
         assert!(
             close(
                 fg.thickness(r0, h),
-                PI - 2.0 * h * 20f64.to_radians().tan(),
+                PI - 2.0 * h * det::tan(20f64.to_radians()),
                 5e-4
             ),
             "{h}: {}",
@@ -398,10 +399,10 @@ fn face_gear_limits_and_sections() {
     }
     // Further out the flanks are those of a rack of the working pressure angle acos(r_b/r_w).
     let r = 1.05 * r0;
-    let aw = (pinion.rb() / (r * 18.0 / 60.0)).acos();
+    let aw = det::acos(pinion.rb() / (r * 18.0 / 60.0));
     assert!(close(
         (fg.thickness(r, 0.0) - fg.thickness(r, 1.0)) / 2.0,
-        aw.tan(),
+        det::tan(aw),
         5e-4
     ));
     // The tooth narrows going up and further out.
@@ -796,7 +797,7 @@ fn sprocket_tables_iso_606() {
         // The tooth form's limits: seating radius, seating angle, flank radius, tip diameter.
         let (d1, zf) = (c.roller, f64::from(z));
         let ri = s.seating_radius();
-        assert!(ri >= 0.505 * d1 && ri <= 0.505 * d1 + 0.069 * d1.cbrt());
+        assert!(ri >= 0.505 * d1 && ri <= 0.505 * d1 + 0.069 * det::cbrt(d1));
         let al = s.seating_angle().to_degrees();
         assert!(al >= 120.0 - 90.0 / zf && al <= 140.0 - 90.0 / zf);
         let re = s.flank_radius();
@@ -1035,7 +1036,7 @@ fn spline_shaft_and_hub_mate() {
                 let s = spline_spec(st, m, z, db, pa, fillet, c);
                 let (d, area, gap) = spline_fit(&s);
                 // The clearance is the space's width less the tooth's: half of it a flank.
-                let want = 0.5 * c * pa.to_radians().cos();
+                let want = 0.5 * c * det::cos(pa.to_radians());
                 eprintln!(
                     "spline {st:?} m{m:.3} z{z} dB{db} {pa}° fillet {fillet} clearance {c:.3}: depth {d:.5} m, area {area:.6} m²/tooth, gap {gap:.5} m (want {:.5})",
                     want / m
@@ -1095,7 +1096,7 @@ fn spline_refusals_and_notes() {
     // DIN 5480's nominal tooth thickness: m·π/2 + 2·x·m·tan 30°.
     assert!(close(
         fact("shaft tooth thickness (pitch)"),
-        1.25 * PI / 2.0 + 2.0 * 0.45 * 1.25 * 30f64.to_radians().tan(),
+        1.25 * PI / 2.0 + 2.0 * 0.45 * 1.25 * det::tan(30f64.to_radians()),
         1e-9
     ));
     // Off-standard pressure angles are said.
@@ -1159,9 +1160,9 @@ fn face_gear_teeth_mesh_with_the_pinion_along_their_length() {
         assert!(ro > ri, "z{z1}/{z2}: no room ({ri} … {ro})");
         for (k, r) in [ri, 0.5 * (ri + ro), ro].into_iter().enumerate() {
             let st = face_mesh(&fg, r);
-            let aw = (pinion.rb() / (r * fg.z1() / fg.z2())).acos();
+            let aw = det::acos(pinion.rb() / (r * fg.z1() / fg.z2()));
             // The backlash comes off the face gear's teeth: half of it a flank.
-            let want = 0.5 * backlash * aw.cos();
+            let want = 0.5 * backlash * det::cos(aw);
             eprintln!(
                 "face gear {z1}/{z2} m{m} {pa}° at r {r:.3} ({}): depth {:.5} m, area {:.6} m², gap {:.5}..{:.5} m (want {:.5})",
                 ["undercut limit", "middle", "pointing limit"][k],

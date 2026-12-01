@@ -5,6 +5,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -57,13 +58,13 @@ fn cycloid_polar(r: f64, a: f64, outside: bool, target: f64) -> f64 {
     let point = |t: f64| -> V2 {
         if outside {
             V2::new(
-                (r + a) * t.cos() - a * ((r + a) / a * t).cos(),
-                (r + a) * t.sin() - a * ((r + a) / a * t).sin(),
+                (r + a) * det::cos(t) - a * det::cos((r + a) / a * t),
+                (r + a) * det::sin(t) - a * det::sin((r + a) / a * t),
             )
         } else {
             V2::new(
-                (r - a) * t.cos() + a * ((r - a) / a * t).cos(),
-                (r - a) * t.sin() - a * ((r - a) / a * t).sin(),
+                (r - a) * det::cos(t) + a * det::cos((r - a) / a * t),
+                (r - a) * det::sin(t) - a * det::sin((r - a) / a * t),
             )
         }
     };
@@ -235,12 +236,12 @@ impl CycloidalDrive {
     fn profile(&self, t: f64, offset: f64) -> V2 {
         let n = f64::from(self.pins);
         let (rr, e) = (self.pin_circle_radius, self.eccentricity);
-        let psi = ((1.0 - n) * t)
-            .sin()
-            .atan2(rr / (e * n) - ((1.0 - n) * t).cos());
+        let psi = det::atan2(det::sin(((1.0 - n) * t)
+            )
+            , rr / (e * n) - det::cos((1.0 - n) * t));
         V2::new(
-            rr * t.cos() - offset * (t + psi).cos() - e * (n * t).cos(),
-            -rr * t.sin() + offset * (t + psi).sin() + e * (n * t).sin(),
+            rr * det::cos(t) - offset * det::cos(t + psi) - e * det::cos(n * t),
+            -rr * det::sin(t) + offset * det::sin(t + psi) + e * det::sin(n * t),
         )
     }
     /// The disc's profile (centred on its own bearing), as one spline per lobe.
@@ -269,7 +270,7 @@ impl CycloidalDrive {
                     .zip(f.iter().skip(1))
                     .zip(f.iter().skip(2))
                     .map(|((a, b), c)| {
-                        (*b - *a).cross(*c - *b).atan2((*b - *a).dot(*c - *b)).abs()
+                        det::atan2((*b - *a).cross(*c - *b), (*b - *a).dot(*c - *b)).abs()
                     }),
             )
             .chain(std::iter::once(0.0))
@@ -337,15 +338,15 @@ impl CycloidalDrive {
         );
         let path = |t: f64| {
             V2::new(
-                rr * t.cos() - e * (n * t).cos(),
-                -rr * t.sin() + e * (n * t).sin(),
+                rr * det::cos(t) - e * det::cos(n * t),
+                -rr * det::sin(t) + e * det::sin(n * t),
             )
         };
         let profile = |t: f64| {
-            let psi = ((1.0 - n) * t)
-                .sin()
-                .atan2(rr / (e * n) - ((1.0 - n) * t).cos());
-            path(t) + V2::new(-rp * (t + psi).cos(), rp * (t + psi).sin())
+            let psi = det::atan2(det::sin(((1.0 - n) * t)
+                )
+                , rr / (e * n) - det::cos((1.0 - n) * t));
+            path(t) + V2::new(-rp * det::cos(t + psi), rp * det::sin(t + psi))
         };
         let period = TAU / f64::from(self.lobes().max(1));
         let steps = 720;

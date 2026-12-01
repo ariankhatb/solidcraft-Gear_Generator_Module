@@ -1,5 +1,6 @@
 //! Gear trains drawn as circles: reading, sizing, planning, meshing and the assembly.
 
+use crate::math::det;
 use crate::gear::V2;
 use crate::gear::mesh2d::{Verdict, check_mesh};
 use crate::gear::plan::{AssemblyLink, Kind, LinkKind, Plan, Spec};
@@ -92,7 +93,7 @@ fn every_gear_meshes_at_any_angle_round_its_driver() {
     // Gear 3 at several angles round gear 2: the phasing follows the line of centres.
     for deg in [20.0f64, 75.0, 110.0, 160.0, 230.0, 300.0] {
         let a = deg.to_radians();
-        let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0 + 45.0 * a.cos(), 45.0 * a.sin(), 15.0)];
+        let c = vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0), circle(50.0 + 45.0 * det::cos(a), 45.0 * det::sin(a), 15.0)];
         match train(Kind::Spur, c, &Simple::default()) {
             Ok((_, p, _)) => meshes_clean(&p, 2),
             // Round towards gear 1, gear 3 runs into it (or its circle crosses): refused, not built.
@@ -105,7 +106,7 @@ fn every_gear_meshes_at_any_angle_round_its_driver() {
 fn a_gear_inside_a_ring_with_an_idler() {
     // Ring Ø120 (gear 1), a Ø48 gear inside touching it, a Ø24 idler inside touching that one.
     let a = 120f64.to_radians();
-    let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * a.cos(), 36.0 * a.sin(), 12.0)];
+    let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * det::cos(a), 36.0 * det::sin(a), 12.0)];
     let (spec, p, _) = train(Kind::Spur, c, &Simple { module: Some(3.0), ..Simple::default() }).unwrap();
     let t = spec.train.as_ref().unwrap();
     assert!(t.gears[0].ring && !t.gears[1].ring && !t.gears[2].ring);
@@ -188,10 +189,10 @@ fn module_3_on_a_40_circle_is_13_teeth_and_a_shift() {
     assert_eq!(sized.shifts, x);
     assert!(x[0] > 0.1 && x[0] > x[1], "{x:?}");
     // The shift sum the operating pressure angle gives for 50 mm.
-    let inv = |a: f64| a.tan() - a;
+    let inv = |a: f64| det::tan(a) - a;
     let a20 = 20f64.to_radians();
-    let aw = (49.5 * a20.cos() / 50.0).acos();
-    let sum = (inv(aw) - inv(a20)) * 33.0 / (2.0 * a20.tan());
+    let aw = det::acos(49.5 * det::cos(a20) / 50.0);
+    let sum = (inv(aw) - inv(a20)) * 33.0 / (2.0 * det::tan(a20));
     assert!((x[0] + x[1] - sum).abs() < 1e-9, "{x:?} vs {sum}");
     let p = crate::gear::plan(&spec).unwrap();
     centre_kept(&p, 1, 2, 50.0);
@@ -281,7 +282,7 @@ fn stages_follow_the_rule_where_they_can() {
     assert!((s.shift[0] + 0.15).abs() < 1e-9 && s.shift[1] == 0.0, "{:?}", s.shift);
     // Crossed helical at 45° each: 14 and 21 teeth at module 2; the shift sum makes up the
     // centre distance: (100 − 99) ÷ 2 ÷ 2.
-    let f = 1.0 / 45f64.to_radians().cos();
+    let f = 1.0 / det::cos(45f64.to_radians());
     let g = |d: f64| StageGear { d, factor: f, teeth: None };
     let s = size_stage(Kind::CrossedHelical, &[g(40.0), g(60.0)], Some(2.0), &base).unwrap();
     assert_eq!(s.teeth, vec![14, 21]);
@@ -329,7 +330,7 @@ fn helical_hands_alternate_across_outside_meshes() {
     assert!(twist(0) > 0.0 && twist(1) < 0.0 && twist(2) > 0.0);
     // Inside a ring the hands are the same.
     let a = 120f64.to_radians();
-    let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * a.cos(), 36.0 * a.sin(), 12.0)];
+    let c = vec![circle(0.0, 0.0, 60.0), circle(36.0, 0.0, 24.0), circle(36.0 + 36.0 * det::cos(a), 36.0 * det::sin(a), 12.0)];
     let (spec, p, _) = train(Kind::Helical, c, &Simple { helix: Some(15.0), ..Simple::default() }).unwrap();
     let h: Vec<f64> = spec.train.as_ref().unwrap().gears.iter().map(|g| g.helix).collect();
     assert_eq!(h, vec![15.0, 15.0, -15.0]);
@@ -357,7 +358,7 @@ fn concentric_circles_are_compound_gears_on_one_shaft() {
 
 #[test]
 fn three_gears_round_a_loop_lock() {
-    let h = 40.0 * (60f64.to_radians()).sin();
+    let h = 40.0 * det::sin(60f64.to_radians());
     let c = vec![circle(0.0, 0.0, 20.0), circle(40.0, 0.0, 20.0), circle(20.0, h, 20.0)];
     let e = train(Kind::Spur, c, &Simple::default()).unwrap_err();
     assert!(e.contains("locks"), "{e}");

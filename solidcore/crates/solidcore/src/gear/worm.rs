@@ -15,6 +15,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::fit_profile;
@@ -112,12 +113,12 @@ impl Hob {
     /// The tip corner: its radius (no bigger than leaves the centre on the thread's own side
     /// of its middle), the centre (radius, axial) and the radius the straight flank ends at.
     fn corner_arc(&self) -> (f64, f64, f64, f64) {
-        let ax = self.tan_axial.atan();
+        let ax = det::atan(self.tan_axial);
         let at = |rho: f64| -> (f64, f64) {
             let rc = self.tip - rho;
             (
                 rc,
-                self.half + (-rho - (rc - self.reference) * ax.sin()) / ax.cos(),
+                self.half + (-rho - (rc - self.reference) * det::sin(ax)) / det::cos(ax),
             )
         };
         let mut rho = self.corner.max(1e-6);
@@ -134,7 +135,7 @@ impl Hob {
             rho = lo;
         }
         let (rc, zc) = at(rho);
-        (rho, rc, zc.max(0.0), rc + rho * ax.sin())
+        (rho, rc, zc.max(0.0), rc + rho * det::sin(ax))
     }
     /// The wheel's root radius on the plane `w` off the mid plane (the hob's tip cylinder).
     pub fn root_radius(&self, w: f64) -> f64 {
@@ -146,15 +147,15 @@ impl Hob {
     /// `corner`: [`Hob::corner_arc`], worked out once by the caller.
     fn cut(&self, corner: (f64, f64, f64, f64), w: f64, side: f64, k: usize, t: f64) -> (f64, f64) {
         let (rho_c, rc, zc, re) = corner;
-        let ax = self.tan_axial.atan();
+        let ax = det::atan(self.tan_axial);
         // The thread's axial profile: radius, axial position and their rates along it.
         let (rho, zeta, d_rho, d_zeta) = if k == 0 {
             let phi = (PI / 2.0 - ax) * t;
             (
-                rc + rho_c * phi.cos(),
-                zc + rho_c * phi.sin(),
-                -rho_c * phi.sin(),
-                rho_c * phi.cos(),
+                rc + rho_c * det::cos(phi),
+                zc + rho_c * det::sin(phi),
+                -rho_c * det::sin(phi),
+                rho_c * det::cos(phi),
             )
         } else {
             let low = self.low.max(w.abs() + 1e-6 * self.reference);
@@ -173,7 +174,7 @@ impl Hob {
         let q = q2.sqrt();
         // On the plane: towards the wheel's centre and along the worm; the screw carries the
         // thread along as the plane's cut goes round the worm.
-        let (x, y) = (self.centre - q, side * zeta + self.screw * (w / rho).asin());
+        let (x, y) = (self.centre - q, side * zeta + self.screw * det::asin(w / rho));
         let (dx, dy) = (
             -rho * d_rho / q,
             side * d_zeta - self.screw * w * d_rho / (rho * q),
@@ -185,8 +186,8 @@ impl Hob {
         // wheel turned back by the same roll.
         let slide = -y + (self.wheel_pitch - x) * dx / dy;
         (
-            x.hypot(y + slide),
-            side * ((y + slide).atan2(x) - slide / self.wheel_pitch),
+            det::hypot(x, y + slide),
+            side * (det::atan2(y + slide, x) - slide / self.wheel_pitch),
         )
     }
     /// The true sides of the wheel's tooth on the plane `w` (as [`Hob::tooth`] gives them, before
@@ -195,7 +196,7 @@ impl Hob {
         let rf = self.root_radius(w);
         let pitch_half = PI / f64::from(teeth);
         let (_, _, zc, _) = self.corner_arc();
-        let lean = self.screw * (w / self.tip).clamp(-1.0, 1.0).asin();
+        let lean = self.screw * det::asin((w / self.tip).clamp(-1.0, 1.0));
         let corner = self.corner_arc();
         let envelopes = [1.0, -1.0]
             .map(|side| Envelope::new(move |k, t| self.cut(corner, w, side, k, t), &[60, 240]));
@@ -238,7 +239,7 @@ impl Hob {
         let rf = self.root_radius(w);
         let pitch_half = PI / f64::from(teeth);
         let (_, _, zc, _) = self.corner_arc();
-        let lean = self.screw * (w / self.tip).clamp(-1.0, 1.0).asin();
+        let lean = self.screw * det::asin((w / self.tip).clamp(-1.0, 1.0));
         let corner = self.corner_arc();
         let envelopes = [1.0, -1.0]
             .map(|side| Envelope::new(move |k, t| self.cut(corner, w, side, k, t), &[60, 240]));
@@ -316,7 +317,7 @@ impl Hob {
             let flank: Vec<(f64, f64)> = (0..=flank_points)
                 .map(|j| {
                     let t = j as f64 / flank_points as f64;
-                    let rr = split + (ra - split) * (0.6 * t + 0.2 * (1.0 - (PI * t).cos()));
+                    let rr = split + (ra - split) * (0.6 * t + 0.2 * (1.0 - det::cos(PI * t)));
                     (rr, angle(rr))
                 })
                 .collect();

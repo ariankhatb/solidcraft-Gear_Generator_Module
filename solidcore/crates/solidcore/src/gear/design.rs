@@ -7,6 +7,7 @@
 //! load), so a suggestion can be applied as it stands ([`Suggestion::spec`]).
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing range tests, kept as written
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::involute::{BasicRack, Involute, mesh_external, shift_sum_for_center};
@@ -364,7 +365,7 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
         if goal.backlash >= PI * m / 4.0 {
             continue;
         }
-        let mt = m / beta.cos();
+        let mt = m / det::cos(beta);
         // The fewest teeth: without undercut, unless a shift may clear it.
         let no_undercut =
             Involute { module: m, pressure_angle: goal.pressure_angle.to_radians(), helix: beta, rack: goal.rack, ..Involute::default() }
@@ -584,7 +585,7 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
         return out;
     }
     let n = stages as usize;
-    let even = total.powf(1.0 / f64::from(stages));
+    let even = det::powf(total, 1.0 / f64::from(stages));
     let cap = l.max_stage_ratio.min(f64::from(l.max_teeth) / f64::from(l.min_teeth));
     if even > cap * (1.0 + l.tolerance.max(0.0)) + 1e-9 {
         return Vec::new();
@@ -593,7 +594,7 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     // and for size.
     let cost = |z1: u32, z2: u32| -> f64 {
         let r = f64::from(z2) / f64::from(z1);
-        (r / even).ln().abs() + if gcd(z1, z2) == 1 { 0.0 } else { 0.05 } + 2e-5 * f64::from(z1 + z2)
+        det::ln(r / even).abs() + if gcd(z1, z2) == 1 { 0.0 } else { 0.05 } + 2e-5 * f64::from(z1 + z2)
     };
     // Stage choices near the even ratio (within about a quarter either way), smaller pinions
     // first: plenty for all but the last stage, which then closes the total.

@@ -20,6 +20,7 @@
 //! Meshing gears share one tooth style; gears on one shaft may differ. Anything wrong is said
 //! per member ([`Member::error`]), naming it.
 
+use crate::math::det;
 use crate::gear::axes::{add, cross, dot, len, mul, num, square_to, sub, unit, Axis, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Frame, Kind, SidePreset, Spec};
@@ -853,7 +854,7 @@ fn crossed(
     // gears' shafts their radii apart.
     match crate::gear::axes::relate(&a1, &a2) {
         crate::gear::axes::Relation::Intersecting { apex, .. } => {
-            let cone = |c: &Circle3| (len(sub(c.c, apex)).powi(2) + c.r * c.r).sqrt();
+            let cone = |c: &Circle3| (det::powi(len(sub(c.c, apex)), 2) + c.r * c.r).sqrt();
             let (r1, r2) = (cone(&g1.1), cone(&g2.1));
             if (r1 - r2).abs() > 1e-6 + TOLERANCE * r1.min(r2) && family != Some(Kind::FaceGear) {
                 refuse(err, g2.0, || {

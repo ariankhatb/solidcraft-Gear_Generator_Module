@@ -20,6 +20,7 @@
 //! with it. A body whose steps don't keep that order, or whose teeth aren't prisms or a loft,
 //! is left as planned ([`fused`] is `None`).
 
+use crate::math::det;
 use super::{Body, Op, Step};
 use crate::gear::geom::{Outline, Seg, V2};
 
@@ -254,7 +255,7 @@ fn bounds(s: &Step) -> Option<Bounds> {
                     for h in [inner.z.0, inner.z.1] {
                         let w = frame.world([x, y, h]);
                         z = (z.0.min(w[2]), z.1.max(w[2]));
-                        far = far.max(w[0].hypot(w[1]));
+                        far = far.max(det::hypot(w[0], w[1]));
                     }
                 }
             }

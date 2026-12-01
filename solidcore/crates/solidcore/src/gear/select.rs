@@ -13,6 +13,7 @@
 //! (pair, bevel, worm...) the set itself. Bearings are seats of the clearance body placed by
 //! [`bearing_point`] (see [`crate::gear::clearance`]).
 
+use crate::math::det;
 use crate::gear::axes::{self, dot, num, Axis, Drive, Relation, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Fact, Frame, Kind, Spec, Unit};
@@ -72,7 +73,7 @@ fn sized(
     if !(d.is_finite() && d > 0.0) {
         return Err(format!("{who}: the pitch diameter must be greater than 0"));
     }
-    let cb = helix_deg.to_radians().cos();
+    let cb = det::cos(helix_deg.to_radians());
     match (module, teeth) {
         (Some(m), Some(z)) => {
             let got = m * f64::from(z) / cb;
@@ -364,7 +365,7 @@ fn train_on(
         .collect();
     // Each gear's radius: as given (or teeth at the module), the rest filling the gap to the
     // gear before it, then (before the first given) to the gear after it.
-    let cb = helix.to_radians().cos();
+    let cb = det::cos(helix.to_radians());
     let mut r: Vec<Option<f64>> = shafts
         .iter()
         .map(|s| {

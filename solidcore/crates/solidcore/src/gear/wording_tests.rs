@@ -1,6 +1,7 @@
 //! Messages name the real gear (its item and number), and a shaft a gear sits on is called a
 //! shaft, not a bore.
 
+use crate::math::det;
 use crate::gear::blocks::expand_blocks;
 use crate::gear::items::{BlockSettings, GearItem, GearSettings, ItemKind, ItemLink, ModuleBlock, SizeBy, Thing};
 use crate::gear::plan::Spec;
@@ -13,7 +14,7 @@ const Z: [f64; 3] = [0.0, 0.0, 1.0];
 fn side_bevel(id: &str, apex: [f64; 3], angle: f64, z: u32) -> GearItem {
     let a = angle.to_radians();
     let tip = |d: [f64; 3]| [apex[0] + 60.0 * d[0], apex[1] + 60.0 * d[1], apex[2] + 60.0 * d[2]];
-    let mut e = GearItem::new(id, ItemKind::Bevel).with(vec![Thing::line(apex, tip(Z)), Thing::line(apex, tip([a.sin(), 0.0, a.cos()]))]);
+    let mut e = GearItem::new(id, ItemKind::Bevel).with(vec![Thing::line(apex, tip(Z)), Thing::line(apex, tip([det::sin(a), 0.0, det::cos(a)]))]);
     let s = GearSettings { teeth: Some(z), size_by: SizeBy::Teeth, ..GearSettings::default() };
     e.gears = vec![s, s];
     e

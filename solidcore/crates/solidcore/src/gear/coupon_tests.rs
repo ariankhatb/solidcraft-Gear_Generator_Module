@@ -3,6 +3,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // `!(h > 0.0)` refuses a NaN height too
 
+use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -129,9 +130,9 @@ fn a_pair_coupon_is_two_small_pieces_on_a_base() {
             f64::from(if k == 0 { s.teeth } else { s.teeth2 }),
         );
         if k == 0 {
-            assert!(hi.x > reach * (PI / z).cos() - 0.02 && lo.x > -0.5 * reach);
+            assert!(hi.x > reach * det::cos(PI / z) - 0.02 && lo.x > -0.5 * reach);
         } else {
-            assert!(lo.x < -reach * (PI / z).cos() + 0.02 && hi.x < 0.5 * reach);
+            assert!(lo.x < -reach * det::cos(PI / z) + 0.02 && hi.x < 0.5 * reach);
         }
         assert!(
             (hi.y + lo.y).abs() < 1e-6,
@@ -214,7 +215,7 @@ fn a_large_gear_gets_a_block_with_a_flat_reference_edge() {
     let (lo, hi) = bounds(block);
     assert!(
         (hi.x + at).abs() < 1e-6
-            && lo.x < -full.preview[1].region.outer[0].max_radius() * (PI / 120.0).cos() + 0.02
+            && lo.x < -full.preview[1].region.outer[0].max_radius() * det::cos(PI / 120.0) + 0.02
     );
     assert!(p.preview[1].region.holes.is_empty());
     // The size to set the pieces by: gear 1's pin to gear 2's flat.
@@ -277,7 +278,7 @@ fn a_planetary_coupon_has_sun_planet_and_ring_pieces() {
     let planet = &p.preview[1].region.outer[0];
     let (lo, hi) = bounds(planet);
     let reach = full.preview[1].region.outer[0].max_radius();
-    let near = reach * (PI / 18.0).cos() - 0.02;
+    let near = reach * det::cos(PI / 18.0) - 0.02;
     assert!(hi.x > near && lo.x < -near && hi.y < 0.8 * reach);
     assert_eq!(
         splines(planet).len() as f64,

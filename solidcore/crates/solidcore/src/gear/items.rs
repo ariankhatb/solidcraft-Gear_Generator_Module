@@ -19,6 +19,7 @@
 //! - [`to_drivetrain`]: the items mapped onto [`crate::gear::drivetrain::read`]'s input, with the
 //!   explicit meshes and shafts beside them.
 
+use crate::math::det;
 use crate::gear::axes::{add, cross, dot, len, mul, num, relate, sub, unit, Axis, Relation};
 use crate::gear::drivetrain::{Ask, Circle3, Item, Line3, Role, Thing as DtThing};
 use crate::gear::plan::{Kind, SidePreset};
@@ -1251,7 +1252,7 @@ fn points(things: &[Thing]) -> Vec<V> {
 /// A circle on a shaft line: its normal along the line, its centre on it.
 fn circle_on_line(c: &Circ, l: &Ln, what: &str) -> Result<(), String> {
     if !parallel(c.n, l.u) {
-        let deg = len(cross(c.n, l.u)).asin().to_degrees();
+        let deg = det::asin(len(cross(c.n, l.u))).to_degrees();
         return Err(format!("the {what} is tilted {}° to the shaft line: draw it in a sketch plane square to the line", num(deg)));
     }
     let d = dist_to_line(c.c, l.a, l.u);
@@ -1517,7 +1518,7 @@ fn planetary_geometry(cs: &[Circ]) -> Result<(), String> {
 
 /// The cone distance of a circle around an axis through `apex`.
 fn cone(c: &Circ, apex: V) -> f64 {
-    (len(sub(c.c, apex)).powi(2) + c.r * c.r).sqrt()
+    (det::powi(len(sub(c.c, apex)), 2) + c.r * c.r).sqrt()
 }
 
 fn bevel_geometry(cs: &[Circ], ls: &[Ln]) -> Result<(), String> {
@@ -2024,7 +2025,7 @@ fn bevel_side(things: &[Thing]) -> Result<SideView, String> {
             if off > t || near > t {
                 return Err("the contact line must start at the apex point: draw it from the apex, between the two shaft lines".into());
             }
-            let angle = |a: V, b: V| dot(a, b).clamp(-1.0, 1.0).acos();
+            let angle = |a: V, b: V| det::acos(dot(a, b).clamp(-1.0, 1.0));
             let (d1, d2, sigma) = (angle(u1, c), angle(u2, c), angle(u1, u2));
             if (d1 + d2 - sigma).abs() > 1e-3 || d1 < 1e-3 || d2 < 1e-3 {
                 return Err("the contact line must lie between the two shaft lines, in their plane: its angle to each sets the ratio".into());
@@ -2054,7 +2055,7 @@ fn bevel_side_gears(item: &GearItem) -> Vec<GearGeom> {
         return Vec::new();
     };
     let [(u1, e1), (u2, e2)] = v.shafts;
-    let angle = |a: V, b: V| dot(a, b).clamp(-1.0, 1.0).acos();
+    let angle = |a: V, b: V| det::acos(dot(a, b).clamp(-1.0, 1.0));
     let sigma = angle(u1, u2);
     let (d1, d2, cone) = if let Some((c, r)) = v.contact {
         (angle(u1, c), angle(u2, c), r)
@@ -2071,16 +2072,16 @@ fn bevel_side_gears(item: &GearItem) -> Vec<GearGeom> {
             .or(s2.module)
             .filter(|m| *m > 0.0 && m.is_finite())
             .unwrap_or(SIDE_VIEW_MODULE);
-        let d1 = sigma
-            .sin()
-            .atan2(f64::from(z2) / f64::from(z1) + sigma.cos());
+        let d1 = det::atan2(det::sin(sigma
+            )
+            , f64::from(z2) / f64::from(z1) + det::cos(sigma));
         let r1 = m * f64::from(z1) / 2.0;
-        (d1, sigma - d1, r1 / d1.sin().max(1e-12))
+        (d1, sigma - d1, r1 / det::sin(d1).max(1e-12))
     };
     let gear = |u: V, d: f64, ends: (V, V)| GearGeom {
-        centre: add(v.apex, mul(u, cone * d.cos())),
+        centre: add(v.apex, mul(u, cone * det::cos(d))),
         axis: u,
-        radius: Some(cone * d.sin()),
+        radius: Some(cone * det::sin(d)),
         ring: false,
         rack: false,
         line: Some(ends),

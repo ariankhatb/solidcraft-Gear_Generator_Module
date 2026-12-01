@@ -1,3 +1,4 @@
+use crate::math::det;
 use crate::gear::axes::{Axis, Drive, Relation, Solved, candidates, natural, relate, solve};
 use crate::gear::plan::{Kind, Spec, plan};
 
@@ -60,7 +61,7 @@ fn axes_are_classified() {
         }
         r => panic!("{r:?}"),
     }
-    match relate(&z, &axis([25.0, 3.0, 8.0], [0.0, 60f64.to_radians().sin(), 60f64.to_radians().cos()])) {
+    match relate(&z, &axis([25.0, 3.0, 8.0], [0.0, det::sin(60f64.to_radians()), det::cos(60f64.to_radians())])) {
         Relation::Skew { angle, offset, foot1, foot2 } => {
             assert!(close(angle, 60.0, 1e-9) && close(offset, 25.0, 1e-9));
             assert!(close(foot1[0], 0.0, 1e-9) && close(foot1[1], 0.0, 1e-9));
@@ -174,7 +175,7 @@ fn bevels_meet_at_the_apex() {
         let a1 = axis([0.0, 0.0, -40.0], [0.0, 0.0, 1.0]);
         let r = deg.to_radians();
         // Axis 2 leaves the apex (0, 0, 12) at `deg` from the ray gear 1 sits on (−z).
-        let side2 = [r.sin() * 0.6, r.sin() * 0.8, -r.cos()];
+        let side2 = [det::sin(r) * 0.6, det::sin(r) * 0.8, -det::cos(r)];
         let a2 = axis([o2[0] + 30.0 * side2[0], o2[1] + 30.0 * side2[1], o2[2] + 30.0 * side2[2]], side2);
         for kind in [Kind::Bevel, Kind::SpiralBevel] {
             let s = solve(
@@ -192,7 +193,7 @@ fn bevels_meet_at_the_apex() {
             let re = fact(&s, "outer cone distance");
             let d1 = plan_fact(&p, "gear 1 pitch cone angle").to_radians();
             let o = p.bodies[0].frame.origin;
-            assert!(close(12.0 - o[2], re * d1.cos(), 1e-6) && o[2] < 12.0, "{deg}");
+            assert!(close(12.0 - o[2], re * det::cos(d1), 1e-6) && o[2] < 12.0, "{deg}");
             let o = p.bodies[1].frame.origin;
             let from_apex = [o[0], o[1], o[2] - 12.0];
             assert!(from_apex[0] * side2[0] + from_apex[1] * side2[1] + from_apex[2] * side2[2] > 0.0, "{deg}: gear 2 is on the wrong side");
@@ -214,7 +215,7 @@ fn skew_sets_span_the_offset() {
     let a1 = axis([5.0, 5.0, 5.0], [0.0, 0.0, 1.0]);
     for deg in [90.0f64, 60.0, 110.0] {
         let r = deg.to_radians();
-        let a2 = axis([5.0 + 25.0 * 0.6, 5.0 + 25.0 * 0.8, 40.0], [-0.8 * r.sin(), 0.6 * r.sin(), r.cos()]);
+        let a2 = axis([5.0 + 25.0 * 0.6, 5.0 + 25.0 * 0.8, 40.0], [-0.8 * det::sin(r), 0.6 * det::sin(r), det::cos(r)]);
         match relate(&a1, &a2) {
             Relation::Skew { offset, .. } => assert!(close(offset, 25.0, 1e-9)),
             x => panic!("{x:?}"),

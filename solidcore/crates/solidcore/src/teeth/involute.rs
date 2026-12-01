@@ -21,6 +21,7 @@
 //! Lengths are millimetres. Heights of the tooth are given in modules, as usual for involute
 //! splines.
 
+use crate::math::det;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::blend::fillet_section::interval::Ivl;
@@ -40,7 +41,7 @@ use crate::SolidError;
 
 /// The involute function `tan a - a` of an angle in radians.
 pub fn inv(angle: f64) -> f64 {
-    angle.tan() - angle
+    det::tan(angle) - angle
 }
 
 /// What module, count of teeth and pressure angle fix.
@@ -84,7 +85,7 @@ fn base_of_count(module: f64, teeth: f64, pressure_angle: f64) -> Result<Base, T
 /// The rest of [`base`], for a module `m` and a count of teeth `z` already checked.
 fn base_of(m: f64, z: f64, pressure_angle: f64) -> Result<Base, TeethFailure> {
     let alpha = in_range("pressure angle", pressure_angle, 1.0, 50.0)?.to_radians();
-    let (sin, cos) = alpha.sin_cos();
+    let (sin, cos) = det::sin_cos(alpha);
     let r = m * z / 2.0;
     Ok(Base {
         m,
@@ -103,7 +104,7 @@ impl Base {
     fn turned(&self, radius: f64) -> Option<f64> {
         if radius.is_finite() && radius >= self.rb {
             let roll = (radius * radius - self.rb * self.rb).sqrt() / self.rb;
-            Some(roll - roll.atan())
+            Some(roll - det::atan(roll))
         } else {
             None
         }
@@ -195,7 +196,7 @@ impl Flank {
     /// contact, which is at the angle `phi` below.
     pub(super) fn point(&self, v: f64) -> Point {
         let phi = (self.s / 2.0 - v / (self.sin * self.cos)) / self.r;
-        let (sn, cs) = phi.sin_cos();
+        let (sn, cs) = det::sin_cos(phi);
         let along = v * self.cos / self.sin;
         [
             (self.r + v) * cs - along * sn,
@@ -285,9 +286,9 @@ impl Fillet {
     /// round's centre, on the far side.
     pub(super) fn point(&self, phi: f64) -> Point {
         let (du, dv) = (self.r * phi - self.uc, -self.vc);
-        let len = du.hypot(dv);
+        let len = det::hypot(du, dv);
         let (qu, qv) = (self.uc - self.rho * du / len, self.vc - self.rho * dv / len);
-        let (sn, cs) = phi.sin_cos();
+        let (sn, cs) = det::sin_cos(phi);
         let along = qu - self.r * phi;
         [
             (self.r + qv) * cs - along * sn,
@@ -571,8 +572,8 @@ impl Cut {
         const STEPS: u32 = 4096;
         let outside = |phi: f64| {
             let [x, y] = self.fillet(phi);
-            self.half_angle(x.hypot(y))
-                .is_some_and(|half| y.atan2(x) >= half)
+            self.half_angle(det::hypot(x, y))
+                .is_some_and(|half| det::atan2(y, x) >= half)
         };
         let at = |i: u32| {
             self.phi_root + (phi_tangent - self.phi_root) * f64::from(i) / f64::from(STEPS)
@@ -591,9 +592,9 @@ impl Cut {
             }
         }
         let [x, y] = self.fillet(outside_at);
-        let v = self.flank_height(x.hypot(y));
+        let v = self.flank_height(det::hypot(x, y));
         let [fx, fy] = self.flank(v);
-        if (fx - x).hypot(fy - y) > 1e-9 * (1.0 + self.base.r) {
+        if det::hypot(fx - x, fy - y) > 1e-9 * (1.0 + self.base.r) {
             return Err(NO_JOIN);
         }
         Ok((outside_at, v))
@@ -627,7 +628,7 @@ impl Cut {
     /// The radius at which the flank starts (where the fillet meets it).
     fn form_radius(&self) -> f64 {
         let [x, y] = self.flank(self.v_join);
-        x.hypot(y)
+        det::hypot(x, y)
     }
 
     /// Half the angle the tooth spans at `radius`, anywhere from the root circle to the tip
@@ -652,13 +653,13 @@ impl Cut {
         let fillet = self.upper_fillet();
         let reach = |phi: f64| {
             let [x, y] = fillet.point(phi);
-            x.hypot(y)
+            det::hypot(x, y)
         };
         let (mut below, mut above) = (fillet.phi_root, fillet.phi_join);
         if reach(below) >= r {
             // On the root circle, or within its rounding.
             let [x, y] = fillet.point(below);
-            return Ok(y.atan2(x));
+            return Ok(det::atan2(y, x));
         }
         if !(reach(above) >= r) {
             return Err(NO_JOIN);
@@ -676,7 +677,7 @@ impl Cut {
             }
         }
         let [x, y] = fillet.point(above);
-        Ok(y.atan2(x))
+        Ok(det::atan2(y, x))
     }
 }
 
@@ -807,7 +808,7 @@ impl Tooth {
         let (plain, relieved) = (self.top(None), self.top(relief));
         let start = relief.map_or(ra, |r| r.from_radius);
         let curve = |roll: f64| {
-            if self.cut.base.rb.hypot(roll) >= start {
+            if det::hypot(self.cut.base.rb, roll) >= start {
                 relieved
             } else {
                 plain
@@ -820,7 +821,7 @@ impl Tooth {
         };
         let short = |roll: f64| {
             let [x, y] = centre(roll);
-            x.hypot(y) < ra - round
+            det::hypot(x, y) < ra - round
         };
         let (mut near, mut far) = (
             self.roll_at(lowest.max(self.cut.form_radius())),
@@ -861,7 +862,7 @@ impl Tooth {
         let most = zero_up_to("tip round", most, MAX_LENGTH)?;
         let fits = |round: f64| {
             self.round_at(relief, round, lowest)
-                .is_some_and(|([x, y], _)| y.atan2(x) >= least_land)
+                .is_some_and(|([x, y], _)| det::atan2(y, x) >= least_land)
         };
         if fits(most) {
             return Ok(most);
@@ -900,7 +901,7 @@ impl Tooth {
                 .round_at(relief, round, cut.form_radius())
                 .ok_or(TeethFailure::Invalid(Why::TipCornersMeet))?;
             let [x, y] = centre;
-            if !(y.atan2(x) > 0.0) {
+            if !(det::atan2(y, x) > 0.0) {
                 return Err(TeethFailure::Invalid(Why::TipCornersMeet));
             }
             Some((centre, roll))
@@ -917,7 +918,7 @@ impl Tooth {
         }
         // Where the plain involute ends: where the relief starts or the round touches.
         let end_roll = rounded.map_or_else(|| self.roll_at(cut.ra), |(_, roll)| roll);
-        let end_radius = cut.base.rb.hypot(end_roll);
+        let end_radius = det::hypot(cut.base.rb, end_roll);
         let split = relief.map_or(end_radius, |r| r.from_radius.min(end_radius));
         let mut flank = if split > cut.form_radius() * (1.0 + 1e-12) {
             let upper_flank = cut.upper_flank();
@@ -951,10 +952,10 @@ impl Tooth {
             flank.extend(relieved.into_iter().skip(skip));
         }
         let tip_half_angle = match rounded {
-            Some(([x, y], _)) => y.atan2(x),
+            Some(([x, y], _)) => det::atan2(y, x),
             None => flank
                 .last()
-                .map_or(cut.tip_half_angle, |&[x, y]| y.atan2(x)),
+                .map_or(cut.tip_half_angle, |&[x, y]| det::atan2(y, x)),
         };
         Ok(ShapedSide {
             fillet,
@@ -1073,12 +1074,12 @@ impl External {
 
         let (ra, rb) = (cut.ra, cut.base.rb);
         let [jx, jy] = cut.flank(cut.v_join);
-        if !(ra > jx.hypot(jy) * (1.0 + 1e-12) && ra > rb) {
+        if !(ra > det::hypot(jx, jy) * (1.0 + 1e-12) && ra > rb) {
             return Err(TeethFailure::Invalid(Why::NoFlankLeft));
         }
         cut.v_tip = cut.flank_height(ra);
         let [tx, ty] = cut.flank(cut.v_tip);
-        cut.tip_half_angle = ty.atan2(tx);
+        cut.tip_half_angle = det::atan2(ty, tx);
         if !(cut.tip_half_angle > 0.0) {
             return Err(TeethFailure::Invalid(Why::PointedBelowTip));
         }
@@ -1373,8 +1374,8 @@ impl HubFlank {
     /// The point of the upper flank at which a length `roll` is unwound from the base circle.
     pub(super) fn point(&self, roll: f64) -> Point {
         let rb = self.rb;
-        let radius = rb.hypot(roll);
-        let mut angle = self.half_at_base - (roll / rb - (roll / rb).atan());
+        let radius = det::hypot(rb, roll);
+        let mut angle = self.half_at_base - (roll / rb - det::atan(roll / rb));
         if let Some(relief) = self.relief {
             angle -= relief.per_radius * (radius - relief.from_radius);
         }
@@ -1447,16 +1448,16 @@ impl HubFlank {
     /// `(rho', rho psi')` in the turning frame of `psi`, turned a quarter clockwise.
     fn inward(&self, roll: f64) -> Point {
         let rb = self.rb;
-        let rho = rb.hypot(roll);
+        let rho = det::hypot(rb, roll);
         let rho1 = roll / rho;
         let mut psi1 = -roll * roll / (rb * rho * rho);
-        let mut angle = self.half_at_base - (roll / rb - (roll / rb).atan());
+        let mut angle = self.half_at_base - (roll / rb - det::atan(roll / rb));
         if let Some(relief) = self.relief {
             psi1 -= relief.per_radius * rho1;
             angle -= relief.per_radius * (rho - relief.from_radius);
         }
         let (along, across) = (rho * psi1, -rho1);
-        let size = along.hypot(across);
+        let size = det::hypot(along, across);
         rotated([along / size, across / size], angle)
     }
 }
@@ -1494,7 +1495,7 @@ impl Internal {
         let half_at_base = space / (2.0 * b.r) + b.inv;
         let roll_of = |radius: f64| (radius * radius - b.rb * b.rb).max(0.0).sqrt();
         let (roll_minor, roll_centre) = (roll_of(minor), roll_of(centre_radius));
-        let turned = |roll: f64| roll / b.rb - (roll / b.rb).atan();
+        let turned = |roll: f64| roll / b.rb - det::atan(roll / b.rb);
         let half_at_minor = half_at_base - turned(roll_minor);
         if !(half_at_minor < PI / b.z) {
             return Err(TeethFailure::Invalid(Why::SpacesMeetAtTips));
@@ -1560,7 +1561,7 @@ impl Internal {
     /// callers.
     pub(crate) fn form_radius_typed(&self) -> Result<f64, TeethFailure> {
         let f = self.formed()?;
-        Ok(f.base.rb.hypot(f.roll_round))
+        Ok(det::hypot(f.base.rb, f.roll_round))
     }
 
     /// The outline of the opening, a space centred on the x axis. The flanks are given as points
@@ -1593,7 +1594,7 @@ impl Internal {
         let centre = on_circle([0.0, 0.0], f.centre_radius, f.centre_angle);
         // From the root circle's direction to the flank's normal: a quarter turn less what the
         // centre's own involute has unwound.
-        let round_sweep = FRAC_PI_2 - (((f.roll_round - f.rho) / f.base.rb).atan());
+        let round_sweep = FRAC_PI_2 - (det::atan((f.roll_round - f.rho) / f.base.rb));
 
         let mut tooth = vec![Piece::Curve {
             points: lower,
@@ -1691,11 +1692,10 @@ pub(crate) fn hub_for_typed(shaft: &External, fit: &Fit) -> Result<Internal, Tee
     let f = hub.formed()?;
     // Beyond its form radius the hub's space narrows into its root rounds; the shaft's tip corners,
     // the shaft's points nearest to them there, must stay inside the rounds.
-    if cut.ra > f.base.rb.hypot(f.roll_round) && f.rho > 0.0 {
+    if cut.ra > det::hypot(f.base.rb, f.roll_round) && f.rho > 0.0 {
         let (ra, c) = (cut.ra, f.centre_radius);
-        let reach_of_round = ((ra * ra + c * c - f.rho * f.rho) / (2.0 * ra * c))
-            .clamp(-1.0, 1.0)
-            .acos();
+        let reach_of_round =
+            det::acos(((ra * ra + c * c - f.rho * f.rho) / (2.0 * ra * c)).clamp(-1.0, 1.0));
         // The hub is free to turn on the shaft by half the side clearance either way; turned as far
         // as it goes, the flanks touching, a tip corner stands that much nearer a round.
         let turned = side / (2.0 * cut.base.r);

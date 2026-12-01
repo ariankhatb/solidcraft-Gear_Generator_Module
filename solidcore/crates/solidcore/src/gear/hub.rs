@@ -8,6 +8,7 @@
 //!
 //! Not upstream: SolidCraft's gear library.
 
+use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::geom::{Outline, Seg, V2};
@@ -202,7 +203,7 @@ impl Bore {
             }
             BoreKind::Hex | BoreKind::Square => {
                 let n = if self.kind == BoreKind::Hex { 6 } else { 4 };
-                let rc = r / (PI / f64::from(n)).cos();
+                let rc = r / det::cos(PI / f64::from(n));
                 let pts: Vec<V2> = (0..n)
                     .map(|k| {
                         V2::polar(
@@ -411,7 +412,7 @@ impl Default for Chamfer {
 impl Chamfer {
     /// How far the chamfer runs along the axis.
     pub fn depth(&self) -> f64 {
-        self.size * self.angle.to_radians().tan()
+        self.size * det::tan(self.angle.to_radians())
     }
 }
 

@@ -1,6 +1,7 @@
 //! What the gear crate's tests share: number comparisons, gear references and links, a system
 //! planned from items, and timing checks that hold on a busy machine.
 
+use crate::math::det;
 use std::time::Instant;
 
 use crate::gear::items::{GearItem, GearRef, ItemLink, LinkKind};
@@ -30,7 +31,7 @@ pub(crate) fn shaft(a: GearRef, b: GearRef) -> ItemLink {
 /// The end of a bevel item's second line from (x, 0, 0): 20° up out of the xy plane.
 pub(crate) fn bend(x: f64) -> [f64; 3] {
     let a = 20f64.to_radians();
-    [x + x.signum() * 24.36 * a.cos(), 0.0, 24.36 * a.sin()]
+    [x + x.signum() * 24.36 * det::cos(a), 0.0, 24.36 * det::sin(a)]
 }
 
 /// The items planned with the default spec and no drive; it must plan without an error.

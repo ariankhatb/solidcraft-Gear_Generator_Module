@@ -75,7 +75,7 @@ pub(crate) fn assert_quick(label: &str, ms: f64, limit_ms: f64) {
     assert!(ms < limit_ms * slowdown, "{label}: {ms:.1} ms, over {limit_ms} ms × {slowdown:.2} (how much slower than idle this machine runs now)");
 }
 
-/// The reference job's time here (`cargo test --profile ci -p solidcraft-gear reference_job_time
+/// The reference job's time here (`cargo test --profile ci -p solidcore --lib gear::test_util::reference_job_time
 /// -- --ignored --nocapture` on an idle machine sets [`REFERENCE_IDLE_MS`]).
 #[test]
 #[ignore = "a timing to read on an idle machine, not a check"]

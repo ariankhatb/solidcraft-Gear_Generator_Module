@@ -299,7 +299,7 @@ fn a_flank_without_a_land_is_refused() {
 
 /// Writes a command script that draws a set's teeth the way the engine's equation builder does
 /// (parametric), for trying on the kernel with the CLI: `GEAR_EQ_SCRIPT=out.json GEAR_EQ_KIND=internal
-/// cargo test --release -p solidcraft-gear script_for_the_kernel -- --ignored`.
+/// cargo test --release -p solidcore --lib gear::equations_tests::script_for_the_kernel -- --ignored`.
 #[test]
 #[ignore = "writes a CLI script to GEAR_EQ_SCRIPT"]
 fn script_for_the_kernel() {

@@ -2242,12 +2242,20 @@ struct Layout {
 
 /// The most radius about an axis of a cloud of points (z, r), per band `dz` wide from `z0`,
 /// each band taking the points within `reach` of it, grown by `grow`: (band low edge, radius).
-fn bands(pts: &[(f64, f64)], dz: f64, reach: f64, grow: f64) -> Vec<(f64, f64)> {
+pub(crate) fn bands(pts: &[(f64, f64)], dz: f64, reach: f64, grow: f64) -> Vec<(f64, f64)> {
     let (lo, hi) = pts
         .iter()
         .fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q.0), a.1.max(q.0)));
     let (lo, hi) = (lo - reach, hi + reach);
-    let n = (((hi - lo) / dz).ceil() as usize).max(1);
+    // At most MAX_BANDS bands (a far-flung point or a tiny `dz` asked for a vast allocation):
+    // past it the bands widen.
+    const MAX_BANDS: f64 = 100_000.0;
+    let dz = if (hi - lo).is_finite() && dz > 0.0 {
+        dz.max((hi - lo) / MAX_BANDS)
+    } else {
+        dz
+    };
+    let n = (((hi - lo) / dz).ceil().clamp(1.0, MAX_BANDS) as usize).max(1);
     let mut own = vec![0.0f64; n];
     for (z, r) in pts {
         let k = (((z - lo) / dz).floor() as usize).min(n - 1);
@@ -2260,7 +2268,7 @@ fn bands(pts: &[(f64, f64)], dz: f64, reach: f64, grow: f64) -> Vec<(f64, f64)> 
         .map(|k| {
             let r = own
                 .iter()
-                .take((k + w + 1).min(n))
+                .take(k.saturating_add(w).saturating_add(1).min(n))
                 .skip(k.saturating_sub(w))
                 .fold(0.0f64, |a, b| a.max(*b));
             (lo + dz * k as f64, if r > 0.0 { r + grow } else { 0.0 })
@@ -2377,7 +2385,7 @@ fn case_layout(s: &Spec, core: &Core) -> Result<Layout, String> {
             Role::Carried => {
                 let local: Vec<(f64, f64)> = body_points(b, h, dz)
                     .iter()
-                    .map(|[x, y, z]| (*z, det::hypot(x, *y)))
+                    .map(|[x, y, z]| (*z, det::hypot(*x, *y)))
                     .collect();
                 // `bands` gives one band or more.
                 let bs = bands(&local, dz, clr + dz, clr);
@@ -3433,7 +3441,12 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
             let mut best: Option<(f64, u32, u32, u32)> = None;
             for za in 10..=24u32 {
                 for zp in 9..=16u32 {
-                    let zb = (f64::from(za) * want).round() as u32;
+                    // (A huge split saturated zb to u32::MAX, and za + zb overflowed.)
+                    let zb_f = (f64::from(za) * want).round();
+                    if !(zb_f <= 2000.0) {
+                        continue;
+                    }
+                    let zb = zb_f as u32;
                     if zb <= za || !(za + zb).is_multiple_of(n) {
                         continue;
                     }
@@ -3555,10 +3568,16 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
             clearance_body: None,
             ..base.clone()
         };
-        // The ring gear's torque reaches the set multiplied by the ratio.
+        // With a final drive, the pinion's torque reaches the set multiplied by the ratio;
+        // without one, the goal's torque is the case's own.
+        let set_torque = if d.drive == DriveKind::None {
+            goal.torque
+        } else {
+            goal.torque * ratio
+        };
         let s = Spec {
             load: crate::gear::strength::Load {
-                torque: goal.torque * ratio,
+                torque: set_torque,
                 ..load.clone()
             },
             ..s
@@ -3570,7 +3589,16 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
                 continue;
             }
         };
+        // A set the plan doesn't rate (no bending safety at all) passes on the axle alone: said so,
+        // not taken for a pass at the torque.
+        let rated = p
+            .facts
+            .iter()
+            .any(|f| f.label.ends_with("bending safety SF"));
         if goal.torque <= 0.0 || min_sf(&p) >= crate::gear::strength::SF_MIN {
+            if goal.torque > 0.0 && !rated {
+                notes.push("this differential's gears aren't load rated: sized by the axle only, check them for the torque".into());
+            }
             let od = p
                 .facts
                 .iter()
@@ -3656,8 +3684,14 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
             }
             r
         };
+        // A helical ring's pitch diameter is its transverse one: m·z / cos β (as `goal_of` gives it).
+        let helix_cos = if d.drive == DriveKind::Helical {
+            det::cos(d.drive_helix.to_radians())
+        } else {
+            1.0
+        };
         let found = if goal.ring_diameter > 0.0 {
-            let dm = goal.ring_diameter / f64::from(zr);
+            let dm = goal.ring_diameter * helix_cos / f64::from(zr);
             if let Some(x) = try_m(dm) {
                 Some((dm, x))
             } else {
@@ -3676,7 +3710,7 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         d.drive_module = dm;
         notes.push(format!(
             "ring gear Ø{} (module {})",
-            num(dm * f64::from(zr)),
+            num(dm * f64::from(zr) / helix_cos),
             num(dm)
         ));
         let _ = s;

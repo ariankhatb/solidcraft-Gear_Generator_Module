@@ -725,3 +725,108 @@ fn case_revolves_have_no_repeated_corners() {
         }
     }
 }
+
+#[test]
+fn simple_mode_without_a_drive_sizes_the_set_for_the_torque_it_is_given() {
+    // With no final drive there is no ratio between the given torque and the case: the set is
+    // the same whatever ratio the goal carries.
+    let base = Spec::defaults_for(Kind::Differential);
+    let goal = |ratio: f64| Goal {
+        drive: DriveKind::None,
+        axle_diameter: 16.0,
+        ratio,
+        torque: 60.0,
+        ..Goal::default()
+    };
+    let (a, b) = (
+        solve(&goal(2.0), &base).unwrap(),
+        solve(&goal(6.0), &base).unwrap(),
+    );
+    assert_eq!(
+        a.spec.diff.module, b.spec.diff.module,
+        "{:?} / {:?}",
+        a.notes, b.notes
+    );
+}
+
+#[test]
+fn simple_mode_gives_a_helical_ring_the_diameter_asked() {
+    // A helical ring's pitch diameter is m·z / cos β; asking for one back from a planned design
+    // (`goal_of`) gives the same ring.
+    let base = Spec::defaults_for(Kind::Differential);
+    let g = Goal {
+        style: Style::TorsenB,
+        drive: DriveKind::Helical,
+        axle_diameter: 16.0,
+        ratio: 3.5,
+        bias: 2.5,
+        ..Goal::default()
+    };
+    let first = solve(&g, &base).unwrap();
+    let asked = crate::gear::diff::goal_of(&first.spec).ring_diameter;
+    let again = solve(
+        &Goal {
+            ring_diameter: asked,
+            ..g
+        },
+        &base,
+    )
+    .unwrap();
+    assert!(
+        !again.notes.iter().any(|n| n.contains("doesn't fit")),
+        "{:?}",
+        again.notes
+    );
+    let got = crate::gear::diff::goal_of(&again.spec).ring_diameter;
+    assert!((got - asked).abs() < 1e-9, "{got} vs {asked}");
+}
+
+#[test]
+fn case_envelope_bands_stay_bounded() {
+    // Points 1e12 mm apart in 0.01 mm bands asked for 1e14 of them.
+    let b = crate::gear::diff::bands(&[(0.0, 1.0), (1e12, 2.0)], 0.01, 0.0, 0.5);
+    assert!(!b.is_empty() && b.len() <= 100_000, "{}", b.len());
+    assert!(b.iter().any(|(_, r)| (*r - 2.5).abs() < 1e-12));
+}
+
+#[test]
+fn a_huge_torque_split_is_refused_not_overflowed() {
+    let base = Spec::defaults_for(Kind::Differential);
+    let e = solve(
+        &Goal {
+            style: Style::Biased,
+            bias: 1e300,
+            ..Goal::default()
+        },
+        &base,
+    )
+    .unwrap_err();
+    assert!(e.contains("no tooth counts"), "{e}");
+}
+
+#[test]
+fn simple_mode_says_when_the_torque_goes_unrated() {
+    // A style the plan rates must not carry the note; one it doesn't must.
+    let base = Spec::defaults_for(Kind::Differential);
+    for style in [Style::Open, Style::TorsenA] {
+        let Ok(sol) = solve(
+            &Goal {
+                style,
+                drive: DriveKind::None,
+                axle_diameter: 16.0,
+                torque: 40.0,
+                ..Goal::default()
+            },
+            &base,
+        ) else {
+            continue;
+        };
+        let p = plan(&sol.spec).unwrap();
+        let rated = p
+            .facts
+            .iter()
+            .any(|f| f.label.ends_with("bending safety SF"));
+        let noted = sol.notes.iter().any(|n| n.contains("aren't load rated"));
+        assert_eq!(rated, !noted, "{style:?}: {:?}", sol.notes);
+    }
+}

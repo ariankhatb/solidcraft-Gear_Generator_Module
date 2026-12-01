@@ -345,7 +345,7 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
         // A strand of chain lying on the upper half, turning with the sprocket.
         let rollers: Vec<Outline> = (0..z1)
             .map(|k| TAU * f64::from(k) / f64::from(z1))
-            .filter(|a| det::sin(a) > 0.05)
+            .filter(|a| det::sin(*a) > 0.05)
             .map(|a| Outline::circle(V2::polar(r1, a), roller / 2.0))
             .collect();
         p.preview.push(PreviewGear::turning(

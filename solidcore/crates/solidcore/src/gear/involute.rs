@@ -725,7 +725,8 @@ pub fn sided_outline(t: &ToothSides, n: u32, phase: f64) -> Outline {
     for k in 0..n {
         let a = phase + pitch * f64::from(k);
         let at = |q: &(f64, f64)| V2::polar(q.0, a + q.1);
-        for piece in &t.lower {
+        // An empty fit piece adds nothing (and has no ends to join).
+        for piece in t.lower.iter().filter(|p| !p.is_empty()) {
             segs.push(Seg::Spline(piece.iter().map(at).collect()));
         }
         let (lo, hi) = (end_of(&t.lower, true), end_of(&t.upper, true));
@@ -737,7 +738,7 @@ pub fn sided_outline(t: &ToothSides, n: u32, phase: f64) -> Outline {
                 ccw: true,
             });
         }
-        for piece in t.upper.iter().rev() {
+        for piece in t.upper.iter().rev().filter(|p| !p.is_empty()) {
             segs.push(Seg::Spline(piece.iter().rev().map(at).collect()));
         }
         let (from, to) = (end_of(&t.upper, false), end_of(&t.lower, false));

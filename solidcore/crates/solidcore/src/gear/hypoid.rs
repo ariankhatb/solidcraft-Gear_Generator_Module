@@ -562,8 +562,8 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     // ISO 23509's limit pressure angle.
     let (td1, td2) = (det::tan(delta1), det::tan(d2));
     let alpha_lim = det::atan(
-        (-(td1 * td2 / det::cos(t.eps)) * (cone_m1 * det::sin(beta1) - cone_m2 * det::sin(beta2))
-            / (cone_m1 * td1 + cone_m2 * td2)),
+        -(td1 * td2 / det::cos(t.eps)) * (cone_m1 * det::sin(beta1) - cone_m2 * det::sin(beta2))
+            / (cone_m1 * td1 + cone_m2 * td2),
     );
     // (A ring gear spiral angle under `LEAST_RING_SPIRAL` is refused by `design`.)
     if e > 0.25 * de2 {
@@ -576,7 +576,8 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
         z1,
         z2,
         sigma,
-        offset: e,
+        // The offset built: under 1 µm the set is solved as a spiral bevel pair (no offset).
+        offset: if e < 1e-3 { 0.0 } else { e },
         delta1,
         delta2: d2,
         beta1,
@@ -2815,6 +2816,19 @@ mod tests {
             ..spec()
         })
         .is_ok());
+    }
+
+    #[test]
+    fn an_offset_too_small_to_build_is_recorded_as_none() {
+        // Under 1 µm the set is solved as a spiral bevel pair: its pinion axis is on the ring
+        // gear's (o1's y is 0), so the design's offset is 0, not the 0.5 µm asked.
+        let d = design(&Spec {
+            offset: 5e-4,
+            ..spec()
+        })
+        .unwrap();
+        assert_eq!(d.offset, 0.0);
+        assert!(d.o1[1].abs() < 1e-9, "{:?}", d.o1);
     }
 
     // -----------------------------------------------------------------------------------------

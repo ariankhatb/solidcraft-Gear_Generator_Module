@@ -331,3 +331,21 @@ fn gears_on_one_shaft_whose_faces_overlap_are_refused() {
         "{e}"
     );
 }
+
+#[test]
+fn every_revolve_onto_a_body_is_nudged() {
+    // Cut, intersected and joined revolves (a hub flush with the teeth's face) are each tried at
+    // every nudge: the kernel may not join flush faces exactly in place.
+    let profile = vec![V2::new(0.0, 0.0), V2::new(1.0, 0.0), V2::new(1.0, 1.0)];
+    for op in [Op::Cut, Op::Intersect, Op::Join] {
+        let s = Step::Revolve {
+            profile: profile.clone(),
+            op,
+        };
+        assert_eq!(
+            attempts(&s).iter().map(|(_, n)| *n).collect::<Vec<_>>(),
+            NUDGES.to_vec(),
+            "{op:?}"
+        );
+    }
+}

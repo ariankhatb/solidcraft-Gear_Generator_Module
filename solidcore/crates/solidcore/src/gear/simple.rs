@@ -494,18 +494,6 @@ impl Simple {
             self.offset.or(self.center_distance).unwrap_or(0.0),
         )
     }
-
-    /// Takes the shafts' angle and offset from a relation (as [`axes::relate`] gives).
-    pub fn set_relation(&mut self, rel: &Relation) {
-        let (a, e) = match *rel {
-            Relation::Coincident => (0.0, 0.0),
-            Relation::Parallel { distance, .. } => (0.0, distance),
-            Relation::Intersecting { angle, .. } => (angle, 0.0),
-            Relation::Skew { angle, offset, .. } => (angle, offset),
-        };
-        self.shaft_angle = Some(a);
-        self.offset = Some(e);
-    }
 }
 
 /// Two shafts from numbers: the angle between them (degrees) and the shortest distance between
@@ -1585,10 +1573,24 @@ fn pair_at(c: &mut Ctx, ratio: f64, a: f64, helix: f64) -> Result<(), String> {
             } else {
                 0.0
             };
-            c.note(format!(
-                "non-standard module {} draws the circles exactly",
-                num(m)
-            ));
+            // The module makes the sum exact; each circle is only exact when the tooth counts are
+            // in the circles' own ratio.
+            let (got1, got2) = (m * f64::from(z1) / cb, m * f64::from(z2) / cb);
+            if (got1 - d1).abs() > 1e-6 || (got2 - d2).abs() > 1e-6 {
+                c.note(format!(
+                    "non-standard module {} keeps the centre distance; the circles come out Ø{} and Ø{} (Ø{} and Ø{} asked): no whole tooth counts draw both exactly",
+                    num(m),
+                    num(got1),
+                    num(got2),
+                    num(d1),
+                    num(d2)
+                ));
+            } else {
+                c.note(format!(
+                    "non-standard module {} draws the circles exactly",
+                    num(m)
+                ));
+            }
             return Ok(());
         }
     }
@@ -1760,7 +1762,9 @@ fn internal(c: &mut Ctx) -> Result<(), String> {
         (_, Some(r)) if r > 1.0 => Some((f64::from(c.spec.teeth) / r).round() as u32),
         _ => None,
     };
-    if let Some(zp) = zp.filter(|z| *z >= 3 && z.saturating_add(3) <= c.spec.teeth) {
+    // (`checked_sub`: a huge drawn pinion saturates to u32::MAX, which `z + 3` overflowed.)
+    if let Some(zp) = zp.filter(|z| *z >= 3 && c.spec.teeth.checked_sub(3).is_some_and(|t| *z <= t))
+    {
         let pin = Spec {
             kind: if c.spec.helix == 0.0 {
                 Kind::Spur
@@ -1876,6 +1880,11 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
         };
         for zs in zs_range {
             let zr_t = (ratio - 1.0) * f64::from(zs);
+            // Past the 2000-tooth bound (or not a number) nothing fits, and the offsets below
+            // would overflow a saturated i64.
+            if !(zr_t.is_finite() && zr_t <= 2001.0) {
+                continue;
+            }
             for zr in [
                 zr_t.floor() as i64 - 1,
                 zr_t.floor() as i64,
@@ -2671,7 +2680,7 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
             modules(s.module, d / zw / 1.3, d / zw * 1.3, s.printable)
                 .into_iter()
                 .min_by(|x, y| {
-                    det::ln((x.0 * zw / d))
+                    det::ln(x.0 * zw / d)
                         .abs()
                         .total_cmp(&det::ln(y.0 * zw / d).abs())
                 })
@@ -2704,7 +2713,7 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
         c.spec.module = modules(None, d / 14.0, d / 8.0, s.printable)
             .into_iter()
             .min_by(|x, y| {
-                det::ln((d / x.0 / 10.0))
+                det::ln(d / x.0 / 10.0)
                     .abs()
                     .total_cmp(&det::ln(d / y.0 / 10.0).abs())
             })
@@ -2719,7 +2728,9 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
         _ if keep => c.spec.worm_diameter,
         _ => 0.0,
     };
-    let d1 = if c.spec.worm_diameter > 0.0 {
+    // With a centre distance the worm is what is left of it: none left is no worm (not the default
+    // 10 modules, which would miss the distance).
+    let d1 = if c.spec.worm_diameter > 0.0 || a.is_some() {
         c.spec.worm_diameter
     } else {
         10.0 * m
@@ -2768,13 +2779,15 @@ fn cycloidal(c: &mut Ctx) {
             c.spec.teeth2 = ((f64::from(c.spec.teeth) / r).round() as u32).max(6);
         }
     }
+    // Tooth sums in f64: a tiny ratio's pinion saturates to u32::MAX.
+    let z_sum = f64::from(c.spec.teeth) + f64::from(c.spec.teeth2);
     if let Some(a) = s
         .center_distance
         .or(s.offset)
         .filter(|a| *a > 0.0)
         .filter(|_| !single_only)
     {
-        c.spec.module = 2.0 * a / f64::from(c.spec.teeth + c.spec.teeth2);
+        c.spec.module = 2.0 * a / z_sum;
         c.note(format!(
             "cycloidal teeth take no shift: module {} gives the distance exactly",
             num(c.spec.module)
@@ -2801,11 +2814,7 @@ fn cycloidal(c: &mut Ctx) {
                 .unwrap_or_else(|| f64::from(c.spec.teeth) / f64::from(c.spec.teeth2)),
             f64::from(c.spec.teeth) / f64::from(c.spec.teeth2),
         );
-        c.row(
-            "centre distance",
-            m * f64::from(c.spec.teeth + c.spec.teeth2) / 2.0,
-            Unit::Mm,
-        );
+        c.row("centre distance", m * z_sum / 2.0, Unit::Mm);
     }
     c.row("face width", c.spec.face_width, Unit::Mm);
 }
@@ -2813,13 +2822,23 @@ fn cycloidal(c: &mut Ctx) {
 fn drive(c: &mut Ctx) {
     use crate::gear::cycloid::CycloidalDrive;
     let s = c.s;
+    // (Saturating: a huge ratio rounds to u32::MAX, and a plain + 1 overflowed.)
     let pins = s.ratio.map_or(c.spec.pins, |r| {
         (r.round() as u32).saturating_add(1).clamp(3, 200)
     });
+    // An outer diameter that is the design's own (pin circle + pin diameter, as `outputs_of`
+    // gives it) keeps its pin circle; another is taken as over pins of the usual size.
+    let own_outer = |d: f64| {
+        pins == c.spec.pins && (d - (c.spec.pin_circle + c.spec.pin_diameter)).abs() <= 1e-9
+    };
     let pc = s.pitch_diameter.filter(|d| *d > 0.0).or_else(|| {
-        s.outer_diameter
-            .filter(|d| *d > 0.0)
-            .map(|d| d / (1.0 + 0.382 * PI / f64::from(pins)))
+        s.outer_diameter.filter(|d| *d > 0.0).map(|d| {
+            if own_outer(d) {
+                c.spec.pin_circle
+            } else {
+                d / (1.0 + 0.382 * PI / f64::from(pins))
+            }
+        })
     });
     let changed =
         pins != c.spec.pins || pc.is_some_and(|p| (p - c.spec.pin_circle).abs() > 1e-9) || !c.same;
@@ -3375,7 +3394,7 @@ pub fn measures(spec: &Spec) -> Simple {
             if s.teeth2 > 0 {
                 o.ratio = Some(f64::from(s.teeth) / f64::from(s.teeth2));
                 o.pitch_diameter2 = Some(s.module * f64::from(s.teeth2));
-                let a = s.module * f64::from(s.teeth + s.teeth2) / 2.0;
+                let a = s.module * (f64::from(s.teeth) + f64::from(s.teeth2)) / 2.0;
                 o.center_distance = Some(a);
                 o.offset = Some(a);
                 o.shaft_angle = Some(0.0);

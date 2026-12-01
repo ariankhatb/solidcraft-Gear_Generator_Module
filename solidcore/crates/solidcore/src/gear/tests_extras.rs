@@ -44,6 +44,25 @@ fn simple(o: &Outline) {
         let d4 = (d - c).cross(b - c);
         d1 * d2 < -1e-18 && d3 * d4 < -1e-18
     };
+    // Two segments that share no end but touch (an end on the other, or collinear and
+    // overlapping) are as wrong as two that cross; `cross` alone misses them.
+    let to_seg = |q: V2, a: V2, b: V2| -> f64 {
+        let ab = b - a;
+        let l = ab.dot(ab);
+        let t = if l > 0.0 {
+            ((q - a).dot(ab) / l).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (a + ab * t - q).len()
+    };
+    let touch = |a: V2, b: V2, c: V2, d: V2| -> bool {
+        to_seg(a, c, d)
+            .min(to_seg(b, c, d))
+            .min(to_seg(c, a, b))
+            .min(to_seg(d, a, b))
+            < 1e-9
+    };
     for i in 0..n {
         for j in i + 2..n {
             if i == 0 && j == n - 1 {
@@ -51,6 +70,10 @@ fn simple(o: &Outline) {
             }
             let (a, b, c, d) = (p[i], p[(i + 1) % n], p[j], p[(j + 1) % n]);
             assert!(!cross(a, b, c, d), "self-intersection near {a:?} and {c:?}");
+            assert!(
+                !touch(a, b, c, d),
+                "the outline touches itself near {a:?} and {c:?}"
+            );
         }
     }
 }
@@ -163,11 +186,16 @@ fn chain_length_and_centre_distance_agree() {
     ));
     let o = belt_path(10.0, 25.0, 120.0, 0.0).unwrap();
     closed(&o);
-    assert!(close(
-        o.area(),
-        (belt_length(10.0, 25.0, 120.0) - 0.0) * 0.0 + o.area(),
-        0.0
-    ));
+    // Its length is the belt's: chords at 1e-6 mm (at most 720 to an arc, under 5e-3 rad each)
+    // fall short of the arcs by r·θ²/24 of each arc's length, under 1e-4 mm in all.
+    let pts = o.polyline(1e-6);
+    let around: f64 = pts.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>()
+        + pts.last().zip(pts.first()).map_or(0.0, |(a, b)| a.dist(*b));
+    let want = belt_length(10.0, 25.0, 120.0);
+    assert!(
+        around <= want + 1e-9 && want - around < 1e-3,
+        "{around} vs {want}"
+    );
     assert!(o.area() > 0.0);
 }
 
@@ -1271,5 +1299,54 @@ fn face_gear_plan_limits_and_refusals() {
     (low.teeth, low.teeth2) = (30, 32);
     if let Err(e) = plan(&low) {
         assert!(e.contains("no room") || e.contains("more teeth"), "{e}");
+    }
+}
+
+#[test]
+fn elliptical_teeth_with_a_hostile_tooth_count_stay_bounded() {
+    use crate::gear::elliptic::{EllipticPair, MOST_RAYS};
+    // u32::MAX teeth × 32 rays each is past a 32-bit usize and gigabytes of rays: the rays are
+    // capped, so the outline is bounded (and still finite).
+    let e = EllipticPair {
+        teeth: u32::MAX,
+        module: 2.0,
+        eccentricity: 0.3,
+        pressure_angle: 20f64.to_radians(),
+        addendum: 1.0,
+        dedendum: 1.25,
+        backlash: 0.0,
+    };
+    let circle: Vec<V2> = (0..360)
+        .map(|i| V2::polar(50.0, PI * 2.0 * f64::from(i) / 360.0))
+        .collect();
+    let o = e.teeth(&circle, 0.0);
+    assert!(o.segs.len() <= MOST_RAYS, "{}", o.segs.len());
+    assert!(o
+        .segs
+        .iter()
+        .all(|s| s.start().x.is_finite() && s.start().y.is_finite()));
+    // No pitch curve, no teeth (it used to divide by its zero length of points).
+    assert!(e.teeth(&[], 0.0).segs.is_empty());
+}
+
+#[test]
+fn a_pulley_under_three_teeth_is_sized_as_the_three_grooves_it_draws() {
+    // The outline cuts at least 3 grooves; its pitch diameter is then 3·p/π, not z·p/π.
+    let gt2 = belt_by_id("gt2_2").unwrap();
+    for z in [0, 1, 2] {
+        let pu = Pulley {
+            belt: *gt2,
+            teeth: z,
+        };
+        assert!(
+            close(pu.pitch_diameter(), 3.0 * gt2.pitch / PI, 1e-12),
+            "{z}"
+        );
+        let three = Pulley {
+            belt: *gt2,
+            teeth: 3,
+        };
+        assert!(close(pu.land(), three.land(), 1e-12), "{z}");
+        assert_eq!(pu.outline(0.0), three.outline(0.0));
     }
 }

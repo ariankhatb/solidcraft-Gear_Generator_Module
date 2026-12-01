@@ -260,9 +260,13 @@ impl Pulley {
         }
         Ok(pulley)
     }
-    /// The pitch diameter: pitch × teeth / π.
+    /// The grooves cut: at least 3 (what [`Pulley::outline`] draws), so the sizes match it.
+    pub fn grooves(&self) -> u32 {
+        self.teeth.max(3)
+    }
+    /// The pitch diameter: pitch × grooves / π.
     pub fn pitch_diameter(&self) -> f64 {
-        self.belt.pitch * f64::from(self.teeth) / PI
+        self.belt.pitch * f64::from(self.grooves()) / PI
     }
     /// The outside diameter: the pitch diameter less twice the pitch line differential.
     pub fn outside_diameter(&self) -> f64 {
@@ -272,7 +276,7 @@ impl Pulley {
     /// overlap).
     pub fn land(&self) -> f64 {
         let ro = self.outside_diameter() / 2.0;
-        TAU * ro / f64::from(self.teeth) - 2.0 * self.belt.groove.half_width()
+        TAU * ro / f64::from(self.grooves()) - 2.0 * self.belt.groove.half_width()
     }
     /// The grooved outline, counter-clockwise, groove 0 centred at `phase`.
     pub fn outline(&self, phase: f64) -> Outline {
@@ -287,7 +291,7 @@ impl Pulley {
             .map_or(prof.len() / 2, |(i, _)| i)
             .max(1)
             .min(upper);
-        let n = self.teeth.max(3);
+        let n = self.grooves();
         let step = TAU / f64::from(n);
         let wrap = |q: V2, at: f64| V2::polar(ro + q.y, at + q.x / ro);
         let mut segs = Vec::new();

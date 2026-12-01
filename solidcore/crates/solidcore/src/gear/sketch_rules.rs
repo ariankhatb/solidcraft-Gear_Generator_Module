@@ -135,7 +135,24 @@ const fn slot(label: &'static str, role: Role, optional: bool, hint: &'static st
 /// before there is a sketch, and `gear.sketch` draws it as a native sketch): the origin dot at gear 1's centre
 /// (a bevel's apex), and the circles and lines its rule wants.
 pub fn template(k: Kind, s: &Spec) -> Drawn {
-    let r = |z: u32| s.module * f64::from(z) / 2.0;
+    // Helical teeth draw their transverse pitch circles, m·z / (2 cos β), as the drawing is read
+    // back (a worm's helix is its hand, a spur's is unused).
+    let helical = matches!(
+        k,
+        Kind::Helical
+            | Kind::Herringbone
+            | Kind::Pair
+            | Kind::Internal
+            | Kind::Planetary
+            | Kind::Rack
+    );
+    let cb = if helical {
+        det::cos(s.helix.to_radians())
+    } else {
+        1.0
+    };
+    let cb = if cb.is_finite() && cb > 1e-6 { cb } else { 1.0 };
+    let r = |z: u32| s.module * f64::from(z) / (2.0 * cb);
     let c = |x: f64, y: f64, r: f64| Circle {
         c: V2::new(x, y),
         r,
@@ -823,19 +840,6 @@ pub fn recognize(d: &Drawn) -> Option<Kind> {
         };
         drawn_as && measure(*k, d, &auto_picks(*k, d)).is_ok()
     })
-}
-
-/// Whether two modes are the same family for a hint (spur, helical, herringbone; straight and
-/// spiral bevels; rack and worm share a picture).
-pub fn same_family(a: Kind, b: Kind) -> bool {
-    let fam = |k: Kind| match k {
-        Kind::Spur | Kind::Helical | Kind::Herringbone => 0,
-        Kind::Bevel | Kind::SpiralBevel | Kind::FaceGear | Kind::BevelPlanetary => 1,
-        Kind::Rack | Kind::Worm => 2,
-        Kind::Pair | Kind::Cycloidal => 3,
-        k => 10 + k as i32,
-    };
-    fam(a) == fam(b)
 }
 
 /// The module and tooth counts that give the diameters `ds` (each with its factor: pitch Ø =
@@ -2161,8 +2165,21 @@ pub fn size_train(
         errors: vec![None; n],
         ..Sized::default()
     };
+    // A refusal of the whole train still gives a row per circle (as `errors` has), so callers
+    // that walk the circles can index them.
     let whole = |out: &mut Sized, e: String| {
         out.error = Some(e);
+        if out.members.len() < n {
+            out.members = (0..n)
+                .map(|i| SetMember {
+                    source: i,
+                    ..SetMember::default()
+                })
+                .collect();
+        }
+        if out.shifts.len() < n {
+            out.shifts = vec![0.0; n];
+        }
     };
     if n == 0 {
         whole(&mut out, "draw the gears' pitch circles".into());
@@ -2930,8 +2947,10 @@ pub fn size_train(
         let (from, to) = on
             .iter()
             .filter_map(|j| tc(*j).shaft_span)
+            // Each span in order first: a line drawn either way round keeps both its ends.
+            .map(|(a, b)| (a.min(b), a.max(b)))
             .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
-            .map_or((lo - ext, hi + ext), |(a, b)| (a.min(b), a.max(b)));
+            .unwrap_or((lo - ext, hi + ext));
         if to - from > 1e-6 {
             shafts.push(crate::gear::plan::TrainShaft {
                 center: t.circle.c,
@@ -3653,5 +3672,94 @@ mod tests {
         let e = size_stage(Kind::Pair, &[StageGear::of(40.0)], None, &base).unwrap_err();
         assert!(e.contains("needs 2"), "{e}");
         assert!(size_stage(Kind::Worm, &[StageGear::of(40.0)], None, &base).is_err());
+    }
+
+    #[test]
+    fn a_helical_template_draws_transverse_pitch_circles() {
+        // 20 teeth of module 2 at 30°: Ø 2 · 20 / cos 30° = 46.19, read back as the same gear.
+        let s = Spec {
+            module: 2.0,
+            teeth: 20,
+            helix: 30.0,
+            ..Spec::defaults_for(Kind::Helical)
+        };
+        let d = template(Kind::Helical, &s);
+        assert!(
+            (d.circles[0].r - 20.0 / det::cos(30f64.to_radians())).abs() < 1e-9,
+            "{}",
+            d.circles[0].r
+        );
+        // A worm's helix is its hand: its wheel's circle stays m · z / 2.
+        let w = Spec {
+            module: 2.0,
+            teeth: 30,
+            helix: -5.0,
+            ..Spec::defaults_for(Kind::Worm)
+        };
+        assert!((template(Kind::Worm, &w).circles[0].r - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_whole_train_refusal_still_gives_a_row_per_circle() {
+        // An 85° helix refuses the whole train; callers walk `members` and `shifts` by circle.
+        let cs = [circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)];
+        let tc: Vec<TrainCircle> = cs.iter().map(|c| TrainCircle::of(*c)).collect();
+        let settings = crate::gear::simple::Simple {
+            module: Some(2.0),
+            helix: Some(85.0),
+            ..crate::gear::simple::Simple::default()
+        };
+        let sized = size_train(
+            &tc,
+            Kind::Helical,
+            &settings,
+            &Spec::defaults_for(Kind::Helical),
+        );
+        assert!(
+            sized.spec.is_none()
+                && sized
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.contains("under 80")),
+            "{:?}",
+            sized.error
+        );
+        assert_eq!(
+            (sized.members.len(), sized.shifts.len(), sized.errors.len()),
+            (2, 2, 2)
+        );
+        assert_eq!(sized.members[1].source, 1);
+    }
+
+    #[test]
+    fn a_shaft_takes_the_whole_of_every_span_drawn_either_way_round() {
+        // Gears 2 and 3 share a shaft at (50, 0); their spans are drawn as 30 → 0 and −10 → 5:
+        // the shaft runs −10 to 30 (taking the larger end before ordering lost the 30).
+        let cs = [
+            circle(0.0, 0.0, 20.0),
+            circle(50.0, 0.0, 30.0),
+            circle(50.0, 0.0, 15.0),
+            circle(50.0, 35.0, 20.0),
+        ];
+        let mut tc: Vec<TrainCircle> = cs.iter().map(|c| TrainCircle::of(*c)).collect();
+        tc[1].shaft = true;
+        tc[1].shaft_span = Some((30.0, 0.0));
+        tc[2].shaft_span = Some((-10.0, 5.0));
+        let settings = crate::gear::simple::Simple {
+            module: Some(2.0),
+            ..crate::gear::simple::Simple::default()
+        };
+        let sized = size_train(&tc, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur));
+        let t = sized
+            .spec
+            .as_ref()
+            .and_then(|s| s.train.as_ref())
+            .unwrap_or_else(|| panic!("{:?}", sized.error));
+        let sh = t
+            .shafts
+            .iter()
+            .find(|s| s.center.dist(V2::new(50.0, 0.0)) < 1e-9)
+            .unwrap_or_else(|| panic!("{:?}", t.shafts));
+        assert_eq!((sh.from, sh.to), (-10.0, 30.0));
     }
 }

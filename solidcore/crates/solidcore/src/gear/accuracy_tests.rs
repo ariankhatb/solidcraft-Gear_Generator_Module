@@ -107,12 +107,12 @@ fn span_measurement_matches_the_tables() {
             ..Involute::default()
         };
         let (k, w) = g.span();
-        let base_helix = det::asin((det::sin(g.helix) * det::cos(g.pressure_angle)));
+        let base_helix = det::asin(det::sin(g.helix) * det::cos(g.pressure_angle));
         let base_thickness = 2.0 * g.rb() * g.half_angle_at(g.rb());
         let expect = (f64::from(k - 1) * g.base_pitch() + base_thickness) * det::cos(base_helix);
         assert!(close(w, expect, 1e-9), "z {z}: {w} vs {expect}");
         // The anvils touch inside the tooth's height.
-        let touch = (det::powi(g.rb(), 2) + det::powi((w * det::cos(base_helix) / 2.0), 2)).sqrt();
+        let touch = (det::powi(g.rb(), 2) + det::powi(w * det::cos(base_helix) / 2.0, 2)).sqrt();
         assert!(
             touch > g.rb() && touch < g.ra(),
             "z {z}: touch {touch} outside {}..{}",
@@ -140,7 +140,7 @@ fn over_pins_matches_the_textbook_and_the_pins_touch_the_flanks() {
         let rm = if z.is_multiple_of(2) {
             (m - dp) / 2.0
         } else {
-            (m - dp) / 2.0 / det::cos((PI / (2.0 * zf)))
+            (m - dp) / 2.0 / det::cos(PI / (2.0 * zf))
         };
         // The pin sits in the space beside tooth 0 (centred on +x): its centre half a pitch round.
         let c = V2::polar(rm, PI / zf);
@@ -239,7 +239,7 @@ fn contact_ratio_matches_the_path_of_contact() {
             let s = total * f64::from(i) / f64::from(n);
             let (r1, r2) = (
                 (rb1 * rb1 + s * s).sqrt(),
-                (rb2 * rb2 + det::powi((total - s), 2)).sqrt(),
+                (rb2 * rb2 + det::powi(total - s, 2)).sqrt(),
             );
             if r1 <= g1.ra() && r2 <= g2.ra() {
                 inside += 1;
@@ -263,6 +263,7 @@ fn flank_deviation(g: &Involute) -> (f64, usize, usize) {
     natural_spline(&pts, 40, &mut curve);
     let rb = g.rb();
     let mut worst: f64 = 0.0;
+    let mut measured = 0usize;
     for q in &curve {
         let rr = q.len();
         if rr <= rb {
@@ -271,8 +272,14 @@ fn flank_deviation(g: &Involute) -> (f64, usize, usize) {
         // Off the involute round the circle, turned to the involute's normal.
         let off = (q.angle() - g.half_angle_at(rr)) * rr * (rb / rr);
         worst = worst.max(off.abs());
+        measured += 1;
     }
-    (worst, f.fillet.len(), f.flank.len())
+    // No point above the base circle measures nothing: NaN, which no bound passes.
+    (
+        if measured > 0 { worst } else { f64::NAN },
+        f.fillet.len(),
+        f.flank.len(),
+    )
 }
 
 #[test]
@@ -305,9 +312,13 @@ fn fitted_flanks_stay_within_a_micron_per_module_of_the_involute() {
         }
     }
     let (dev, nf, nk) = flank_deviation(&spur(20, 1.0, 0.0));
-    eprintln!("fit z20: fillet {nf} flank {nk} points, deviation {dev:.2e} modules; most points on a side {most_points}");
+    eprintln!(
+        "fit z20: fillet {nf} flank {nk} points, deviation {dev:.2e} modules; most points on a side {most_points}"
+    );
+    assert!(dev < 1e-3, "z20: {dev:.2e}");
     let (dev, nf, nk) = flank_deviation(&spur(400, 1.0, 0.0));
     eprintln!("fit z400: fillet {nf} flank {nk} points, deviation {dev:.2e} modules");
+    assert!(dev < 1e-3, "z400: {dev:.2e}");
 }
 
 #[test]

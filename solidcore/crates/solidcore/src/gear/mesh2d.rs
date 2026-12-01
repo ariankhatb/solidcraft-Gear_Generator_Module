@@ -722,9 +722,19 @@ fn check_mesh_2d(plan: &Plan) -> Vec<MeshResult> {
         .iter()
         .enumerate()
         .filter_map(|(k, &(m, _, _))| {
-            let mut mine = probes.get(k * CHECK_STEPS..(k + 1) * CHECK_STEPS)?.iter().flatten();
-            let mut s = *mine.next()?;
-            for p in mine {
+            let mine: Vec<Stat> = probes
+                .get(k * CHECK_STEPS..(k + 1) * CHECK_STEPS)?
+                .iter()
+                .flatten()
+                .copied()
+                .collect();
+            // (Only where the gap the backlash allows is within the grid's reach, a cell of a
+            // quarter module: a wider allowed gap can leave the flanks out of reach without
+            // losing contact.)
+            let lost = out_of_reach(&mine) && m.slack + CHECK_GAP * m.scale < 0.25 * m.scale;
+            let (first, rest) = mine.split_first()?;
+            let mut s = *first;
+            for p in rest {
                 s.merge(p);
             }
             let (na, nb) = (&plan.preview.get(m.a)?.name, &plan.preview.get(m.b)?.name);
@@ -733,6 +743,8 @@ fn check_mesh_2d(plan: &Plan) -> Vec<MeshResult> {
             let gap_max = if s.gap_max.is_finite() { s.gap_max } else { gap_min };
             let (verdict, message) = if depth > CHECK_DEPTH * m.scale {
                 (Verdict::Interferes, format!("{na} and {nb} interfere: they overlap by {depth:.3} mm"))
+            } else if lost {
+                (Verdict::NoContact, format!("{na} and {nb} lose contact: at some positions no flank is within reach of the other"))
             } else if gap_max > m.slack + CHECK_GAP * m.scale {
                 (Verdict::NoContact, format!("{na} and {nb} lose contact: up to {gap_max:.3} mm apart"))
             } else if m.slack > 0.0 {
@@ -743,6 +755,15 @@ fn check_mesh_2d(plan: &Plan) -> Vec<MeshResult> {
             Some(MeshResult { a: m.a, b: m.b, penetration_mm: depth, gap_min_mm: gap_min, gap_max_mm: gap_max, verdict, message })
         })
         .collect()
+}
+
+/// Whether at some driver angle neither boundary came within the grid's reach of the other
+/// and they didn't overlap: no gap was measured there (an infinite one), which is lost contact,
+/// not a gap of 0.
+pub(crate) fn out_of_reach(probes: &[Stat]) -> bool {
+    probes
+        .iter()
+        .any(|p| !p.gap_min.is_finite() && !(p.depth > 0.0))
 }
 
 /// The worst verdict of a plan's meshes (interference before lost contact), or none when the

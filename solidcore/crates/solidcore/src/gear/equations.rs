@@ -22,7 +22,7 @@
 use crate::math::det;
 use std::f64::consts::PI;
 
-use crate::gear::geom::{Outline, Seg, V2};
+use crate::gear::geom::{Outline, V2};
 use crate::gear::involute::{
     rack_outline, teeth_outline, Internal, Involute, ToothFlank, FILLET_TOLERANCE,
     PROFILE_TOLERANCE,
@@ -484,6 +484,9 @@ impl Parser<'_> {
                 while self.at().is_some_and(|c| c != b'}') {
                     self.i += 1;
                 }
+                if self.at().is_none() {
+                    return Err("missing }".into());
+                }
                 let key = String::from_utf8_lossy(self.text(start)).into_owned();
                 self.i += 1;
                 (self.look)(&key).ok_or_else(|| format!("unknown `{key}`"))
@@ -530,7 +533,13 @@ impl Parser<'_> {
                         return Err("missing )".into());
                     }
                     self.i += 1;
-                    let b = args.get(1).copied();
+                    // One argument, or exactly two; only min and max take more.
+                    let b = match args.len() {
+                        1 => None,
+                        2 => args.get(1).copied(),
+                        _ if id == "min" || id == "max" => Some(0.0),
+                        n => return Err(format!("`{id}` takes at most 2 arguments, not {n}")),
+                    };
                     return Ok(match (id.as_str(), b) {
                         ("sin", None) => det::sin(a),
                         ("cos", None) => det::cos(a),
@@ -1687,21 +1696,4 @@ pub fn cell_of(src: &TeethSource, phase: f64) -> Result<ToothCell, String> {
         Form::Internal { ring, f } => internal(src, ring, f, phase),
         Form::Rack { g, count, below } => rack(src, g, *count, *below),
     }
-}
-
-/// The edges of a cell as plain segments (tooth 0), for checks.
-pub fn cell_segments(cell: &ToothCell) -> Result<Vec<Seg>, String> {
-    let mut out = Vec::new();
-    for e in cell.edges.iter().chain(&cell.closing) {
-        match e {
-            Edge::Line(a, b) => out.push(Seg::Line(cell.end(a)?, cell.end(b)?)),
-            Edge::Arc(a, b) => out.push(Seg::Arc {
-                c: V2::ZERO,
-                a: cell.end(a)?,
-                b: cell.end(b)?,
-                ccw: true,
-            }),
-        }
-    }
-    Ok(out)
 }

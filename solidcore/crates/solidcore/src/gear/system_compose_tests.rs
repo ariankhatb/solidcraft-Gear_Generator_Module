@@ -976,8 +976,8 @@ fn a_tooth_chamfer_goes_on_every_gear_of_the_set() {
             .map(|k| f64::from(k) * std::f64::consts::TAU / 720.0)
             .filter(|a| {
                 s.contains([
-                    (tip - 0.25 * c) * det::cos(a),
-                    (tip - 0.25 * c) * det::sin(a),
+                    (tip - 0.25 * c) * det::cos(*a),
+                    (tip - 0.25 * c) * det::sin(*a),
                     z,
                 ])
             })
@@ -1112,8 +1112,8 @@ fn a_tooth_chamfer_on_v_teeth_chamfers_both_ends_of_each_half() {
             .map(|k| f64::from(k) * std::f64::consts::TAU / 720.0)
             .filter(|a| {
                 s.contains([
-                    (tip - 0.25 * c) * det::cos(a),
-                    (tip - 0.25 * c) * det::sin(a),
+                    (tip - 0.25 * c) * det::cos(*a),
+                    (tip - 0.25 * c) * det::sin(*a),
                     z,
                 ])
             })

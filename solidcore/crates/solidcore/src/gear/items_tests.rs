@@ -3,9 +3,9 @@
 //! reader.
 
 use crate::gear::items::{
-    assign, detail_gear, effective_links, face_extent, gear_geoms, next_slot, resolve_module,
-    sized_by_settings, slots, stages, suggest_links, takes_details, to_drivetrain, unlinked,
-    validate_item, validate_slot, BevelStyle, FacePreset, FaceSides, GearItem, GearRef,
+    assign, detail_gear, effective_links, face_extent, gear_geoms, item_number, next_slot,
+    resolve_module, sized_by_settings, slots, stages, suggest_links, takes_details, to_drivetrain,
+    unlinked, validate_item, validate_slot, BevelStyle, FacePreset, FaceSides, GearItem, GearRef,
     GearSettings, ItemKind, ItemLink, LinkKind, ModuleBlock, ModuleChoice, ModuleFrom, SizeBy,
     SlotIndex, Source, Stage, StageFrom, StageKind, Suggestion, Thing, ThingIds, V,
 };

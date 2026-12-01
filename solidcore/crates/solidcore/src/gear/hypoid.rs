@@ -64,6 +64,7 @@
 //! of b2 more at each end, or is `face_width2`, moved along its cone by `face_offset2`.
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::axes::{add, cross, dot, len, mul, num, sub};
@@ -503,7 +504,7 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     if s.face_width > cone_e2 * 0.34 {
         warnings.push(format!("the face width is over a third of the ring gear's cone distance ({} mm), which makes weak toes", num(cone_e2 / 3.0)));
     }
-    let rm2 = fix.map_or((de2 - b2 * det::sin(d2)) / 2.0, |f| f.1);
+    let rm2 = fix.map_or_else(|| (de2 - b2 * det::sin(d2)) / 2.0, |f| f.1);
     let setup = Setup {
         z1,
         z2,
@@ -770,7 +771,7 @@ pub(crate) fn restarts(sections: &[Outline], teeth: usize) -> Vec<usize> {
 /// corners don't split evenly among the teeth (or there are none).
 fn per_tooth(m: usize, teeth: usize) -> usize {
     m.checked_div(teeth)
-        .filter(|_| m.is_multiple_of(teeth))
+        .filter(|_| m.checked_rem(teeth) == Some(0))
         .unwrap_or(m)
 }
 
@@ -787,7 +788,7 @@ pub(crate) fn slips(sections: &[Outline], teeth: usize) -> bool {
     let bad = |k: &[usize]| {
         k.contains(&usize::MAX)
             || k.windows(2)
-                .any(|w| matches!(w, [a, b] if !(b + m - a).is_multiple_of(per)))
+                .any(|w| matches!(w, [a, b] if (b + m - a).checked_rem(per).map_or(b + m != *a, |r| r != 0)))
     };
     let rev: Vec<Outline> = sections.iter().rev().cloned().collect();
     bad(&restarts(sections, teeth)) || bad(&restarts(&rev, teeth))
@@ -1839,7 +1840,7 @@ fn work_out_design(s: &Spec, d: Design) -> Result<Set, String> {
     let face = PinionFace::new(s, &d)?;
     let (s_heel, s_toe) = face.span();
     let length = (s_toe - s_heel).abs();
-    if !(length > 1e-6 * d.rm2) {
+    if length.partial_cmp(&(1e-6 * d.rm2)) != Some(Ordering::Greater) {
         return Err("the pinion's axis runs square to the ring gear's face: no pinion fits".into());
     }
     // The pinion's z axis: the way round that makes the gear turn by −t·z1/z2 when the pinion
@@ -2894,7 +2895,7 @@ mod tests {
         fn new(z: Vec<f64>, rings: Vec<Vec<V2>>, teeth: usize) -> Stack {
             assert!(rings
                 .iter()
-                .all(|r| r.len() == rings[0].len() && r.len().is_multiple_of(teeth)));
+                .all(|r| r.len() == rings[0].len() && r.len().checked_rem(teeth) == Some(0)));
             let reach = rings.iter().flatten().map(|p| p.len()).fold(0.0, f64::max);
             let m = if z.len() >= 4 {
                 spline_matrix(z.len())
@@ -3330,7 +3331,8 @@ mod tests {
                     );
                     assert!(
                         k.windows(2)
-                            .all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)),
+                            .all(|w| (w[1] + per * teeth as usize - w[0]).checked_rem(per)
+                                == Some(0)),
                         "{}: the kernel would slip a section: {k:?}",
                         b.name
                     );
@@ -3361,7 +3363,7 @@ mod tests {
                 let per = corners(&sections[0].0).len() / teeth as usize;
                 assert!(
                     k.windows(2)
-                        .all(|w| (w[1] + per * teeth as usize - w[0]).is_multiple_of(per)),
+                        .all(|w| (w[1] + per * teeth as usize - w[0]).checked_rem(per) == Some(0)),
                     "Σ {sigma}: {} would slip",
                     b.name
                 );

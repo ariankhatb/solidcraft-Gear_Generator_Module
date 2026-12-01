@@ -5,8 +5,8 @@ use std::f64::consts::TAU;
 
 use crate::gear::analysis::{
     common_factor, drive_table, member_of_gear, mesh_checks, overall_ratio, plan_mesh_checks,
-    plan_ratio_between, ratio_between, ratio_between_with, stage_ratios, worm_efficiency,
-    Direction, Efficiencies, MeshKind, StepKind,
+    plan_ratio_between, ratio_between, ratio_between_with, stage_ratios, train_link,
+    worm_efficiency, Direction, Efficiencies, MeshKind, StepKind,
 };
 use crate::gear::axes::Axis;
 use crate::gear::plan::{plan, Assembly, AssemblyLink, AssemblyMember, Frame, Kind, Plan, Spec};

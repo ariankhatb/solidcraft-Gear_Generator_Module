@@ -226,7 +226,7 @@ pub(super) fn sprocket(s: &Spec, p: &mut Plan) {
             Unit::Mm,
         );
         p.fact(format!("{pre}root diameter"), sp.root_diameter(), Unit::Mm);
-        let how = if z.is_multiple_of(2) {
+        let how = if z.checked_rem(2) == Some(0) {
             "over opposite roots"
         } else {
             "odd teeth: over the nearest opposite roots"

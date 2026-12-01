@@ -153,7 +153,9 @@ impl FaceGear {
             }
         };
         for k in -steps..=steps {
-            at_angle.iter_mut().for_each(|v| *v = f64::INFINITY);
+            for v in at_angle.iter_mut() {
+                *v = f64::INFINITY;
+            }
             let phi = self.sweep * f64::from(k) / f64::from(steps);
             let (s, c) = det::sin_cos(phi);
             // The cutter turned by φ, seen from the face gear (which has moved r_w·φ along +x).

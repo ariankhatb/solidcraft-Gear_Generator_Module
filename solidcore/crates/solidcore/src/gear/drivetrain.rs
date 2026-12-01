@@ -903,9 +903,11 @@ fn crossed(
             for (g, f) in [(g1, foot1), (g2, foot2)] {
                 let off = len(sub(g.1.c, f));
                 if off > t {
-                    err[g.0].get_or_insert_with(|| {
-                        format!("{} is {} mm along its shaft from where the shafts pass closest: move it there", who(items, g.0), num(off))
-                    });
+                    if let Some(e) = err.get_mut(g.0) {
+                        e.get_or_insert_with(|| {
+                            format!("{} is {} mm along its shaft from where the shafts pass closest: move it there", who(items, g.0), num(off))
+                        });
+                    }
                     return;
                 }
             }

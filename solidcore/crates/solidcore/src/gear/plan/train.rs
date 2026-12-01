@@ -149,6 +149,7 @@ impl SidePreset {
 
     /// The same sides seen from the other end of the axis (for a gear whose own axis points
     /// along −z of the train's frame): A and B swapped.
+    #[must_use]
     pub fn swapped(self) -> SidePreset {
         match self {
             SidePreset::AOnly => SidePreset::BOnly,
@@ -355,9 +356,12 @@ pub fn check(t: &Train) -> Result<(), String> {
     }
     for (k, sh) in t.shafts.iter().enumerate() {
         let w = format!("shaft {}", k + 1);
-        if !(sh.diameter.is_finite() && sh.diameter > 0.0)
-            || !(sh.from.is_finite() && sh.to.is_finite() && sh.to > sh.from)
-            || !sh.center.is_finite()
+        if !(sh.diameter.is_finite()
+            && sh.diameter > 0.0
+            && sh.from.is_finite()
+            && sh.to.is_finite()
+            && sh.to > sh.from
+            && sh.center.is_finite())
         {
             return Err(format!("{w}: needs a diameter over 0 and a length"));
         }

@@ -421,6 +421,10 @@ fn estimate(c: &Candidate, load: &Load) -> (f64, f64) {
 /// module and profile shifts, with the ratio error, centre distance, tip diameters, contact
 /// ratio and (with a load) safety factors. Empty when nothing fits (or the goal is not valid:
 /// see [`check`]).
+/// A pair picked in [`suggest`]: its score, its index among the pairs found and its rated
+/// safety factors (none when not rated).
+type Picked = (f64, usize, Option<(f64, f64)>);
+
 pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     if check(goal).is_err() || goal.limit == 0 {
         return Vec::new();
@@ -589,7 +593,7 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     } else {
         usize::MAX
     };
-    let mut picked: Vec<(f64, usize, Option<(f64, f64)>)> = Vec::new();
+    let mut picked: Vec<Picked> = Vec::new();
     let (mut spent, mut strong) = (0, 0);
     for (quick, i) in order {
         let Some(c) = found.get(i) else { continue };
@@ -707,6 +711,10 @@ pub struct Split {
 /// with near-equal stage ratios, tooth counts within the limits and without a common factor
 /// where that costs little. Best first: splits within the tolerance, the most even and
 /// hunting-toothed, then the most accurate. Empty when the limits can't reach the total.
+/// A partial gearbox in [`split_ratio`]'s beam: its stages (driving, driven teeth), the
+/// product of their ratios and its cost.
+type Partial = (Vec<(u32, u32)>, f64, f64);
+
 pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> {
     let l = limits;
     // (At most 2000 teeth, as for a pair: the searches below run over every tooth count.)
@@ -775,7 +783,7 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     near.sort_by(|a, b| cost(a.0, a.1).total_cmp(&cost(b.0, b.1)));
     near.truncate(400);
     // Partial gearboxes, the most promising (`BEAM`) kept at each stage.
-    let mut beam: Vec<(Vec<(u32, u32)>, f64, f64)> = vec![(Vec::new(), 1.0, 0.0)];
+    let mut beam: Vec<Partial> = vec![(Vec::new(), 1.0, 0.0)];
     for _ in 1..n {
         let mut next = Vec::new();
         for (st, prod, c) in &beam {

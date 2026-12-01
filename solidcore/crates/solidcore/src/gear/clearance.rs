@@ -34,6 +34,7 @@ use crate::gear::hub::{Bore, BoreKind};
 use crate::gear::mesh3d::Solid;
 use crate::gear::plan::{Body, Frame, Kind, Op, Plan, PreviewGear, Spec, Step, Unit};
 use crate::math::det;
+use std::cmp::Ordering;
 
 /// A bearing's size in mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -179,7 +180,7 @@ pub fn check(c: &Clearance) -> Result<(), String> {
         }
     }
     if let Some((name, b)) = c.chosen_bearing()? {
-        if !(b.od + c.bearing_fit > 0.0) {
+        if (b.od + c.bearing_fit).partial_cmp(&0.0) != Some(Ordering::Greater) {
             return Err(format!(
                 "clearance: bearing {name}'s seat (its Ø{} outside diameter with a fit of {} mm) has no size: make the fit smaller",
                 num(b.od),

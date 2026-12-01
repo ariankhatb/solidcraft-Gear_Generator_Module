@@ -100,10 +100,7 @@ pub(crate) fn fill(s: &Spec, p: &mut Plan) {
                 };
             }
         }
-        Kind::Pair if whole && n == 2 => {
-            links.push(gear(0, 1, teeth(s.teeth), teeth(s.teeth2), false));
-        }
-        Kind::Cycloidal if whole && n == 2 => {
+        Kind::Pair | Kind::Cycloidal if whole && n == 2 => {
             links.push(gear(0, 1, teeth(s.teeth), teeth(s.teeth2), false));
         }
         Kind::Planetary if whole && n >= 2 => {

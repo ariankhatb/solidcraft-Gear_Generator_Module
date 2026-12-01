@@ -157,7 +157,7 @@ impl Sprocket {
     /// The caliper (measuring) diameter: the root diameter for even teeth, d·cos(90°/z) − d1 for
     /// odd (measured from one root to the root nearest opposite).
     pub fn caliper_diameter(&self) -> f64 {
-        if self.teeth.is_multiple_of(2) {
+        if self.teeth.checked_rem(2) == Some(0) {
             self.root_diameter()
         } else {
             self.pitch_diameter() * det::cos(PI / (2.0 * self.z())) - self.roller

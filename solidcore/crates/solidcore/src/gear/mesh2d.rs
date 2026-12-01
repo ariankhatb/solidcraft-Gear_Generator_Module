@@ -7,6 +7,7 @@
 //! [`Member::new`] and [`run`] directly.
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::TAU;
 
 use crate::gear::geom::{natural_spline, Outline, Region, Seg, V2};
@@ -763,7 +764,7 @@ fn check_mesh_2d(plan: &Plan) -> Vec<MeshResult> {
 pub(crate) fn out_of_reach(probes: &[Stat]) -> bool {
     probes
         .iter()
-        .any(|p| !p.gap_min.is_finite() && !(p.depth > 0.0))
+        .any(|p| !p.gap_min.is_finite() && p.depth.partial_cmp(&0.0) != Some(Ordering::Greater))
 }
 
 /// The worst verdict of a plan's meshes (interference before lost contact), or none when the

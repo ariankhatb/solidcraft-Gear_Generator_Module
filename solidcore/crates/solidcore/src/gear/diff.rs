@@ -55,6 +55,7 @@
 //! improvement of traction control" (`IMechE` 1988, the Torsen T‑1 worm differential).
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
 use crate::gear::axes::{dot, len as norm, num, sub, Axis};
@@ -2243,13 +2244,13 @@ struct Layout {
 /// The most radius about an axis of a cloud of points (z, r), per band `dz` wide from `z0`,
 /// each band taking the points within `reach` of it, grown by `grow`: (band low edge, radius).
 pub(crate) fn bands(pts: &[(f64, f64)], dz: f64, reach: f64, grow: f64) -> Vec<(f64, f64)> {
+    // At most MAX_BANDS bands (a far-flung point or a tiny `dz` asked for a vast allocation):
+    // past it the bands widen.
+    const MAX_BANDS: f64 = 100_000.0;
     let (lo, hi) = pts
         .iter()
         .fold((f64::MAX, f64::MIN), |a, q| (a.0.min(q.0), a.1.max(q.0)));
     let (lo, hi) = (lo - reach, hi + reach);
-    // At most MAX_BANDS bands (a far-flung point or a tiny `dz` asked for a vast allocation):
-    // past it the bands widen.
-    const MAX_BANDS: f64 = 100_000.0;
     let dz = if (hi - lo).is_finite() && dz > 0.0 {
         dz.max((hi - lo) / MAX_BANDS)
     } else {
@@ -3200,8 +3201,8 @@ pub(crate) fn build(s: &Spec, p: &mut Plan) -> Result<(), String> {
     }
     p.assembly = asm;
     p.meshes3d = meshes;
-    p.preview = core.preview.clone();
-    p.preview_note = core.preview_note.clone();
+    p.preview.clone_from(&core.preview);
+    p.preview_note.clone_from(&core.preview_note);
     if d.keep_out || s.clearance_body.is_some() {
         let n_outer = 1 + usize::from(drive.is_some()) + usize::from(ring_i.is_some());
         let outer: Vec<Body> = bodies
@@ -3425,7 +3426,7 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         Style::Open => {
             d.side_teeth = 16;
             d.pinion_teeth = 10;
-            if d.pinions > 2 && !32u32.is_multiple_of(d.pinions) {
+            if d.pinions > 2 && 32u32.checked_rem(d.pinions) != Some(0) {
                 d.side_teeth = if d.pinions == 3 { 18 } else { 15 };
             }
         }
@@ -3443,11 +3444,11 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
                 for zp in 9..=16u32 {
                     // (A huge split saturated zb to u32::MAX, and za + zb overflowed.)
                     let zb_f = (f64::from(za) * want).round();
-                    if !(zb_f <= 2000.0) {
+                    if matches!(zb_f.partial_cmp(&2000.0), Some(Ordering::Greater) | None) {
                         continue;
                     }
                     let zb = zb_f as u32;
-                    if zb <= za || !(za + zb).is_multiple_of(n) {
+                    if zb <= za || (za + zb).checked_rem(n) != Some(0) {
                         continue;
                     }
                     let c = f64::from(zb - za) / (2.0 * f64::from(zp));
@@ -3489,7 +3490,7 @@ pub fn solve(goal: &Goal, base: &Spec) -> Result<Solved, String> {
         Style::TorsenB => {
             d.side_teeth = 18;
             d.pinion_teeth = 11;
-            if !(2 * d.side_teeth).is_multiple_of(d.pinions) {
+            if (2 * d.side_teeth).checked_rem(d.pinions) != Some(0) {
                 d.side_teeth = 20;
             }
             if goal.bias > 0.0 {

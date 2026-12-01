@@ -70,7 +70,7 @@ fn teeth_of(s: &Spec, sections: &[Outline], body: &str) -> usize {
         .next()
         .and_then(|t| t.split_whitespace().next())
         .and_then(|t| t.parse::<usize>().ok());
-    if let Some(z) = named.filter(|z| *z > 1 && corners.is_multiple_of(*z)) {
+    if let Some(z) = named.filter(|z| *z > 1 && corners.checked_rem(*z) == Some(0)) {
         return z;
     }
     // A bevel planetary set's second sun or ring has the count its cone angle gives (teeth3 0).
@@ -95,7 +95,7 @@ fn teeth_of(s: &Spec, sections: &[Outline], body: &str) -> usize {
     diff.into_iter()
         .chain([far, s.teeth3, s.teeth, s.teeth2])
         .map(|z| z as usize)
-        .find(|z| *z > 1 && corners.is_multiple_of(*z))
+        .find(|z| *z > 1 && corners.checked_rem(*z) == Some(0))
         .unwrap_or(0)
 }
 

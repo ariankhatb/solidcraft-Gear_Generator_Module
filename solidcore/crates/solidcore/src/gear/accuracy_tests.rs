@@ -137,7 +137,7 @@ fn over_pins_matches_the_textbook_and_the_pins_touch_the_flanks() {
         let g = spur(z, 1.0, x);
         let (m, dp) = g.over_pins(Some(dp));
         let zf = f64::from(z);
-        let rm = if z.is_multiple_of(2) {
+        let rm = if z.checked_rem(2) == Some(0) {
             (m - dp) / 2.0
         } else {
             (m - dp) / 2.0 / det::cos(PI / (2.0 * zf))

@@ -23,6 +23,7 @@
 //! nested deeper, and a loft whose sections don't correspond, is taken as no material.
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
@@ -2302,7 +2303,7 @@ pub fn topology(s: &Spec, planned: &[Body], whole: Option<Vec<Body>>) -> Vec<Mes
 /// reach: no gap was measured there, so it is lost contact whatever gap the backlash allows
 /// (a backlash allowance over 1 mm used to let it pass as a measured gap).
 pub(crate) fn out_of_reach(gap_max: f64) -> bool {
-    !(gap_max < Stat::FAR)
+    gap_max.partial_cmp(&Stat::FAR) != Some(Ordering::Less)
 }
 
 /// Driver angles [`check`] probes over one tooth pitch.

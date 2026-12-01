@@ -996,7 +996,7 @@ fn start(kind: Kind, base: &Spec) -> Spec {
     s.holes = b.holes;
     s.hole_diameter = b.hole_diameter;
     s.origin = b.origin;
-    s.name = b.name.clone();
+    s.name.clone_from(&b.name);
     s.placement = b.placement;
     s.load = b.load.clone();
     s.tip_round = b.tip_round;
@@ -1196,6 +1196,9 @@ fn fit_one(
     best.map(|b| (b.1, b.2))
 }
 
+/// A gear's size (pitch or outer diameter) from its module and teeth.
+type SizeFn = dyn Fn(f64, u32) -> f64;
+
 fn single(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let s = c.s;
     let helix = c.signed_helix(kind);
@@ -1206,7 +1209,7 @@ fn single(c: &mut Ctx, kind: Kind) -> Result<(), String> {
     let pitch = move |m: f64, z: u32| m * f64::from(z) / cb;
     let outer = move |m: f64, z: u32| m * f64::from(z) / cb + 2.0 * ha * m;
     let base = c.same.then_some((c.base.module, c.base.teeth));
-    let (target, size, what): (Option<f64>, Box<dyn Fn(f64, u32) -> f64>, &str) =
+    let (target, size, what): (Option<f64>, Box<SizeFn>, &str) =
         match (s.pitch_diameter, s.outer_diameter) {
             (Some(d), _) if d > 0.0 => (Some(d), Box::new(pitch), "pitch"),
             (_, Some(d)) if d > 0.0 => (Some(d), Box::new(outer), "outer"),
@@ -1707,7 +1710,7 @@ fn internal(c: &mut Ctx) -> Result<(), String> {
             _ => None,
         });
     let base = c.same.then_some((c.base.module, c.base.teeth));
-    let target: Option<(f64, &dyn Fn(f64, u32) -> f64)> = match (ring_d, s.outer_diameter) {
+    let target: Option<(f64, &SizeFn)> = match (ring_d, s.outer_diameter) {
         (Some(d), _) => Some((d, &pitch)),
         (None, Some(d)) if d > 0.0 => Some((d, &outer)),
         _ => None,
@@ -1905,7 +1908,7 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
                 if n > 1 && 2.0 * a * det::sin(PI / f64::from(n)) <= 2.0 * ra_p + 0.5 * m {
                     continue;
                 }
-                let even = (zs + zr).is_multiple_of(n);
+                let even = (zs + zr).checked_rem(n) == Some(0);
                 let got = 1.0 + f64::from(zr) / f64::from(zs);
                 let mut score = 40.0 * det::ln(got / ratio).abs()
                     + if even { 0.0 } else { 3.0 }
@@ -1950,7 +1953,7 @@ fn planetary(c: &mut Ctx) -> Result<(), String> {
     c.row("ring teeth", f64::from(zr), Unit::None);
     c.row("planets", f64::from(n), Unit::None);
     ratio_rows(c, ratio, 1.0 + f64::from(zr) / f64::from(zs));
-    if !(zs + zr).is_multiple_of(n) {
+    if (zs + zr).checked_rem(n) != Some(0) {
         c.note(format!(
             "(sun + ring) / planets = {}/{} is not whole: the planets can't be spaced evenly",
             zs + zr,
@@ -2294,7 +2297,7 @@ fn bevel_planetary(c: &mut Ctx) -> Result<(), String> {
             let mut score = 40.0 * det::ln(f64::from(z2) / f64::from(z1) / ratio).abs()
                 + 2.0 * (g.sigma.to_degrees() - sigma).abs()
                 + if second { 0.3 } else { 0.0 };
-            if mode != BevelPlanetMode::Single && !(z1 + g.z_far).is_multiple_of(n) {
+            if mode != BevelPlanetMode::Single && (z1 + g.z_far).checked_rem(n) != Some(0) {
                 score += 3.0;
             }
             if g.warnings.iter().any(|w| w.contains("collide")) {
@@ -3184,8 +3187,12 @@ fn elliptical(c: &mut Ctx) {
     c.row("face width", c.spec.face_width, Unit::Mm);
 }
 
+/// Elliptical pairs worked out at module 1, keyed by (teeth, eccentricity bits): centre
+/// distance, semi-axes and gear 2's sampled pitch curve.
+type EllipseCache = VecDeque<((u32, u64), (f64, f64, f64, Vec<[f64; 2]>))>;
+
 thread_local! {
-    static ELLIPSE: std::cell::RefCell<VecDeque<((u32, u64), (f64, f64, f64, Vec<[f64; 2]>))>> = const { std::cell::RefCell::new(VecDeque::new()) };
+    static ELLIPSE: std::cell::RefCell<EllipseCache> = const { std::cell::RefCell::new(VecDeque::new()) };
 }
 
 /// An elliptical pair at module 1: centre distance, semi-axes and gear 2's pitch curve (sampled),
@@ -5302,53 +5309,53 @@ fn worm_schematic(b: &mut Build) {
     );
 }
 
+/// A wheel's diameter (tip or pitch) from its teeth.
+type ToothFn = Box<dyn Fn(u32) -> f64>;
+
 fn wrapped_schematic(b: &mut Build) {
     let s = b.s;
     let o = s.origin;
     let chain = s.kind == Kind::Sprocket;
-    let (pitch, width, tip, dia): (f64, f64, Box<dyn Fn(u32) -> f64>, Box<dyn Fn(u32) -> f64>) =
-        if chain {
-            let (_, pitch, roller, b1, pt) = crate::gear::plan::extras::chain_of(s);
-            let strands = s.strands.clamp(1, 4);
-            let bf1 = crate::gear::sprocket::tooth_width(pitch, b1, strands);
-            let width = f64::from(strands - 1) * pt + bf1;
-            (
-                pitch,
-                width,
-                Box::new(move |z| {
-                    crate::gear::sprocket::Sprocket {
-                        teeth: z,
-                        pitch,
-                        roller,
-                    }
-                    .tip_diameter()
-                }),
-                Box::new(move |z| {
-                    crate::gear::sprocket::Sprocket {
-                        teeth: z,
-                        pitch,
-                        roller,
-                    }
-                    .pitch_diameter()
-                }),
-            )
+    let (pitch, width, tip, dia): (f64, f64, ToothFn, ToothFn) = if chain {
+        let (_, pitch, roller, b1, pt) = crate::gear::plan::extras::chain_of(s);
+        let strands = s.strands.clamp(1, 4);
+        let bf1 = crate::gear::sprocket::tooth_width(pitch, b1, strands);
+        let width = f64::from(strands - 1) * pt + bf1;
+        (
+            pitch,
+            width,
+            Box::new(move |z| {
+                crate::gear::sprocket::Sprocket {
+                    teeth: z,
+                    pitch,
+                    roller,
+                }
+                .tip_diameter()
+            }),
+            Box::new(move |z| {
+                crate::gear::sprocket::Sprocket {
+                    teeth: z,
+                    pitch,
+                    roller,
+                }
+                .pitch_diameter()
+            }),
+        )
+    } else {
+        let belt = crate::gear::plan::extras::belt_of(s);
+        let tooth_len = s.face_width + (0.1 * s.face_width).max(0.5);
+        let tf = if s.flanges {
+            (0.4 * belt.pitch).max(1.0)
         } else {
-            let belt = crate::gear::plan::extras::belt_of(s);
-            let tooth_len = s.face_width + (0.1 * s.face_width).max(0.5);
-            let tf = if s.flanges {
-                (0.4 * belt.pitch).max(1.0)
-            } else {
-                0.0
-            };
-            (
-                belt.pitch,
-                tooth_len + 2.0 * tf,
-                Box::new(move |z| {
-                    crate::gear::pulley::Pulley { belt, teeth: z }.outside_diameter()
-                }),
-                Box::new(move |z| crate::gear::pulley::Pulley { belt, teeth: z }.pitch_diameter()),
-            )
+            0.0
         };
+        (
+            belt.pitch,
+            tooth_len + 2.0 * tf,
+            Box::new(move |z| crate::gear::pulley::Pulley { belt, teeth: z }.outside_diameter()),
+            Box::new(move |z| crate::gear::pulley::Pulley { belt, teeth: z }.pitch_diameter()),
+        )
+    };
     let _ = pitch;
     let who = if chain { "sprocket" } else { "pulley" };
     let member = |z: u32, second: bool| {

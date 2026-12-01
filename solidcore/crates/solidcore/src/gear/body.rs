@@ -638,7 +638,7 @@ pub(crate) fn shift_z(mut step: Step, dz: f64) -> Step {
         while let Some(st) = todo.pop() {
             match st {
                 Step::Prism { z0, .. } | Step::Taper { z0, .. } | Step::RingTaper { z0, .. } => {
-                    *z0 += dz
+                    *z0 += dz;
                 }
                 Step::Loft { sections, .. } => {
                     for (_, h) in sections {
@@ -835,7 +835,7 @@ fn shaft_end(
     .min(free);
     let big = 1.2 * r + 0.1;
     let left_out = |p: &mut Plan, why: &str| {
-        p.warn(format!("{who}: the {side} shaft's end: {why}; left plain"))
+        p.warn(format!("{who}: the {side} shaft's end: {why}; left plain"));
     };
     match sh.end {
         ShaftEnd::Plain => {}

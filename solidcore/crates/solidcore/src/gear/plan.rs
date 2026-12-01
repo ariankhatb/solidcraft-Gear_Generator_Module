@@ -3,6 +3,7 @@
 //! numbers that describe the set, warnings, and 2D outlines for a meshing preview.
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::gear::axes::num;
@@ -726,6 +727,7 @@ impl Frame {
         ]
     }
     /// `local`, a frame given in this one, in world coordinates.
+    #[must_use]
     pub fn compose(&self, local: &Frame) -> Frame {
         Frame {
             origin: self.world(local.origin),
@@ -734,10 +736,12 @@ impl Frame {
         }
     }
     /// The same as [`Frame::compose`] (the name the body builders use).
+    #[must_use]
     pub fn then(&self, local: &Frame) -> Frame {
         self.compose(local)
     }
     /// This frame moved by `d` (world).
+    #[must_use]
     pub fn shifted(mut self, d: [f64; 3]) -> Frame {
         for (o, d) in self.origin.iter_mut().zip(d) {
             *o += d;
@@ -1369,6 +1373,7 @@ impl AssemblyLink {
     /// The same tie driven from its other end. A rigid link swaps its ends; a rack and pinion
     /// names its ends by role, so it stays as it is ([`Assembly::from_graph`] puts the driving
     /// end's link first).
+    #[must_use]
     pub fn reversed(&self) -> AssemblyLink {
         match self.clone() {
             AssemblyLink::Gear {
@@ -1401,7 +1406,7 @@ impl AssemblyLink {
                 reverse: false,
             },
             AssemblyLink::Rigid { a, b } => AssemblyLink::Rigid { a: b, b: a },
-            l => l,
+            l @ AssemblyLink::RackPinion { .. } => l,
         }
     }
 }
@@ -1488,7 +1493,7 @@ impl Assembly {
                             let meet = po
                                 .iter()
                                 .position(|x| pm.contains(x))
-                                .unwrap_or(po.len().saturating_sub(1));
+                                .unwrap_or_else(|| po.len().saturating_sub(1));
                             let top = po.get(meet).copied().unwrap_or(other);
                             let mut round: Vec<usize> = po.iter().take(meet + 1).copied().collect();
                             let below: Vec<usize> =
@@ -1521,6 +1526,7 @@ impl Assembly {
     }
 
     /// The same assembly driven from member `root` (its links turned to point away from it).
+    #[must_use]
     pub fn rooted(&self, root: usize) -> Assembly {
         Assembly::from_graph(self.members.clone(), &self.links, root).0
     }
@@ -1626,12 +1632,11 @@ pub fn check(s: &Spec) -> Result<(), String> {
         return Err(format!("teeth must be between {min} and 2000"));
     }
     if s.kind.is_set()
-        && !matches!(
+        && !(matches!(
             s.kind,
             Kind::CycloidalDrive | Kind::Worm | Kind::Spline | Kind::Elliptical
-        )
-        && !(min..=2000).contains(&s.teeth2)
-        && !(matches!(s.kind, Kind::Cycloidal | Kind::Sprocket | Kind::Pulley) && s.teeth2 == 0)
+        ) || (min..=2000).contains(&s.teeth2)
+            || (matches!(s.kind, Kind::Cycloidal | Kind::Sprocket | Kind::Pulley) && s.teeth2 == 0))
     {
         return Err(format!("mating teeth must be between {min} and 2000"));
     }
@@ -1792,7 +1797,7 @@ pub fn plan(s: &Spec) -> Result<Plan, String> {
     let mut p = Plan::default();
     match s.kind {
         Kind::Spur | Kind::Helical | Kind::Herringbone if let Some(t) = s.train.as_ref() => {
-            train::build(s, t, &mut p)
+            train::build(s, t, &mut p);
         }
         Kind::Spur | Kind::Helical | Kind::Herringbone => single(s, &mut p),
         Kind::Internal => internal(s, &mut p),
@@ -2069,7 +2074,9 @@ fn hub_steps_tip(
         } else {
             (0.8 * room).min(most)
         };
-        if !(room > s.module) || !(d > 0.0) {
+        if room.partial_cmp(&s.module) != Some(Ordering::Greater)
+            || d.partial_cmp(&0.0) != Some(Ordering::Greater)
+        {
             p.warn(format!("{who}: no room for lightening holes; left out"));
         } else if d > most {
             p.warn(format!(
@@ -2254,7 +2261,10 @@ fn with_bore(mut r: Region, b: &Bore) -> Region {
 fn ring_warnings(p: &mut Plan, who: &str, ring: &Internal, f: &ToothFlank) {
     let g = &ring.gear;
     let tooth_tip = (PI / g.z() - f.root_half) * f.rf;
-    if f.defect().is_some() || !(tooth_tip > 0.0) || !f.tip_half.is_finite() {
+    if f.defect().is_some()
+        || tooth_tip.partial_cmp(&0.0) != Some(Ordering::Greater)
+        || !f.tip_half.is_finite()
+    {
         p.refuse(format!(
             "{who}: {} teeth with profile shift {} leave no room for internal teeth: use more teeth or a shift nearer 0",
             g.teeth,
@@ -2427,7 +2437,7 @@ fn pair(s: &Spec, p: &mut Plan) {
     let face2 = s.face_width_of2();
     let dz2 = (s.face_width - face2) / 2.0 + s.face_offset2;
     let shared = s.face_width.min(dz2 + face2) - dz2.max(0.0);
-    if !(shared > 0.0) {
+    if shared.partial_cmp(&0.0) != Some(Ordering::Greater) {
         p.refuse(format!(
             "gear 2's face (offset {} mm) doesn't overlap gear 1's: lower the face offset",
             num(s.face_offset2)
@@ -4130,7 +4140,7 @@ fn worm(s: &Spec, p: &mut Plan) {
                 .checked_div(per_section)
                 .unwrap_or(LOFT_CURVE_LIMIT)
                 .max(3);
-            if n.is_multiple_of(2) {
+            if n.checked_rem(2) == Some(0) {
                 n - 1
             } else {
                 n
@@ -4547,7 +4557,7 @@ fn drive(s: &Spec, p: &mut Plan) {
             (0.15 * s.pin_circle).min(most - 2.0 * s.eccentricity)
         };
         let hole = pin + 2.0 * s.eccentricity;
-        if !(pin > 0.0) || hole > most {
+        if pin.partial_cmp(&0.0) != Some(Ordering::Greater) || hole > most {
             p.warn(format!(
                 "{} output holes of Ø{} don't fit between the bore and the lobes (Ø{} at most); left out",
                 s.holes,

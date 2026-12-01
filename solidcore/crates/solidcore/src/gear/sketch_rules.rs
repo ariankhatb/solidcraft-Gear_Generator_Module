@@ -37,6 +37,7 @@
 //! one shaft), sized by [`train_spec`] and planned by [`crate::gear::plan::train`].
 
 use crate::math::det;
+use std::cmp::Ordering;
 use std::f64::consts::PI;
 
 use crate::gear::axes::{num, Axis, MODULES, MODULES_2};
@@ -1523,8 +1524,11 @@ fn stage_at(
             let mut xs = choose_shifts(&[inv(m, z0, 1.0)], &[false], &[(x, 0.0)])?;
             xs.push(0.0);
             out.shift = xs;
-            out.teeth
-                .push(worm.teeth.filter(|z| *z > 0).unwrap_or(base.starts.max(1)));
+            out.teeth.push(
+                worm.teeth
+                    .filter(|z| *z > 0)
+                    .unwrap_or_else(|| base.starts.max(1)),
+            );
             out.pitch_diameter = vec![built(g0, z0), worm.d];
         }
         Kind::CrossedHelical => {
@@ -1684,7 +1688,7 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
             exact(std, md);
             (s.module, s.teeth, s.teeth2) = (md, nth(&z, 0), nth(&z, 1));
             s.teeth3 = nth(&z, 0) + 2 * nth(&z, 1);
-            if !(s.teeth + s.teeth3).is_multiple_of(s.planets.max(1)) {
+            if (s.teeth + s.teeth3).checked_rem(s.planets.max(1)) != Some(0) {
                 notes.push(format!(
                     "{} planets don't space evenly with {} + {} teeth: (sun + ring) ÷ planets must be whole",
                     s.planets, s.teeth, s.teeth3
@@ -2446,16 +2450,18 @@ pub fn size_train(
     // The helix: its size from the settings, its hand alternating across outside meshes.
     let helix = match style {
         Kind::Spur => 0.0,
-        _ => settings.helix.filter(|h| *h != 0.0).map_or(
-            if base.helix == 0.0 {
-                20.0
-            } else {
-                base.helix.abs()
+        _ => settings.helix.filter(|h| *h != 0.0).map_or_else(
+            || {
+                if base.helix == 0.0 {
+                    20.0
+                } else {
+                    base.helix.abs()
+                }
             },
             f64::abs,
         ),
     };
-    if !(helix < 80.0) {
+    if helix.partial_cmp(&80.0) != Some(Ordering::Less) {
         whole(&mut out, "helix angle must be under 80°".into());
         out.errors = err;
         return out;

@@ -312,6 +312,9 @@ pub enum Repeat {
     },
 }
 
+/// An undercut gear's curves with formula ranges and their joins (see [`ToothCell::following`]).
+type Following = (Vec<Curve>, Vec<(End, End)>);
+
 /// One tooth with everything needed to draw the whole outline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToothCell {
@@ -342,7 +345,7 @@ pub struct ToothCell {
     /// range a formula (the whole fillet, the flank from its form circle), so after a change
     /// the fillet and the flank still cross where they now do, and the extrusion takes the
     /// gear's own region between the small loops. `None` for an exact cell.
-    pub following: Option<(Vec<Curve>, Vec<(End, End)>)>,
+    pub following: Option<Following>,
     /// The key of the face width input, for extrusions.
     pub face_key: String,
     /// The key of the helix input, for twists (none for straight teeth).

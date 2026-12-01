@@ -3309,8 +3309,10 @@ fn keep_out(s: &Spec, bodies: Vec<Body>, shape: &CaseShape, p: &mut Plan) -> Res
         name: s.name.clone(),
         ..Spec::default()
     };
-    let mut tmp_plan = Plan::default();
-    tmp_plan.bodies = bodies;
+    let mut tmp_plan = Plan {
+        bodies,
+        ..Plan::default()
+    };
     let body = crate::gear::clearance::clearance_body(&tmp, &mut tmp_plan)?;
     for f in tmp_plan.facts {
         p.facts.push(f);

@@ -883,12 +883,14 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                         }
                         // (A differential's pinion pins and an integral ring's teeth: any step, in its frame.)
                         inner => {
-                            let mut one = Plan::default();
-                            one.bodies = vec![crate::gear::plan::Body {
-                                name: at.clone(),
-                                frame: crate::gear::plan::Frame::at([0.0; 3]),
-                                steps: vec![inner.clone()],
-                            }];
+                            let one = Plan {
+                                bodies: vec![crate::gear::plan::Body {
+                                    name: at.clone(),
+                                    frame: crate::gear::plan::Frame::at([0.0; 3]),
+                                    steps: vec![inner.clone()],
+                                }],
+                                ..Plan::default()
+                            };
                             check_plan(&one)?;
                         }
                     }
@@ -901,12 +903,14 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                     if steps.first().map(Step::op) != Some(Op::New) {
                         return Err(format!("{at}: a group whose first step isn't new"));
                     }
-                    let mut one = Plan::default();
-                    one.bodies = vec![crate::gear::plan::Body {
-                        name: at.clone(),
-                        frame: crate::gear::plan::Frame::at([0.0; 3]),
-                        steps: steps.clone(),
-                    }];
+                    let one = Plan {
+                        bodies: vec![crate::gear::plan::Body {
+                            name: at.clone(),
+                            frame: crate::gear::plan::Frame::at([0.0; 3]),
+                            steps: steps.clone(),
+                        }],
+                        ..Plan::default()
+                    };
                     check_plan(&one)?;
                 }
                 Step::Coil {

@@ -1796,10 +1796,10 @@ pub fn plan(s: &Spec) -> Result<Plan, String> {
     }
     let mut p = Plan::default();
     match s.kind {
-        Kind::Spur | Kind::Helical | Kind::Herringbone if let Some(t) = s.train.as_ref() => {
-            train::build(s, t, &mut p);
-        }
-        Kind::Spur | Kind::Helical | Kind::Herringbone => single(s, &mut p),
+        Kind::Spur | Kind::Helical | Kind::Herringbone => match s.train.as_ref() {
+            Some(t) => train::build(s, t, &mut p),
+            None => single(s, &mut p),
+        },
         Kind::Internal => internal(s, &mut p),
         Kind::Rack => rack(s, &mut p),
         Kind::Pair => pair(s, &mut p),

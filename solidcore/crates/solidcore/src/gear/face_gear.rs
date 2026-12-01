@@ -153,7 +153,7 @@ impl FaceGear {
             }
         };
         for k in -steps..=steps {
-            for v in at_angle.iter_mut() {
+            for v in &mut at_angle {
                 *v = f64::INFINITY;
             }
             let phi = self.sweep * f64::from(k) / f64::from(steps);

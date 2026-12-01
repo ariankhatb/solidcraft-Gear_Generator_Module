@@ -1069,6 +1069,7 @@ fn schematic_frames_match_the_plan() {
 }
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn schematic_diameters_match_the_plan() {
     let pitch_of = |sch: &Schematic, name: &str| {
         sch.members

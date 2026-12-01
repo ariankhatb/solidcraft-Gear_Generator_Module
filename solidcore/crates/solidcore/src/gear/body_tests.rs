@@ -49,7 +49,7 @@ fn extent(b: &Body) -> (f64, f64) {
     for st in &b.steps {
         match st {
             Step::Taper { z0, height, .. } => {
-                z = (z.0.min(*z0), z.1.max(front.unwrap_or(z0 + height)))
+                z = (z.0.min(*z0), z.1.max(front.unwrap_or(z0 + height)));
             }
             Step::Prism {
                 z0,
@@ -920,6 +920,7 @@ fn tuned_teeth_still_mesh() {
 }
 
 #[test]
+#[allow(clippy::large_stack_arrays)]
 fn clearance_tip_shortening_and_tip_diameter_are_their_own_settings() {
     let s0 = tooth_spec();
     let p0 = planned(&s0);

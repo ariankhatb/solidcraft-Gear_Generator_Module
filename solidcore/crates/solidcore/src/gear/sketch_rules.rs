@@ -3221,6 +3221,7 @@ mod tests {
         measure(k, d, &auto_picks(k, d))
     }
     /// Measures, sizes and solves the set on its shafts, and plans it.
+    #[allow(clippy::needless_pass_by_value)]
     fn solved(k: Kind, d: &Drawn, base: Spec) -> (Measured, axes::Solved) {
         let m = measured(k, d).unwrap();
         let (spec, _) = spec_for(&m, &base).unwrap();
@@ -3542,6 +3543,7 @@ mod tests {
     }
 
     /// Through the Simple-mode solver, as the window and the engine size a drawn set.
+    #[allow(clippy::needless_pass_by_value)]
     fn through_simple(k: Kind, d: &Drawn, settings: crate::gear::simple::Simple) -> axes::Solved {
         let m = measured(k, d).unwrap();
         let sol = crate::gear::simple::solve(&simple_of(&m, &settings), &Spec::defaults_for(k));

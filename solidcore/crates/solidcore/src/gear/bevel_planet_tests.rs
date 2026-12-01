@@ -158,6 +158,7 @@ fn single_sun_sets_mesh() {
 }
 
 #[test]
+#[allow(clippy::large_stack_arrays)]
 fn differentials_mesh() {
     use BevelPlanetMode::Differential;
     for (label, s) in [

@@ -3159,6 +3159,7 @@ mod tests {
 
     /// The deepest any sampled surface point of one body is inside the other, and the smallest
     /// gap between them, with the pinion turned by `t1` and the gear by `t2`.
+    #[allow(clippy::type_complexity)]
     fn probe(
         pinion: &Solid,
         gear: &Solid,

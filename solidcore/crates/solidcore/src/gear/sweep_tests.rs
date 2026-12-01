@@ -4,6 +4,7 @@
 use crate::math::det;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
+use std::fmt::Write as _;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::gear::geom::{Outline, Region, Seg, V2};
@@ -605,7 +606,7 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
     }
     let poly = polyline(o, scale * 1e-4);
     let area = signed_area(&poly);
-    if !(area > 0.0) {
+    if area.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return Err(format!("not counter-clockwise (area {area})"));
     }
     if let Some((_, at)) = first_crossing(&[&poly], 1e-9 * scale) {
@@ -1022,7 +1023,7 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
     if !failures.is_empty() {
         let mut msg = String::new();
         for (k, (n, ex)) in &failures {
-            msg += &format!("\n{n:5}× {k}\n    e.g. {ex}\n");
+            let _ = write!(msg, "\n{n:5}× {k}\n    e.g. {ex}\n");
         }
         if let Ok(path) = std::env::var("GEAR_SWEEP_LOG") {
             let _ = std::fs::write(format!("{path}-{seed}.txt"), &msg);

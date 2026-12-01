@@ -190,7 +190,7 @@ fn helical_shifted_and_backlashed_gears_follow_their_flanks() {
             s.shift = -0.2;
         }),
         spec(Kind::Spur, |s| {
-            s.rack = crate::gear::involute::BasicRack::standard("print_fdm").unwrap()
+            s.rack = crate::gear::involute::BasicRack::standard("print_fdm").unwrap();
         }),
         spec(Kind::Herringbone, |s| s.teeth = 30),
     ];

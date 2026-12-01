@@ -2,6 +2,7 @@
 
 use crate::math::det;
 use std::f64::consts::PI;
+use std::fmt::Write as _;
 
 use crate::gear::face_gear::FaceGear;
 use crate::gear::geom::{Outline, V2};
@@ -585,11 +586,12 @@ fn dump_previews() {
                     )
                 })
                 .collect();
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "{{\"name\":\"{}\",\"loops\":[{}]}}",
                 g.name,
                 loops.join(",")
-            ));
+            );
         }
         out.push(']');
         std::fs::write(format!("{dir}/{n}.json"), out).unwrap();

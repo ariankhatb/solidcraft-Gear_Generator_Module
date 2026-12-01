@@ -651,6 +651,7 @@ fn a_custom_bearing_size_makes_seats() {
 /// it all cut by the body ("Housing"). For kernel checks by hand.
 #[test]
 #[ignore = "writes CLI scripts for kernel checks by hand"]
+#[allow(clippy::type_complexity)]
 fn dump_clearance_scripts() {
     let Ok(dir) = std::env::var("CLEARANCE_DUMP") else {
         return;
@@ -989,6 +990,7 @@ const ZERO_TOL: f64 = 0.02;
 
 /// A keep-out's revolves about `f`'s axis, their vertices (radius, z along the axis), and the
 /// material of the bodies on that axis as (z, radius) points, both in `f`'s coordinates.
+#[allow(clippy::type_complexity)]
 fn on_axis(keep: &Body, bodies: &[Body], f: &Frame) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
     let along = |w: P3| {
         let d = [w[0] - f.origin[0], w[1] - f.origin[1], w[2] - f.origin[2]];

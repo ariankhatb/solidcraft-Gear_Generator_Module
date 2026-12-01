@@ -417,14 +417,14 @@ fn estimate(c: &Candidate, load: &Load) -> (f64, f64) {
     )
 }
 
-/// Gear pairs that meet the goal, best first by its preference: tooth counts, a standard
-/// module and profile shifts, with the ratio error, centre distance, tip diameters, contact
-/// ratio and (with a load) safety factors. Empty when nothing fits (or the goal is not valid:
-/// see [`check`]).
 /// A pair picked in [`suggest`]: its score, its index among the pairs found and its rated
 /// safety factors (none when not rated).
 type Picked = (f64, usize, Option<(f64, f64)>);
 
+/// Gear pairs that meet the goal, best first by its preference: tooth counts, a standard
+/// module and profile shifts, with the ratio error, centre distance, tip diameters, contact
+/// ratio and (with a load) safety factors. Empty when nothing fits (or the goal is not valid:
+/// see [`check`]).
 pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     if check(goal).is_err() || goal.limit == 0 {
         return Vec::new();
@@ -707,14 +707,14 @@ pub struct Split {
     pub error: f64,
 }
 
-/// Splits `total` (driven over driving; over 1 reduces) into `stages` gear pairs in series
-/// with near-equal stage ratios, tooth counts within the limits and without a common factor
-/// where that costs little. Best first: splits within the tolerance, the most even and
-/// hunting-toothed, then the most accurate. Empty when the limits can't reach the total.
 /// A partial gearbox in [`split_ratio`]'s beam: its stages (driving, driven teeth), the
 /// product of their ratios and its cost.
 type Partial = (Vec<(u32, u32)>, f64, f64);
 
+/// Splits `total` (driven over driving; over 1 reduces) into `stages` gear pairs in series
+/// with near-equal stage ratios, tooth counts within the limits and without a common factor
+/// where that costs little. Best first: splits within the tolerance, the most even and
+/// hunting-toothed, then the most accurate. Empty when the limits can't reach the total.
 pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> {
     let l = limits;
     // (At most 2000 teeth, as for a pair: the searches below run over every tooth count.)

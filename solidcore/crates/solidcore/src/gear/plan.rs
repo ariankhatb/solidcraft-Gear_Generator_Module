@@ -1119,7 +1119,7 @@ pub struct Plan {
     /// trains' gears and bevel pairs' members.
     pub shapes: Vec<MemberShape>,
     /// Why the set can't be built, found while planning it ([`plan`] returns it as the error).
-    refused: Option<String>,
+    pub(crate) refused: Option<String>,
 }
 
 /// Where two gears touch ([`Plan::contacts`]): the pitch point at each end of the face they

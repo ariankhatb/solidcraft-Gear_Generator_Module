@@ -8,6 +8,9 @@
 //! - `tess`, the display-format exception: the display plan and meshes
 //!   (`docs/design/kernel-layer.md` §10 and §13, question 2).
 //! - `p21`, the bounded ISO 10303-21 text parser used by exchange readers.
+//! - `gear`, gear geometry and planning (`solidcore::gear`): tooth forms, meshing sets, their
+//!   shafts and checks. It works out what to make and returns outlines and plans; the bodies are
+//!   made by the commands that use it.
 //! - `Error`, `face_pair`, `mid_joint` and `mid_sheet`: the midsurface feature's helpers, until a
 //!   Midsurface family takes them.
 //!
@@ -24,6 +27,7 @@ pub use solidcore_ops::face_pair;
 /// Source facets and swept profile descriptors, before the importer asks a backend to build bodies.
 pub use solidcore_ops::faceted_exchange;
 pub use solidcore_ops::finger_joint;
+pub use solidcore_ops::gear;
 pub use solidcore_ops::form_guide_curves;
 pub use solidcore_ops::form_transform;
 pub use solidcore_ops::mesh_edit;

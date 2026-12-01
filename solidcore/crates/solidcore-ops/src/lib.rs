@@ -96,6 +96,8 @@ pub mod frame_member;
 pub mod frame_trim;
 pub mod fuel;
 pub mod gap_wedge;
+/// Gear geometry and planning: tooth forms, meshing gear sets, their shafts and checks.
+pub use solidcore::gear;
 pub mod heal;
 pub mod history;
 pub mod hlr;

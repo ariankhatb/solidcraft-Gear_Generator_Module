@@ -36,9 +36,10 @@
 //! breaks, and SHmin ≈ 1.0 for the flanks, which pit progressively). Below 1.0 in bending the
 //! teeth are expected to break.
 
-use crate::math::det;
 // The docs write the standards' symbols as they print them (KHβ, σFE, MPa), not as code.
 #![allow(clippy::doc_markdown)]
+
+use crate::math::det;
 
 use std::f64::consts::PI;
 
@@ -580,7 +581,8 @@ pub fn root_form(g: &Involute, eps_a: f64, internal: bool) -> RootForm {
 }
 
 fn circumradius(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
-    let d = |p: (f64, f64), q: (f64, f64)| (det::powi(p.0 - q.0, 2) + det::powi(p.1 - q.1, 2)).sqrt();
+    let d =
+        |p: (f64, f64), q: (f64, f64)| (det::powi(p.0 - q.0, 2) + det::powi(p.1 - q.1, 2)).sqrt();
     let area2 = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();
     if area2 < 1e-15 {
         f64::INFINITY
@@ -1332,7 +1334,8 @@ fn worm(s: &Spec, p: &mut Plan) {
     let ka = l.application_factor;
     let kv = (1200.0 + v2 * 196.85) / 1200.0;
     let at = wheel.alpha_t();
-    let ea = (((det::powi(wheel.ra(), 2) - det::powi(wheel.rb(), 2)).max(0.0)).sqrt() - wheel.r() * det::sin(at)
+    let ea = (((det::powi(wheel.ra(), 2) - det::powi(wheel.rb(), 2)).max(0.0)).sqrt()
+        - wheel.r() * det::sin(at)
         + s.rack.addendum * wheel.module / det::sin(at))
         / wheel.base_pitch();
     let eb = 0.0;

@@ -3,9 +3,9 @@
 //! apart); half a pitch out of phase they collide. Run with `--nocapture` for every case's
 //! numbers.
 
-use crate::math::det;
 use crate::gear::mesh3d::{expected_gap as want_gap, motion, Pair, Run, Stat};
 use crate::gear::plan::{plan, Kind, Spec};
+use crate::math::det;
 
 /// Driver angles per run (two tooth pitches).
 const STEPS: usize = 16;
@@ -612,15 +612,22 @@ fn the_farthest_point_per_row_is_that_of_every_material_point() {
             let rows = solid.farthest_per_row(0.2);
             // Every row of the material points, with the same farthest point; a trimmed body
             // also has the finer rows taken again round its widest point and its ends.
-            let trimmed = b.steps.iter().any(|st| matches!(st, crate::gear::plan::Step::Revolve { op: crate::gear::plan::Op::Intersect, .. }));
+            let trimmed = b.steps.iter().any(|st| {
+                matches!(
+                    st,
+                    crate::gear::plan::Step::Revolve {
+                        op: crate::gear::plan::Op::Intersect,
+                        ..
+                    }
+                )
+            });
             let mut matched = 0;
             for q in rows {
                 let Some(&want) = all.get(&q[2].to_bits()) else {
                     assert!(
                         trimmed,
                         "{}: a row at z {} the material points don't have",
-                        b.name,
-                        q[2]
+                        b.name, q[2]
                     );
                     continue;
                 };

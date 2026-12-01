@@ -1,6 +1,6 @@
-use crate::math::det;
 use super::*;
 use crate::gear::plan::plan;
+use crate::math::det;
 use std::time::Instant;
 
 fn fact(p: &crate::gear::Plan, label: &str) -> f64 {

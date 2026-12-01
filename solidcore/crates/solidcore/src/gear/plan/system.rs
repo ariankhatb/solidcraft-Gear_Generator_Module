@@ -2537,7 +2537,10 @@ impl Sweep {
                 let n = ((TAU * r / h).ceil() as usize).clamp(1, 2000);
                 for i in 0..n {
                     let t = TAU * i as f64 / n as f64;
-                    let q = add(centre, add(mul(e1, r * det::cos(t)), mul(e2, r * det::sin(t))));
+                    let q = add(
+                        centre,
+                        add(mul(e1, r * det::cos(t)), mul(e2, r * det::sin(t))),
+                    );
                     if other.holds(q, eps) {
                         return Some(q);
                     }
@@ -2789,8 +2792,9 @@ fn trim_shafts(items: &[GearItem], out: &mut SystemPlan, sweeps: &mut Sweeps) {
                     let c = at(z0 + dz * (i as f64 + 0.5));
                     let ring = (0..12).flat_map(|q| {
                         let t = TAU * f64::from(q) / 12.0;
-                        [0.5 * r, r]
-                            .map(|rr| add(c, add(mul(e1, rr * det::cos(t)), mul(e2, rr * det::sin(t)))))
+                        [0.5 * r, r].map(|rr| {
+                            add(c, add(mul(e1, rr * det::cos(t)), mul(e2, rr * det::sin(t))))
+                        })
                     });
                     if std::iter::once(c).chain(ring).any(|q| sw.holds(q, eps)) {
                         *slot = Some(o);

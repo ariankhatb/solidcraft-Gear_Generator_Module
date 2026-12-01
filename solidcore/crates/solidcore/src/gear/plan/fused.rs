@@ -20,9 +20,9 @@
 //! with it. A body whose steps don't keep that order, or whose teeth aren't prisms or a loft,
 //! is left as planned ([`fused`] is `None`).
 
-use crate::math::det;
 use super::{Body, Op, Step};
 use crate::gear::geom::{Outline, Seg, V2};
+use crate::math::det;
 
 /// [`fused`]'s answer: a body's steps as three lists, built one after another.
 #[derive(Clone, Debug, PartialEq)]

@@ -229,7 +229,8 @@ impl Involute {
     }
     /// Transverse tooth thickness on the pitch circle (arc length).
     pub fn thickness(&self) -> f64 {
-        PI * self.mt() / 2.0 + 2.0 * self.shift * self.module * det::tan(self.alpha_t()) - self.backlash
+        PI * self.mt() / 2.0 + 2.0 * self.shift * self.module * det::tan(self.alpha_t())
+            - self.backlash
     }
     /// Half the tooth's angular thickness at radius `rr` (on the involute; radians).
     pub fn half_angle_at(&self, rr: f64) -> f64 {
@@ -245,7 +246,8 @@ impl Involute {
     }
     /// Smallest tooth count without undercut for this rack and shift.
     pub fn min_teeth_no_undercut(&self) -> f64 {
-        2.0 * (self.rack.addendum - self.shift) * det::cos(self.helix) / det::powi(det::sin(self.alpha_t()), 2)
+        2.0 * (self.rack.addendum - self.shift) * det::cos(self.helix)
+            / det::powi(det::sin(self.alpha_t()), 2)
     }
     /// Whether the rack's straight flank, ending on the addendum line, reaches past the
     /// interference point (the textbook rule for undercut; [`ToothFlank::undercut`] is the
@@ -330,7 +332,11 @@ impl Involute {
         // so the round is made smaller there. Where no depth is left at all the tooth module
         // refuses the tooth as before.
         let depth = plain.dedendum - plain.shift;
-        let under_line = if depth > 0.0 { FULL_ROUND * depth } else { plain.tool_tip_radius };
+        let under_line = if depth > 0.0 {
+            FULL_ROUND * depth
+        } else {
+            plain.tool_tip_radius
+        };
         External {
             tool_tip_radius: plain.tool_tip_radius.min(room).min(under_line),
             ..plain
@@ -898,7 +904,10 @@ impl Internal {
         let g = &self.gear;
         let at = g.alpha_t();
         let reach = (g.rack.addendum - g.shift) * g.module;
-        let clear = det::hypot(g.rb(), (g.r() * det::sin(at) - reach / det::sin(at)).max(0.0));
+        let clear = det::hypot(
+            g.rb(),
+            (g.r() * det::sin(at) - reach / det::sin(at)).max(0.0),
+        );
         // (A tip circle that has no radius at all stays that way, for the plan to refuse.)
         let standard = g.r() - reach;
         if standard > 0.0 {
@@ -912,9 +921,10 @@ impl Internal {
     pub fn r_tip_clear(&self, pinion: &Involute, form_radius: f64, mesh: &Mesh) -> f64 {
         let rb1 = pinion.rb();
         let along = (form_radius * form_radius - rb1 * rb1).max(0.0).sqrt();
-        det::hypot(self.gear
-            .rb()
-            , mesh.center_distance * det::sin(mesh.working_pressure_angle) + along)
+        det::hypot(
+            self.gear.rb(),
+            mesh.center_distance * det::sin(mesh.working_pressure_angle) + along,
+        )
     }
     /// Internal root radius (outer).
     pub fn r_root(&self) -> f64 {
@@ -1154,8 +1164,9 @@ pub fn mesh_external(g1: &Involute, g2: &Involute, face: f64) -> Mesh {
 pub fn mesh_internal(pinion: &Involute, ring: &Internal, face: f64) -> Mesh {
     let at = pinion.alpha_t();
     let (z1, z2) = (pinion.z(), ring.gear.z());
-    let inv_w =
-        2.0 * det::tan(pinion.pressure_angle) * (ring.gear.shift - pinion.shift) / (z2 - z1) + inv(at);
+    let inv_w = 2.0 * det::tan(pinion.pressure_angle) * (ring.gear.shift - pinion.shift)
+        / (z2 - z1)
+        + inv(at);
     let aw_t = inv_inv(inv_w);
     let a0 = ring.gear.r() - pinion.r();
     let aw = a0 * det::cos(at) / det::cos(aw_t);
@@ -1247,13 +1258,9 @@ pub fn internal_tip_interference(
         return ra2 < rb2;
     }
     let (aa1, aa2) = (det::acos(rb1 / ra1), det::acos(rb2 / ra2));
-    let th1 = det::acos(((ra2 * ra2 - ra1 * ra1 - a * a) / (2.0 * a * ra1))
-        .clamp(-1.0, 1.0)
-        )
+    let th1 = det::acos(((ra2 * ra2 - ra1 * ra1 - a * a) / (2.0 * a * ra1)).clamp(-1.0, 1.0))
         + inv(aa1)
         - inv(aw);
-    let th2 = det::acos(((a * a + ra2 * ra2 - ra1 * ra1) / (2.0 * a * ra2))
-        .clamp(-1.0, 1.0)
-        );
+    let th2 = det::acos(((a * a + ra2 * ra2 - ra1 * ra1) / (2.0 * a * ra2)).clamp(-1.0, 1.0));
     th1 * pinion.z() / ring.gear.z() + inv(aw) - inv(aa2) < th2
 }

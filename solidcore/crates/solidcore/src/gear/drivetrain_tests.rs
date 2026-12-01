@@ -1,21 +1,30 @@
 //! Drivetrains read from 3D geometry: trains with clusters, long trains, bevels, bearings and
 //! per-member errors; and the flat sketch of the user's build 6 report.
 
-use crate::gear::V2;
-use crate::gear::drivetrain::{Ask, Circle3, Item, Line3, Outcome, Role, Thing, read};
-use crate::gear::mesh2d::{Verdict, check_mesh};
+use crate::gear::drivetrain::{read, Ask, Circle3, Item, Line3, Outcome, Role, Thing};
+use crate::gear::mesh2d::{check_mesh, Verdict};
 use crate::gear::plan::{Kind, Spec};
 use crate::gear::simple::Simple;
 use crate::gear::sketch_rules::{Circle, Drawn, Reading};
+use crate::gear::V2;
 
 fn circle(c: [f64; 3], n: [f64; 3], r: f64) -> Item {
-    Item { thing: Thing::Circle(Circle3 { c, n, r }), ask: Ask::default() }
+    Item {
+        thing: Thing::Circle(Circle3 { c, n, r }),
+        ask: Ask::default(),
+    }
 }
 fn line(a: [f64; 3], b: [f64; 3]) -> Item {
-    Item { thing: Thing::Line(Line3 { a, b }), ask: Ask::default() }
+    Item {
+        thing: Thing::Line(Line3 { a, b }),
+        ask: Ask::default(),
+    }
 }
 fn point(p: [f64; 3]) -> Item {
-    Item { thing: Thing::Point(p), ask: Ask::default() }
+    Item {
+        thing: Thing::Point(p),
+        ask: Ask::default(),
+    }
 }
 const Z: [f64; 3] = [0.0, 0.0, 1.0];
 
@@ -50,28 +59,65 @@ fn compound() -> Vec<Item> {
 
 #[test]
 fn a_3d_compound_two_circles_on_one_shaft_meshing_two_others() {
-    let o = read(&compound(), None, &Simple { face_width: Some(8.0), ..Simple::default() }, &Spec::default());
+    let o = read(
+        &compound(),
+        None,
+        &Simple {
+            face_width: Some(8.0),
+            ..Simple::default()
+        },
+        &Spec::default(),
+    );
     let p = planned(&o);
     // One body per member that turns as one: each shaft with its gears.
-    assert_eq!(p.bodies.len(), 3, "{:?}", p.bodies.iter().map(|b| &b.name).collect::<Vec<_>>());
+    assert_eq!(
+        p.bodies.len(),
+        3,
+        "{:?}",
+        p.bodies.iter().map(|b| &b.name).collect::<Vec<_>>()
+    );
     assert_eq!(p.shafts.len(), 3);
     clean(&p, 2);
     // Members: the circles on their shafts; 5 and 6 one cluster; meshes 4–5 and 6–7.
     let m = &o.members;
-    assert_eq!((m[3].shaft, m[4].shaft, m[5].shaft, m[6].shaft), (Some(0), Some(1), Some(1), Some(2)));
+    assert_eq!(
+        (m[3].shaft, m[4].shaft, m[5].shaft, m[6].shaft),
+        (Some(0), Some(1), Some(1), Some(2))
+    );
     assert!(m[4].cluster.is_some() && m[4].cluster == m[5].cluster && m[3].cluster.is_none());
-    assert_eq!((m[3].meshes_with.clone(), m[5].meshes_with.clone()), (vec![4], vec![6]));
-    assert_eq!((m[7].role, m[7].shaft, m[8].role), ("bearing", Some(0), "point"));
+    assert_eq!(
+        (m[3].meshes_with.clone(), m[5].meshes_with.clone()),
+        (vec![4], vec![6])
+    );
+    assert_eq!(
+        (m[7].role, m[7].shaft, m[8].role),
+        ("bearing", Some(0), "point")
+    );
     assert_eq!(o.seats, vec![[0.0, 0.0, -5.0]]);
     assert!(m.iter().all(|m| m.error.is_none()));
     // The plan: one cluster of gears 2 and 3, one body with their shaft; gear 4's shaft from
     // its drawn line's end.
     assert_eq!(p.clusters, vec![vec![1, 2]]);
     assert_eq!((p.members[1].body, p.members[2].body), (Some(1), Some(1)));
-    assert!((p.bodies[2].frame.origin[2] - 15.0).abs() < 1e-9 && (p.bodies[2].frame.origin[0] - 85.0).abs() < 1e-9, "{:?}", p.bodies[2].frame);
+    assert!(
+        (p.bodies[2].frame.origin[2] - 15.0).abs() < 1e-9
+            && (p.bodies[2].frame.origin[0] - 85.0).abs() < 1e-9,
+        "{:?}",
+        p.bodies[2].frame
+    );
     assert!((p.shafts[2].length - 20.0).abs() < 1e-9);
-    let (z1, z2, z3, z4) = (m[3].teeth.unwrap(), m[4].teeth.unwrap(), m[5].teeth.unwrap(), m[6].teeth.unwrap());
-    let ratio = p.facts.iter().find(|f| f.label == "train ratio gear 1 → gear 4").unwrap().value;
+    let (z1, z2, z3, z4) = (
+        m[3].teeth.unwrap(),
+        m[4].teeth.unwrap(),
+        m[5].teeth.unwrap(),
+        m[6].teeth.unwrap(),
+    );
+    let ratio = p
+        .facts
+        .iter()
+        .find(|f| f.label == "train ratio gear 1 → gear 4")
+        .unwrap()
+        .value;
     assert!((ratio - f64::from(z2) / f64::from(z1) * f64::from(z4) / f64::from(z3)).abs() < 1e-12);
 }
 
@@ -80,49 +126,97 @@ fn per_member_module_and_teeth_are_kept_or_contradictions_named() {
     let mut items = compound();
     // Gear 3 asks module 1.25 (24 teeth on Ø30): its group (gears 3 and 4) follows.
     items[5].ask.module = Some(1.25);
-    let o = read(&items, None, &Simple { face_width: Some(8.0), ..Simple::default() }, &Spec::default());
+    let o = read(
+        &items,
+        None,
+        &Simple {
+            face_width: Some(8.0),
+            ..Simple::default()
+        },
+        &Spec::default(),
+    );
     planned(&o);
-    assert_eq!((o.members[5].teeth, o.members[6].teeth, o.members[6].module), (Some(24), Some(32), Some(1.25)));
+    assert_eq!(
+        (o.members[5].teeth, o.members[6].teeth, o.members[6].module),
+        (Some(24), Some(32), Some(1.25))
+    );
     // Gear 4 asks another module: both named.
     items[6].ask.module = Some(2.0);
     let o = read(&items, None, &Simple::default(), &Spec::default());
     let e = o.members[6].error.clone().unwrap();
-    assert!(e.contains("member 7 asks module 2") && e.contains("member 6"), "{e}");
+    assert!(
+        e.contains("member 7 asks module 2") && e.contains("member 6"),
+        "{e}"
+    );
     assert!(o.solved.is_none() && o.error.is_some());
     // Teeth and module both asked off the circle (Ø45 on Ø40): kept, the drawn centre distance
     // held by profile shift (decision 1).
     let mut items = compound();
-    items[3].ask = Ask { module: Some(2.5), teeth: Some(18), ..Ask::default() };
+    items[3].ask = Ask {
+        module: Some(2.5),
+        teeth: Some(18),
+        ..Ask::default()
+    };
     let o = read(&items, None, &Simple::default(), &Spec::default());
     assert!(o.members[3].error.is_none(), "{:?}", o.members[3].error);
-    assert_eq!((o.members[3].teeth, o.members[3].module), (Some(18), Some(2.5)));
-    assert!(o.notes.iter().any(|n| n.contains("Ø40 drawn, Ø45 built")), "{:?}", o.notes);
+    assert_eq!(
+        (o.members[3].teeth, o.members[3].module),
+        (Some(18), Some(2.5))
+    );
+    assert!(
+        o.notes.iter().any(|n| n.contains("Ø40 drawn, Ø45 built")),
+        "{:?}",
+        o.notes
+    );
 }
 
 #[test]
 fn a_ten_gear_train() {
     // Ten gears in a row along x, alternately Ø40 and Ø24, each touching the next.
-    let radii: Vec<f64> = (0..10).map(|i| if i % 2 == 0 { 20.0 } else { 12.0 }).collect();
+    let radii: Vec<f64> = (0..10)
+        .map(|i| if i % 2 == 0 { 20.0 } else { 12.0 })
+        .collect();
     let mut x = 0.0;
     let mut circles = Vec::new();
     for (i, r) in radii.iter().enumerate() {
         if i > 0 {
             x += radii[i - 1] + r;
         }
-        circles.push(Circle { c: V2::new(x, 0.0), r: *r });
+        circles.push(Circle {
+            c: V2::new(x, 0.0),
+            r: *r,
+        });
     }
     // Flat, through the sketch reader.
-    let d = Drawn { points: vec![], circles: circles.clone(), lines: vec![] };
-    let Ok(Reading::Train { circles: picked }) = crate::gear::sketch_rules::read(Some(Kind::Spur), &d) else { panic!() };
+    let d = Drawn {
+        points: vec![],
+        circles: circles.clone(),
+        lines: vec![],
+    };
+    let Ok(Reading::Train { circles: picked }) =
+        crate::gear::sketch_rules::read(Some(Kind::Spur), &d)
+    else {
+        panic!()
+    };
     assert_eq!(picked.len(), 10);
-    let (spec, _) = crate::gear::sketch_rules::train_spec(&circles, Kind::Spur, &Simple::default(), &Spec::default()).unwrap();
+    let (spec, _) = crate::gear::sketch_rules::train_spec(
+        &circles,
+        Kind::Spur,
+        &Simple::default(),
+        &Spec::default(),
+    )
+    .unwrap();
     let p = crate::gear::plan(&spec).unwrap();
     assert_eq!(p.bodies.len(), 10);
     clean(&p, 9);
     // Gear 10 turns -z1/z10 per turn of gear 1 (nine outside meshes).
     let t = spec.train.as_ref().unwrap();
     let want = -f64::from(t.gears[0].teeth) / f64::from(t.gears[9].teeth);
-    assert!((p.preview[9].speed - want).abs() < 1e-12, "{} vs {want}", p.preview[9].speed);
+    assert!(
+        (p.preview[9].speed - want).abs() < 1e-12,
+        "{} vs {want}",
+        p.preview[9].speed
+    );
     assert!((p.assembly.ratio(0, 9).unwrap() - want).abs() < 1e-12);
     // The same in 3D, on a plane tilted to the world.
     let tilt = [0.0, -0.6, 0.8];
@@ -130,12 +224,25 @@ fn a_ten_gear_train() {
     let y_dir = [0.0, 0.8, 0.6];
     let items: Vec<Item> = circles
         .iter()
-        .map(|c| circle([c.c.x * x_dir[0] + c.c.y * y_dir[0], c.c.x * x_dir[1] + c.c.y * y_dir[1], c.c.x * x_dir[2] + c.c.y * y_dir[2]], tilt, c.r))
+        .map(|c| {
+            circle(
+                [
+                    c.c.x * x_dir[0] + c.c.y * y_dir[0],
+                    c.c.x * x_dir[1] + c.c.y * y_dir[1],
+                    c.c.x * x_dir[2] + c.c.y * y_dir[2],
+                ],
+                tilt,
+                c.r,
+            )
+        })
         .collect();
     let o = read(&items, None, &Simple::default(), &Spec::default());
     let p = planned(&o);
     clean(&p, 9);
-    assert!(o.members.iter().all(|m| m.error.is_none() && m.teeth.is_some()));
+    assert!(o
+        .members
+        .iter()
+        .all(|m| m.error.is_none() && m.teeth.is_some()));
     assert_eq!(o.members[4].meshes_with, vec![3, 5]);
 }
 
@@ -156,15 +263,31 @@ fn shafts_meeting_make_a_bevel_pair_and_the_circles_must_touch() {
     assert!((spec.shaft_angle - 90.0).abs() < 1e-9);
     assert!((f64::from(spec.teeth2) / f64::from(spec.teeth) - 1.5).abs() < 1e-12);
     assert_eq!(p.bodies.len(), 2);
-    assert_eq!((o.members[2].meshes_with.clone(), o.members[2].shaft), (vec![3], Some(0)));
+    assert_eq!(
+        (o.members[2].meshes_with.clone(), o.members[2].shaft),
+        (vec![3], Some(0))
+    );
     // Helical teeth asked: spiral bevels.
-    let o = read(&items, Some(Kind::Helical), &Simple::default(), &Spec::default());
+    let o = read(
+        &items,
+        Some(Kind::Helical),
+        &Simple::default(),
+        &Spec::default(),
+    );
     assert_eq!(o.solved.as_ref().unwrap().spec.kind, Kind::SpiralBevel);
     // Circles that don't meet.
     let mut apart = items.clone();
     apart[3] = circle([20.0, 0.0, 0.0], [1.0, 0.0, 0.0], 25.0);
     let o = read(&apart, None, &Simple::default(), &Spec::default());
-    assert!(o.members[3].error.as_deref().unwrap_or_default().contains("don't touch"), "{:?}", o.members);
+    assert!(
+        o.members[3]
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("don't touch"),
+        "{:?}",
+        o.members
+    );
 }
 
 #[test]
@@ -175,27 +298,70 @@ fn per_member_errors_name_the_member() {
     items[6] = circle([85.0, 5.0, 20.0], Z, 20.0);
     items[8].ask.role = Some(Role::Bearing);
     let o = read(&items, None, &Simple::default(), &Spec::default());
-    assert!(o.members[6].error.as_deref().unwrap_or_default().contains("member 7 touches no other gear"), "{:?}", o.members[6]);
+    assert!(
+        o.members[6]
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("member 7 touches no other gear"),
+        "{:?}",
+        o.members[6]
+    );
     assert_eq!(o.members[6].shaft, None);
-    assert!(o.members[8].error.as_deref().unwrap_or_default().contains("member 9: a bearing must lie on a shaft line"), "{:?}", o.members[8]);
+    assert!(
+        o.members[8]
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("member 9: a bearing must lie on a shaft line"),
+        "{:?}",
+        o.members[8]
+    );
     assert!(o.members[3].error.is_none() && o.solved.is_none());
     let e = o.error.unwrap();
     assert!(e.contains("member 7") && e.contains("member 9"), "{e}");
     let mut items = compound();
     items[4].ask.role = Some(Role::Gear(Kind::Helical));
-    let o = read(&items, None, &Simple { face_width: Some(8.0), ..Simple::default() }, &Spec::default());
-    assert!(o.members.iter().any(|m| m.error.as_deref().unwrap_or_default().contains("share one tooth style")), "{:?}", o.members);
+    let o = read(
+        &items,
+        None,
+        &Simple {
+            face_width: Some(8.0),
+            ..Simple::default()
+        },
+        &Spec::default(),
+    );
+    assert!(
+        o.members.iter().any(|m| m
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("share one tooth style")),
+        "{:?}",
+        o.members
+    );
 }
 
 #[test]
 fn a_gear_on_a_selected_shaft_line_with_its_size() {
     // Two parallel shaft lines, one asked for a Ø40 gear, the other a circle Ø60 touching it.
-    let mut items = vec![line([0.0; 3], [0.0, 0.0, 30.0]), circle([50.0, 0.0, 5.0], Z, 30.0), line([50.0, 0.0, 0.0], [50.0, 0.0, 30.0])];
-    items[0].ask = Ask { pitch_diameter: Some(40.0), along: Some(5.0), ..Ask::default() };
+    let mut items = vec![
+        line([0.0; 3], [0.0, 0.0, 30.0]),
+        circle([50.0, 0.0, 5.0], Z, 30.0),
+        line([50.0, 0.0, 0.0], [50.0, 0.0, 30.0]),
+    ];
+    items[0].ask = Ask {
+        pitch_diameter: Some(40.0),
+        along: Some(5.0),
+        ..Ask::default()
+    };
     let o = read(&items, None, &Simple::default(), &Spec::default());
     let p = planned(&o);
     clean(&p, 1);
-    assert_eq!((o.members[0].role, o.members[0].shaft, o.members[1].shaft), ("spur", Some(0), Some(2)));
+    assert_eq!(
+        (o.members[0].role, o.members[0].shaft, o.members[1].shaft),
+        ("spur", Some(0), Some(2))
+    );
     // The gear and its shaft are one body, from the shaft line's first end.
     assert_eq!(p.bodies.len(), 2);
     assert!(p.bodies[0].frame.origin[2].abs() < 1e-9 && (p.shafts[0].length - 30.0).abs() < 1e-9);
@@ -207,21 +373,59 @@ fn a_gear_on_a_selected_shaft_line_with_its_size() {
 #[test]
 fn build_6_sketch_names_the_circle_that_meshes_with_nothing() {
     let circles = vec![
-        Circle { c: V2::new(0.0, 0.0), r: 15.0 },
-        Circle { c: V2::new(-10.180755625393433, 20.064949911424925), r: 7.5 },
-        Circle { c: V2::new(12.062125004376336, 21.214432234647948), r: 7.5 },
+        Circle {
+            c: V2::new(0.0, 0.0),
+            r: 15.0,
+        },
+        Circle {
+            c: V2::new(-10.180755625393433, 20.064949911424925),
+            r: 7.5,
+        },
+        Circle {
+            c: V2::new(12.062125004376336, 21.214432234647948),
+            r: 7.5,
+        },
     ];
     let d = Drawn {
-        points: vec![V2::new(-6.787170416928201, 13.376633274281524), V2::new(0.0, 21.214432234647948)],
+        points: vec![
+            V2::new(-6.787170416928201, 13.376633274281524),
+            V2::new(0.0, 21.214432234647948),
+        ],
         circles: circles.clone(),
         lines: vec![],
     };
-    let Ok(Reading::Train { .. }) = crate::gear::sketch_rules::read(Some(Kind::Spur), &d) else { panic!("not a train") };
-    let e = crate::gear::sketch_rules::train_spec(&circles, Kind::Spur, &Simple::default(), &Spec::default()).unwrap_err();
-    assert!(e.starts_with("gear 3 touches no other gear") && !e.contains("gear 1:") && !e.contains("gear 2:"), "{e}");
+    let Ok(Reading::Train { .. }) = crate::gear::sketch_rules::read(Some(Kind::Spur), &d) else {
+        panic!("not a train")
+    };
+    let e = crate::gear::sketch_rules::train_spec(
+        &circles,
+        Kind::Spur,
+        &Simple::default(),
+        &Spec::default(),
+    )
+    .unwrap_err();
+    assert!(
+        e.starts_with("gear 3 touches no other gear")
+            && !e.contains("gear 1:")
+            && !e.contains("gear 2:"),
+        "{e}"
+    );
     // Touching, the three make a train.
-    let fixed = vec![circles[0], circles[1], Circle { c: V2::new(0.0, 22.5).rot(-0.5), r: 7.5 }];
-    let (spec, _) = crate::gear::sketch_rules::train_spec(&fixed, Kind::Spur, &Simple::default(), &Spec::default()).unwrap();
+    let fixed = vec![
+        circles[0],
+        circles[1],
+        Circle {
+            c: V2::new(0.0, 22.5).rot(-0.5),
+            r: 7.5,
+        },
+    ];
+    let (spec, _) = crate::gear::sketch_rules::train_spec(
+        &fixed,
+        Kind::Spur,
+        &Simple::default(),
+        &Spec::default(),
+    )
+    .unwrap();
     clean(&crate::gear::plan(&spec).unwrap(), 2);
 }
 
@@ -250,17 +454,41 @@ fn a_compound_from_two_sketches_on_parallel_planes_and_a_shaft_line_in_a_third()
         line(c((50.0, -10.0)), c((50.0, 40.0))),
         point(c((50.0, 30.0))),
     ];
-    let o = read(&items, None, &Simple { face_width: Some(8.0), ..Simple::default() }, &Spec::default());
+    let o = read(
+        &items,
+        None,
+        &Simple {
+            face_width: Some(8.0),
+            ..Simple::default()
+        },
+        &Spec::default(),
+    );
     let p = planned(&o);
     clean(&p, 2);
     let m = &o.members;
-    assert!(m[1].cluster.is_some() && m[1].cluster == m[2].cluster && m[0].cluster.is_none() && m[3].cluster.is_none());
-    assert_eq!((m[1].shaft, m[2].shaft, m[0].shaft), (Some(4), Some(4), None));
+    assert!(
+        m[1].cluster.is_some()
+            && m[1].cluster == m[2].cluster
+            && m[0].cluster.is_none()
+            && m[3].cluster.is_none()
+    );
+    assert_eq!(
+        (m[1].shaft, m[2].shaft, m[0].shaft),
+        (Some(4), Some(4), None)
+    );
     assert_eq!((m[5].role, m[5].shaft), ("bearing", Some(4)));
     assert_eq!(p.clusters, vec![vec![1, 2]]);
     assert_eq!(p.members[1].body, p.members[2].body);
     // Without the shaft line, the shared axis alone makes the cluster.
-    let o = read(&items[..4], None, &Simple { face_width: Some(8.0), ..Simple::default() }, &Spec::default());
+    let o = read(
+        &items[..4],
+        None,
+        &Simple {
+            face_width: Some(8.0),
+            ..Simple::default()
+        },
+        &Spec::default(),
+    );
     planned(&o);
     assert!(o.members[1].cluster.is_some() && o.members[1].cluster == o.members[2].cluster);
 }
@@ -297,33 +525,85 @@ fn the_rc_gearbox_power_split_with_clusters() {
     assert!(m.iter().all(|m| m.error.is_none()), "{m:?}");
     // The automatic module (smallest gear 17+ teeth): 0.8 for both stages; stage 1 38 and 19 teeth
     // (Ø30 and Ø15, 22.5 apart), stage 2 31 and 19 (Ø25 and Ø15, 20 apart), held by shift.
-    assert_eq!((m[0].teeth, m[1].teeth, m[2].teeth), (Some(38), Some(19), Some(19)));
-    assert_eq!((m[3].teeth, m[4].teeth, m[5].teeth), (Some(31), Some(31), Some(19)));
+    assert_eq!(
+        (m[0].teeth, m[1].teeth, m[2].teeth),
+        (Some(38), Some(19), Some(19))
+    );
+    assert_eq!(
+        (m[3].teeth, m[4].teeth, m[5].teeth),
+        (Some(31), Some(31), Some(19))
+    );
     assert_eq!((m[0].module, m[3].module), (Some(0.8), Some(0.8)));
-    assert!(m[1].cluster.is_some() && m[1].cluster == m[3].cluster && m[2].cluster == m[4].cluster && m[1].cluster != m[2].cluster);
-    assert_eq!((m[1].shaft, m[3].shaft, m[2].shaft, m[4].shaft), (Some(6), Some(6), Some(7), Some(7)));
+    assert!(
+        m[1].cluster.is_some()
+            && m[1].cluster == m[3].cluster
+            && m[2].cluster == m[4].cluster
+            && m[1].cluster != m[2].cluster
+    );
+    assert_eq!(
+        (m[1].shaft, m[3].shaft, m[2].shaft, m[4].shaft),
+        (Some(6), Some(6), Some(7), Some(7))
+    );
     assert_eq!(m[5].meshes_with, vec![3, 4]);
     // Faces fit the 15 mm between the gears on each countershaft.
-    assert!(m.iter().filter_map(|m| m.face_width).all(|f| f <= 13.5 + 1e-9), "{:?}", m.iter().map(|m| m.face_width).collect::<Vec<_>>());
-    let ratio = p.facts.iter().find(|f| f.label == "train ratio gear 1 → gear 6").unwrap().value;
+    assert!(
+        m.iter()
+            .filter_map(|m| m.face_width)
+            .all(|f| f <= 13.5 + 1e-9),
+        "{:?}",
+        m.iter().map(|m| m.face_width).collect::<Vec<_>>()
+    );
+    let ratio = p
+        .facts
+        .iter()
+        .find(|f| f.label == "train ratio gear 1 → gear 6")
+        .unwrap()
+        .value;
     // (19 ÷ 38) × (19 ÷ 31): the drawn 0.3, rounded to whole teeth.
     assert!((ratio - 19.0 / 38.0 * 19.0 / 31.0).abs() < 1e-12, "{ratio}");
     assert_eq!(p.clusters.len(), 2);
     // Auto: spur on every gear, worked out; four shafts (input, two countershafts, output), each
     // one body with its gears; a contact line per mesh.
-    assert!(m[..6].iter().all(|m| m.role == "spur" && m.inferred), "{:?}", m.iter().map(|m| m.role).collect::<Vec<_>>());
+    assert!(
+        m[..6].iter().all(|m| m.role == "spur" && m.inferred),
+        "{:?}",
+        m.iter().map(|m| m.role).collect::<Vec<_>>()
+    );
     assert_eq!(p.shafts.len(), 4);
     assert_eq!(p.bodies.len(), 4);
     assert_eq!(p.contacts.len(), 4);
     // The countershafts run exactly along their drawn lines (15 mm).
-    assert!(p.shafts.iter().filter(|s| s.gears.len() == 2).all(|s| (s.length - 15.0).abs() < 1e-9), "{:?}", p.shafts);
+    assert!(
+        p.shafts
+            .iter()
+            .filter(|s| s.gears.len() == 2)
+            .all(|s| (s.length - 15.0).abs() < 1e-9),
+        "{:?}",
+        p.shafts
+    );
     // Picked as gears, a Ø36 round the output (one axis, one plane) and the output are named.
     let mut both = gearbox();
     let h = 200f64.sqrt();
-    both.push(circle([0.0, 15.0, h + (400.0f64 - 17.5 * 17.5).sqrt()], up_dir(), 18.0));
+    both.push(circle(
+        [0.0, 15.0, h + (400.0f64 - 17.5 * 17.5).sqrt()],
+        up_dir(),
+        18.0,
+    ));
     let o = read(&both, None, &Simple::default(), &Spec::default());
-    assert!(o.members[8].error.as_deref().unwrap_or_default().contains("concentric in one plane"), "{:?}", o.members[8]);
-    assert!(o.members[5].error.as_deref().unwrap_or_default().contains("concentric in one plane"));
+    assert!(
+        o.members[8]
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("concentric in one plane"),
+        "{:?}",
+        o.members[8]
+    );
+    assert!(o.members[5]
+        .error
+        .as_deref()
+        .unwrap_or_default()
+        .contains("concentric in one plane"));
 }
 
 fn up_dir() -> [f64; 3] {
@@ -336,10 +616,23 @@ fn up_dir() -> [f64; 3] {
 #[test]
 fn chevron_bevels_mesh_at_90_and_60_degrees() {
     for (label, s) in [
-        ("chevron 90deg 17:34 35deg", Spec { herringbone: true, ..Spec::defaults_for(Kind::SpiralBevel) }),
+        (
+            "chevron 90deg 17:34 35deg",
+            Spec {
+                herringbone: true,
+                ..Spec::defaults_for(Kind::SpiralBevel)
+            },
+        ),
         (
             "chevron 60deg 19:28 30deg",
-            Spec { herringbone: true, shaft_angle: 60.0, teeth: 19, teeth2: 28, spiral_angle: 30.0, ..Spec::defaults_for(Kind::SpiralBevel) },
+            Spec {
+                herringbone: true,
+                shaft_angle: 60.0,
+                teeth: 19,
+                teeth2: 28,
+                spiral_angle: 30.0,
+                ..Spec::defaults_for(Kind::SpiralBevel)
+            },
         ),
     ] {
         let p = crate::gear::plan(&s).unwrap_or_else(|e| panic!("{label}: {e}"));
@@ -366,20 +659,46 @@ fn chevron_bevels_mesh_at_90_and_60_degrees() {
 /// volume, its two halves turned opposite ways either side of mid-face, and the pair meshes.
 #[test]
 fn chevron_teeth_on_a_near_crown_wheel_keep_their_volume() {
-    use crate::gear::mesh3d::{Solid, overlap};
-    let s = Spec { module: 1.25, teeth: 12, teeth2: 40, face_width: 10.0, spiral_angle: 20.0, ..Spec::defaults_for(Kind::SpiralBevel) };
-    let v = crate::gear::plan(&Spec { herringbone: true, ..s.clone() }).unwrap();
+    use crate::gear::mesh3d::{overlap, Solid};
+    let s = Spec {
+        module: 1.25,
+        teeth: 12,
+        teeth2: 40,
+        face_width: 10.0,
+        spiral_angle: 20.0,
+        ..Spec::defaults_for(Kind::SpiralBevel)
+    };
+    let v = crate::gear::plan(&Spec {
+        herringbone: true,
+        ..s.clone()
+    })
+    .unwrap();
     let plain = crate::gear::plan(&s).unwrap();
-    assert!(!v.warnings.iter().any(|w| w.contains("V teeth")), "{:?}", v.warnings);
+    assert!(
+        !v.warnings.iter().any(|w| w.contains("V teeth")),
+        "{:?}",
+        v.warnings
+    );
     let vol = |b: &crate::gear::plan::Body| {
         let sol = Solid::new(b, 0.03);
         overlap(&sol, &sol, 0.08)
     };
     for (a, b) in v.bodies.iter().zip(&plain.bodies) {
         let (va, vb) = (vol(a), vol(b));
-        assert!((va / vb - 1.0).abs() < 0.03, "{}: V {va:.0} mm³, plain {vb:.0} mm³", a.name);
+        assert!(
+            (va / vb - 1.0).abs() < 0.03,
+            "{}: V {va:.0} mm³, plain {vb:.0} mm³",
+            a.name
+        );
     }
-    crate::gear::mesh3d_tests::measure("chevron 90deg 12:40 20deg", &Spec { herringbone: true, ..s }).check();
+    crate::gear::mesh3d_tests::measure(
+        "chevron 90deg 12:40 20deg",
+        &Spec {
+            herringbone: true,
+            ..s
+        },
+    )
+    .check();
 }
 
 /// A selected shaft given no size between two gears carries the gear filling the spacing to
@@ -388,19 +707,37 @@ fn chevron_teeth_on_a_near_crown_wheel_keep_their_volume() {
 #[test]
 fn an_unsized_shaft_between_two_gears_gets_the_gear_that_fills_the_spacing() {
     let mut items = vec![
-        Item { ask: Ask { pitch_diameter: Some(40.0), ..Ask::default() }, ..line([0.0; 3], [0.0, 0.0, 1.0]) },
+        Item {
+            ask: Ask {
+                pitch_diameter: Some(40.0),
+                ..Ask::default()
+            },
+            ..line([0.0; 3], [0.0, 0.0, 1.0])
+        },
         line([50.0, 0.0, 0.0], [50.0, 0.0, 1.0]),
         circle([50.0, 45.0, 0.0], Z, 15.0),
-        Item { ask: Ask { role: Some(Role::Shaft), ..Ask::default() }, ..line([-60.0, 0.0, 0.0], [-60.0, 0.0, 1.0]) },
+        Item {
+            ask: Ask {
+                role: Some(Role::Shaft),
+                ..Ask::default()
+            },
+            ..line([-60.0, 0.0, 0.0], [-60.0, 0.0, 1.0])
+        },
     ];
     let notes = crate::gear::drivetrain::fill_unsized_shafts(&mut items);
-    assert_eq!(notes, vec!["member 2: Ø60 fills the spacing to member 3".to_string()]);
+    assert_eq!(
+        notes,
+        vec!["member 2: Ø60 fills the spacing to member 3".to_string()]
+    );
     assert_eq!(items[1].ask.pitch_diameter, Some(60.0));
     assert_eq!(items[3].ask.pitch_diameter, None);
     let o = read(&items[..3], None, &Simple::default(), &Spec::default());
     assert!(o.error.is_none(), "{:?}", o.error);
     assert_eq!(o.members[1].meshes_with.len(), 2, "{:?}", o.members[1]);
     // Room for no gear (the spacing taken up): nothing filled.
-    let mut tight = vec![circle([0.0; 3], Z, 20.0), line([15.0, 0.0, 0.0], [15.0, 0.0, 1.0])];
+    let mut tight = vec![
+        circle([0.0; 3], Z, 20.0),
+        line([15.0, 0.0, 0.0], [15.0, 0.0, 1.0]),
+    ];
     assert!(crate::gear::drivetrain::fill_unsized_shafts(&mut tight).is_empty());
 }

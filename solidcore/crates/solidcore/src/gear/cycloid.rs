@@ -236,9 +236,10 @@ impl CycloidalDrive {
     fn profile(&self, t: f64, offset: f64) -> V2 {
         let n = f64::from(self.pins);
         let (rr, e) = (self.pin_circle_radius, self.eccentricity);
-        let psi = det::atan2(det::sin(((1.0 - n) * t)
-            )
-            , rr / (e * n) - det::cos((1.0 - n) * t));
+        let psi = det::atan2(
+            det::sin(((1.0 - n) * t)),
+            rr / (e * n) - det::cos((1.0 - n) * t),
+        );
         V2::new(
             rr * det::cos(t) - offset * det::cos(t + psi) - e * det::cos(n * t),
             -rr * det::sin(t) + offset * det::sin(t + psi) + e * det::sin(n * t),
@@ -343,9 +344,10 @@ impl CycloidalDrive {
             )
         };
         let profile = |t: f64| {
-            let psi = det::atan2(det::sin(((1.0 - n) * t)
-                )
-                , rr / (e * n) - det::cos((1.0 - n) * t));
+            let psi = det::atan2(
+                det::sin(((1.0 - n) * t)),
+                rr / (e * n) - det::cos((1.0 - n) * t),
+            );
             path(t) + V2::new(-rp * det::cos(t + psi), rp * det::sin(t + psi))
         };
         let period = TAU / f64::from(self.lobes().max(1));

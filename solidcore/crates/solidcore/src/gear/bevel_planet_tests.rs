@@ -6,10 +6,10 @@
 use crate::math::det;
 use std::f64::consts::PI;
 
-use crate::gear::mesh2d::{Verdict, check_mesh};
+use crate::gear::mesh2d::{check_mesh, Verdict};
 use crate::gear::mesh3d::{MeshPair3, Pair};
 use crate::gear::plan::bevel_planet::{geometry, placement_from_shafts};
-use crate::gear::plan::{BevelPlanetMode, Kind, Plan, Spec, Step, plan};
+use crate::gear::plan::{plan, BevelPlanetMode, Kind, Plan, Spec, Step};
 
 const STEPS: usize = 16;
 /// As in `mesh3d_tests`: flanks in contact may read as crossing by this much, or as this much
@@ -22,7 +22,14 @@ fn d() -> Spec {
 }
 
 fn set(mode: BevelPlanetMode, sigma: f64, zs: u32, zp: u32, n: u32) -> Spec {
-    Spec { bevel_planet_mode: mode, shaft_angle: sigma, teeth: zs, teeth2: zp, planets: n, ..d() }
+    Spec {
+        bevel_planet_mode: mode,
+        shaft_angle: sigma,
+        teeth: zs,
+        teeth2: zp,
+        planets: n,
+        ..d()
+    }
 }
 
 /// The worst of every mesh of a plan, checked as `mesh3d_tests` does.
@@ -32,7 +39,17 @@ pub(crate) fn prove(label: &str, s: &Spec) -> Plan {
     let t = std::time::Instant::now();
     let (mut pen, mut gmin, mut gmax, mut off_min) = (0.0f64, f64::MAX, 0.0f64, f64::MAX);
     for mp in &p.meshes3d {
-        let MeshPair3 { bodies: Some([a, b]), ratio, period, gap, labels, .. } = mp else { panic!("{label}: mesh without bodies") };
+        let MeshPair3 {
+            bodies: Some([a, b]),
+            ratio,
+            period,
+            gap,
+            labels,
+            ..
+        } = mp
+        else {
+            panic!("{label}: mesh without bodies")
+        };
         let mut pair = Pair::for_run(a, b, 0.03 * m, 0.1 * m, *ratio, -period, 2.0 * period);
         let r = pair.run(*ratio, 0.0, 0.0, 2.0 * period, STEPS);
         // Member b turned half its own pitch: its pitch is the driver's times the ratio.
@@ -65,10 +82,18 @@ pub(crate) fn prove(label: &str, s: &Spec) -> Plan {
                 pair.b.z
             );
         }
-        assert!(r.penetration <= DEPTH * m, "{line}: flanks cross by {} mm at {}", r.penetration, r.at);
+        assert!(
+            r.penetration <= DEPTH * m,
+            "{line}: flanks cross by {} mm at {}",
+            r.penetration,
+            r.at
+        );
         assert!(r.gap_max <= gap.1 + GAP * m, "{line}: lose contact");
         assert!(r.gap_min >= gap.0 - GAP * m, "{line}: too close");
-        assert!(off.penetration > 0.1 * m && off.volume > 0.02 * m * m * m, "{line}: half a pitch out should collide");
+        assert!(
+            off.penetration > 0.1 * m && off.volume > 0.02 * m * m * m,
+            "{line}: half a pitch out should collide"
+        );
         pen = pen.max(r.penetration);
         gmin = gmin.min(r.gap_min);
         gmax = gmax.max(r.gap_max);
@@ -88,7 +113,11 @@ pub(crate) fn prove(label: &str, s: &Spec) -> Plan {
 }
 
 fn no_collision_warning(label: &str, p: &Plan) {
-    assert!(!p.warnings.iter().any(|w| w.contains("collide")), "{label}: {:?}", p.warnings);
+    assert!(
+        !p.warnings.iter().any(|w| w.contains("collide")),
+        "{label}: {:?}",
+        p.warnings
+    );
 }
 
 #[test]
@@ -100,7 +129,13 @@ fn single_sun_sets_mesh() {
         ("single 90 16:10 x4", set(Single, 90.0, 16, 10, 4)),
         ("single 90 24:10 x6", set(Single, 90.0, 24, 10, 6)),
         ("single 80 16:10 x3", set(Single, 80.0, 16, 10, 3)),
-        ("single 80 24:10 x6 az 17", Spec { first_azimuth: 17.0, ..set(Single, 80.0, 24, 10, 6) }),
+        (
+            "single 80 24:10 x6 az 17",
+            Spec {
+                first_azimuth: 17.0,
+                ..set(Single, 80.0, 24, 10, 6)
+            },
+        ),
         ("single 60 24:12 x4", set(Single, 60.0, 24, 12, 4)),
         ("single 60 24:12 x6", set(Single, 60.0, 24, 12, 6)),
     ] {
@@ -118,12 +153,37 @@ fn differentials_mesh() {
         ("diff 90 16:10:16 x4 (default)", d()),
         ("diff 90 18:10:18 x3", set(Differential, 90.0, 18, 10, 3)),
         ("diff 90 24:10:24 x6", set(Differential, 90.0, 24, 10, 6)),
-        ("diff 80 16:23:24 x2 (exact 80)", set(Differential, 80.0, 16, 23, 2)),
-        ("diff 80 16:10 x3 (angle moves)", set(Differential, 80.0, 16, 10, 3)),
+        (
+            "diff 80 16:23:24 x2 (exact 80)",
+            set(Differential, 80.0, 16, 23, 2),
+        ),
+        (
+            "diff 80 16:10 x3 (angle moves)",
+            set(Differential, 80.0, 16, 10, 3),
+        ),
         ("diff 70 12:16:23 x2", set(Differential, 70.0, 12, 16, 2)),
-        ("diff 70 12:16:23 x2 backlash", Spec { backlash: 0.1, ..set(Differential, 70.0, 12, 16, 2) }),
-        ("diff 60 10:20:30 x2 backlash", Spec { backlash: 0.1, ..set(Differential, 60.0, 10, 20, 2) }),
-        ("diff 60 10:20:30 x3 az 40 backlash", Spec { backlash: 0.1, first_azimuth: 40.0, ..set(Differential, 60.0, 10, 20, 3) }),
+        (
+            "diff 70 12:16:23 x2 backlash",
+            Spec {
+                backlash: 0.1,
+                ..set(Differential, 70.0, 12, 16, 2)
+            },
+        ),
+        (
+            "diff 60 10:20:30 x2 backlash",
+            Spec {
+                backlash: 0.1,
+                ..set(Differential, 60.0, 10, 20, 2)
+            },
+        ),
+        (
+            "diff 60 10:20:30 x3 az 40 backlash",
+            Spec {
+                backlash: 0.1,
+                first_azimuth: 40.0,
+                ..set(Differential, 60.0, 10, 20, 3)
+            },
+        ),
     ] {
         let p = prove(label, &s);
         no_collision_warning(label, &p);
@@ -142,10 +202,22 @@ fn bevel_rings_mesh() {
         ("ring 45 20:10:34 x3", set(Ring, 45.0, 20, 10, 3)),
         ("ring 45 20:10:34 x6", set(Ring, 45.0, 20, 10, 6)),
         ("ring 30 20:10:37 x3", set(Ring, 30.0, 20, 10, 3)),
-        ("ring 60 24:12:36 x2 backlash", j(set(Ring, 60.0, 24, 12, 2))),
-        ("ring 60 24:12:36 x3 backlash", j(set(Ring, 60.0, 24, 12, 3))),
-        ("ring 60 24:12:36 x4 backlash", j(set(Ring, 60.0, 24, 12, 4))),
-        ("ring 60 24:12:36 x6 backlash", j(set(Ring, 60.0, 24, 12, 6))),
+        (
+            "ring 60 24:12:36 x2 backlash",
+            j(set(Ring, 60.0, 24, 12, 2)),
+        ),
+        (
+            "ring 60 24:12:36 x3 backlash",
+            j(set(Ring, 60.0, 24, 12, 3)),
+        ),
+        (
+            "ring 60 24:12:36 x4 backlash",
+            j(set(Ring, 60.0, 24, 12, 4)),
+        ),
+        (
+            "ring 60 24:12:36 x6 backlash",
+            j(set(Ring, 60.0, 24, 12, 6)),
+        ),
     ] {
         let p = prove(label, &s);
         no_collision_warning(label, &p);
@@ -157,11 +229,42 @@ fn bevel_rings_mesh() {
 fn spiral_and_backlash_sets_mesh() {
     use BevelPlanetMode::{Differential, Ring, Single};
     for (label, s) in [
-        ("single 90 16:10 x3 spiral 30", Spec { spiral_angle: 30.0, ..set(Single, 90.0, 16, 10, 3) }),
-        ("diff 90 16:10 x4 spiral 30", Spec { spiral_angle: 30.0, ..d() }),
-        ("diff 80 16:23 x2 spiral -25 backlash", Spec { spiral_angle: -25.0, backlash: 0.1, ..set(Differential, 80.0, 16, 23, 2) }),
-        ("ring 60 24:12 x3 spiral 25", Spec { spiral_angle: 25.0, ..set(Ring, 60.0, 24, 12, 3) }),
-        ("ring 60 24:12 x3 backlash", Spec { backlash: 0.1, ..set(Ring, 60.0, 24, 12, 3) }),
+        (
+            "single 90 16:10 x3 spiral 30",
+            Spec {
+                spiral_angle: 30.0,
+                ..set(Single, 90.0, 16, 10, 3)
+            },
+        ),
+        (
+            "diff 90 16:10 x4 spiral 30",
+            Spec {
+                spiral_angle: 30.0,
+                ..d()
+            },
+        ),
+        (
+            "diff 80 16:23 x2 spiral -25 backlash",
+            Spec {
+                spiral_angle: -25.0,
+                backlash: 0.1,
+                ..set(Differential, 80.0, 16, 23, 2)
+            },
+        ),
+        (
+            "ring 60 24:12 x3 spiral 25",
+            Spec {
+                spiral_angle: 25.0,
+                ..set(Ring, 60.0, 24, 12, 3)
+            },
+        ),
+        (
+            "ring 60 24:12 x3 backlash",
+            Spec {
+                backlash: 0.1,
+                ..set(Ring, 60.0, 24, 12, 3)
+            },
+        ),
     ] {
         prove(label, &s);
     }
@@ -186,9 +289,17 @@ fn geometry_follows_the_derivation() {
     let g = geometry(&s).unwrap();
     assert_eq!(g.z_far, 19);
     assert!((g.sigma.to_degrees() - det::acos(3.0f64 / 20.0).to_degrees()).abs() < 1e-9);
-    assert!(g.warnings.iter().any(|w| w.contains("cone angle is")), "{:?}", g.warnings);
+    assert!(
+        g.warnings.iter().any(|w| w.contains("cone angle is")),
+        "{:?}",
+        g.warnings
+    );
     // (16 + 19) / 3 is not whole: the nearest places, with a warning.
-    assert!(g.warnings.iter().any(|w| w.contains("not whole")), "{:?}", g.warnings);
+    assert!(
+        g.warnings.iter().any(|w| w.contains("not whole")),
+        "{:?}",
+        g.warnings
+    );
     let step = 2.0 * PI / 35.0;
     for a in &g.azimuths {
         let k = a / step;
@@ -211,7 +322,11 @@ fn bad_sets_are_refused_or_warned() {
     assert!(e.contains("ring"), "{e}");
     // Six big planets at 90° collide.
     let p = plan(&set(Single, 90.0, 16, 10, 6)).unwrap();
-    assert!(p.warnings.iter().any(|w| w.contains("collide")), "{:?}", p.warnings);
+    assert!(
+        p.warnings.iter().any(|w| w.contains("collide")),
+        "{:?}",
+        p.warnings
+    );
     // Too many planets for the range.
     assert!(plan(&set(Single, 90.0, 16, 10, 30)).is_err());
     // A second-sun count out of reach of any cone angle.
@@ -226,7 +341,12 @@ fn facts_and_ratios() {
         p.facts
             .iter()
             .find(|f| f.label == l)
-            .unwrap_or_else(|| panic!("no fact {l}: {:?}", p.facts.iter().map(|f| &f.label).collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "no fact {l}: {:?}",
+                    p.facts.iter().map(|f| &f.label).collect::<Vec<_>>()
+                )
+            })
             .value
     };
     assert!((fact("ratio (carrier fixed, sun in, sun 2 out)") + 1.0).abs() < 1e-12);
@@ -235,7 +355,11 @@ fn facts_and_ratios() {
     assert!((fact("planet 2 azimuth") - 90.0).abs() < 1e-9);
     // Sun, four planets, sun 2 and the carrier.
     assert_eq!(p.bodies.len(), 7);
-    assert!(p.bodies[6].name.starts_with("Carrier (4 planets)"), "{}", p.bodies[6].name);
+    assert!(
+        p.bodies[6].name.starts_with("Carrier (4 planets)"),
+        "{}",
+        p.bodies[6].name
+    );
     let r = plan(&set(BevelPlanetMode::Ring, 60.0, 24, 12, 3)).unwrap();
     let f = |l: &str| r.facts.iter().find(|f| f.label == l).unwrap().value;
     assert!((f("ratio (ring fixed, sun in, carrier out)") - 2.5).abs() < 1e-12);
@@ -256,7 +380,14 @@ fn window_check_names_every_planet() {
     let mut p = plan(&d()).unwrap();
     let t = std::time::Instant::now();
     let r = check_mesh(&p);
-    eprintln!("{:.0} ms: {}", t.elapsed().as_secs_f64() * 1e3, r.iter().map(|x| x.message.clone()).collect::<Vec<_>>().join(" | "));
+    eprintln!(
+        "{:.0} ms: {}",
+        t.elapsed().as_secs_f64() * 1e3,
+        r.iter()
+            .map(|x| x.message.clone())
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
     assert_eq!(r.len(), 8);
     assert!(r.iter().all(|x| x.verdict == Verdict::Ok), "{r:?}");
     assert!(r.iter().any(|x| x.message.contains("planet 3")));
@@ -276,17 +407,35 @@ fn placement_from_a_side_view_sketch() {
     // Sun shaft down the sketch's -y, planet shaft at 80° from it, apex at (5, 5, 0), sketch on
     // the world xy plane.
     let a = 80f64.to_radians();
-    let (f, sigma) = placement_from_shafts([5.0, 5.0, 0.0], [0.0, -1.0, 0.0], [det::sin(a), -det::cos(a), 0.0]).unwrap();
+    let (f, sigma) = placement_from_shafts(
+        [5.0, 5.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [det::sin(a), -det::cos(a), 0.0],
+    )
+    .unwrap();
     assert!((sigma - 80.0).abs() < 1e-9);
-    let s = Spec { origin: [0.0; 3], placement: Some(f), shaft_angle: sigma, bevel_planet_mode: BevelPlanetMode::Single, ..d() };
+    let s = Spec {
+        origin: [0.0; 3],
+        placement: Some(f),
+        shaft_angle: sigma,
+        bevel_planet_mode: BevelPlanetMode::Single,
+        ..d()
+    };
     let p = plan(&s).unwrap();
     // Planet 1's axis (towards the apex) lies in the sketch plane and runs back to the apex.
-    let planet = p.bodies.iter().find(|b| b.name.contains("Planet 1")).unwrap();
+    let planet = p
+        .bodies
+        .iter()
+        .find(|b| b.name.contains("Planet 1"))
+        .unwrap();
     assert!(planet.frame.z[2].abs() < 1e-9);
     let o = planet.frame.origin;
     let t = ((5.0 - o[0]) * planet.frame.z[0] + (5.0 - o[1]) * planet.frame.z[1]).abs();
     let back = [o[0] + t * planet.frame.z[0], o[1] + t * planet.frame.z[1]];
-    assert!((back[0] - 5.0).abs() < 1e-9 && (back[1] - 5.0).abs() < 1e-9, "{back:?}");
+    assert!(
+        (back[0] - 5.0).abs() < 1e-9 && (back[1] - 5.0).abs() < 1e-9,
+        "{back:?}"
+    );
     // The sun's axis is the sketch's sun line.
     let sun = &p.bodies[0];
     assert!((sun.frame.z[1] - 1.0).abs() < 1e-12);
@@ -299,22 +448,68 @@ fn placement_from_a_side_view_sketch() {
 /// the ring as planned.
 #[test]
 fn bevel_ring_is_one_solid_without_a_cut() {
-    use crate::gear::mesh3d::{Solid, overlap};
+    use crate::gear::mesh3d::{overlap, Solid};
     for (label, s) in [
-        ("ring 45 16:10 x4 (default, uneven)", Spec { bevel_planet_mode: BevelPlanetMode::Ring, shaft_angle: 45.0, ..d() }),
-        ("ring 45 20:10 x3", set(BevelPlanetMode::Ring, 45.0, 20, 10, 3)),
-        ("ring 60 24:12 x3 spiral 25", Spec { spiral_angle: 25.0, backlash: 0.1, ..set(BevelPlanetMode::Ring, 60.0, 24, 12, 3) }),
-        ("ring 30 20:10 x3 spiral -35", Spec { spiral_angle: -35.0, ..set(BevelPlanetMode::Ring, 30.0, 20, 10, 3) }),
+        (
+            "ring 45 16:10 x4 (default, uneven)",
+            Spec {
+                bevel_planet_mode: BevelPlanetMode::Ring,
+                shaft_angle: 45.0,
+                ..d()
+            },
+        ),
+        (
+            "ring 45 20:10 x3",
+            set(BevelPlanetMode::Ring, 45.0, 20, 10, 3),
+        ),
+        (
+            "ring 60 24:12 x3 spiral 25",
+            Spec {
+                spiral_angle: 25.0,
+                backlash: 0.1,
+                ..set(BevelPlanetMode::Ring, 60.0, 24, 12, 3)
+            },
+        ),
+        (
+            "ring 30 20:10 x3 spiral -35",
+            Spec {
+                spiral_angle: -35.0,
+                ..set(BevelPlanetMode::Ring, 30.0, 20, 10, 3)
+            },
+        ),
     ] {
         let p = prove(label, &s);
-        let ring = p.bodies.iter().find(|b| b.name.starts_with("Ring")).unwrap();
-        let [Step::RingTaper { op: crate::gear::plan::Op::New, .. }] = ring.steps.as_slice() else { panic!("{label}: {:?}", ring.steps) };
-        assert!(p.bodies.iter().all(|b| b.steps.iter().all(|st| !matches!(st, Step::Taper { op: crate::gear::plan::Op::Cut, .. }))), "{label}");
+        let ring = p
+            .bodies
+            .iter()
+            .find(|b| b.name.starts_with("Ring"))
+            .unwrap();
+        let [Step::RingTaper {
+            op: crate::gear::plan::Op::New,
+            ..
+        }] = ring.steps.as_slice()
+        else {
+            panic!("{label}: {:?}", ring.steps)
+        };
+        assert!(
+            p.bodies.iter().all(|b| b.steps.iter().all(|st| !matches!(
+                st,
+                Step::Taper {
+                    op: crate::gear::plan::Op::Cut,
+                    ..
+                }
+            ))),
+            "{label}"
+        );
         let cut = Solid::new(ring, 0.05);
         for b in p.bodies.iter().filter(|b| b.name.starts_with("Planet")) {
             let with = overlap(&Solid::new(b, 0.05), &cut, 0.1);
             eprintln!("{label}: {} in the ring {with:.3} mm3", b.name);
-            assert!(with < 0.01 * det::powi(s.module, 3), "{label}: {} overlaps the ring by {with} mm3", b.name);
+            assert!(
+                with < 0.01 * det::powi(s.module, 3),
+                "{label}: {} overlaps the ring by {with} mm3",
+                b.name
+            );
         }
     }
 }
@@ -325,10 +520,20 @@ fn bevel_ring_is_one_solid_without_a_cut() {
 #[ignore = "writes the ring's steps to the file BP_DUMP names, for the kernel's CLI"]
 fn dump_ring_steps() {
     use crate::gear::geom::{Outline, Seg};
-    let Ok(path) = std::env::var("BP_DUMP") else { return };
+    let Ok(path) = std::env::var("BP_DUMP") else {
+        return;
+    };
     let s = match std::env::var("BP_DUMP_SET").as_deref() {
-        Ok("spiral") => Spec { spiral_angle: 25.0, backlash: 0.1, ..set(BevelPlanetMode::Ring, 60.0, 24, 12, 3) },
-        _ => Spec { bevel_planet_mode: BevelPlanetMode::Ring, shaft_angle: 45.0, ..d() },
+        Ok("spiral") => Spec {
+            spiral_angle: 25.0,
+            backlash: 0.1,
+            ..set(BevelPlanetMode::Ring, 60.0, 24, 12, 3)
+        },
+        _ => Spec {
+            bevel_planet_mode: BevelPlanetMode::Ring,
+            shaft_angle: 45.0,
+            ..d()
+        },
     };
     let p = plan(&s).unwrap();
     let v2 = |q: crate::gear::geom::V2| format!("[{},{}]", q.x, q.y);
@@ -338,8 +543,16 @@ fn dump_ring_steps() {
             .iter()
             .map(|sg| match sg {
                 Seg::Line(a, b) => format!("{{\"line\":[{},{}]}}", v2(*a), v2(*b)),
-                Seg::Arc { c, a, b, ccw } => format!("{{\"arc\":[{},{},{}],\"ccw\":{ccw}}}", v2(*c), v2(*a), v2(*b)),
-                Seg::Spline(q) => format!("{{\"spline\":[{}]}}", q.iter().map(|x| v2(*x)).collect::<Vec<_>>().join(",")),
+                Seg::Arc { c, a, b, ccw } => format!(
+                    "{{\"arc\":[{},{},{}],\"ccw\":{ccw}}}",
+                    v2(*c),
+                    v2(*a),
+                    v2(*b)
+                ),
+                Seg::Spline(q) => format!(
+                    "{{\"spline\":[{}]}}",
+                    q.iter().map(|x| v2(*x)).collect::<Vec<_>>().join(",")
+                ),
                 Seg::Circle(c, r) => format!("{{\"circle\":[{},{r}]}}", v2(*c)),
             })
             .collect();
@@ -358,7 +571,14 @@ fn dump_ring_steps() {
             })
             .collect();
         let f = b.frame;
-        bodies.push(format!("{{\"name\":\"{}\",\"origin\":{:?},\"x\":{:?},\"z\":{:?},\"steps\":[{}]}}", b.name, f.origin, f.x, f.z, steps.join(",")));
+        bodies.push(format!(
+            "{{\"name\":\"{}\",\"origin\":{:?},\"x\":{:?},\"z\":{:?},\"steps\":[{}]}}",
+            b.name,
+            f.origin,
+            f.x,
+            f.z,
+            steps.join(",")
+        ));
     }
     std::fs::write(path, format!("[{}]", bodies.join(","))).unwrap();
 }
@@ -370,27 +590,65 @@ fn dump_ring_steps() {
 fn simple_mode_bevel_planetary_spec_is_stable() {
     use crate::gear::geom::V2;
     use crate::gear::sketch_rules::{self, Drawn, Line};
-    for (from, mode) in
-        [(Kind::FaceGear, None), (Kind::Spur, None), (Kind::Bevel, Some(BevelPlanetMode::Ring)), (Kind::Bevel, Some(BevelPlanetMode::Single))]
-    {
+    for (from, mode) in [
+        (Kind::FaceGear, None),
+        (Kind::Spur, None),
+        (Kind::Bevel, Some(BevelPlanetMode::Ring)),
+        (Kind::Bevel, Some(BevelPlanetMode::Single)),
+    ] {
         let base = Spec::defaults_for(Kind::BevelPlanetary);
         // A ring needs a cone angle that can take one: drawn at 45°.
-        let s = if mode == Some(BevelPlanetMode::Ring) { Spec { shaft_angle: 45.0, ..base.clone() } } else { base.clone() };
+        let s = if mode == Some(BevelPlanetMode::Ring) {
+            Spec {
+                shaft_angle: 45.0,
+                ..base.clone()
+            }
+        } else {
+            base.clone()
+        };
         let r = |z: u32| s.module * f64::from(z) / 2.0;
         let len = 1.6 * r(s.teeth.max(10));
         let a = s.shaft_angle.to_radians();
-        let l = |ax: f64, ay: f64, bx: f64, by: f64| Line { a: V2::new(ax, ay), b: V2::new(bx, by) };
-        let d = Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * det::sin(a), -len * det::cos(a))] };
+        let l = |ax: f64, ay: f64, bx: f64, by: f64| Line {
+            a: V2::new(ax, ay),
+            b: V2::new(bx, by),
+        };
+        let d = Drawn {
+            points: vec![V2::ZERO],
+            circles: vec![],
+            lines: vec![
+                l(0.0, 0.0, 0.0, -len),
+                l(0.0, 0.0, len * det::sin(a), -len * det::cos(a)),
+            ],
+        };
         let picks = sketch_rules::auto_picks(Kind::BevelPlanetary, &d);
         let m = sketch_rules::measure(Kind::BevelPlanetary, &d, &picks).unwrap();
-        let settings = crate::gear::simple::Simple { bevel_planet_mode: mode, ..Default::default() };
-        let sol = crate::gear::simple::solve(&sketch_rules::simple_of(&m, &settings), &Spec::defaults_for(from).clone());
-        let sol = if sol.error.is_some() { crate::gear::simple::solve(&sketch_rules::simple_of(&m, &settings), &base) } else { sol };
+        let settings = crate::gear::simple::Simple {
+            bevel_planet_mode: mode,
+            ..Default::default()
+        };
+        let sol = crate::gear::simple::solve(
+            &sketch_rules::simple_of(&m, &settings),
+            &Spec::defaults_for(from).clone(),
+        );
+        let sol = if sol.error.is_some() {
+            crate::gear::simple::solve(&sketch_rules::simple_of(&m, &settings), &base)
+        } else {
+            sol
+        };
         assert!(sol.error.is_none(), "{from:?} {mode:?}: {:?}", sol.error);
-        assert_eq!(sol.spec, sol.spec.clone(), "{from:?} {mode:?}: the spec has a NaN: {:?}", sol.spec);
+        assert_eq!(
+            sol.spec,
+            sol.spec.clone(),
+            "{from:?} {mode:?}: the spec has a NaN: {:?}",
+            sol.spec
+        );
         // Solving again from what it gave is a fixed point (no drift from frame to frame).
         let again = crate::gear::simple::solve(&sketch_rules::simple_of(&m, &settings), &sol.spec);
-        assert_eq!(again.spec, sol.spec, "{from:?} {mode:?}: solving again moves the spec");
+        assert_eq!(
+            again.spec, sol.spec,
+            "{from:?} {mode:?}: solving again moves the spec"
+        );
         let p = plan(&sol.spec).unwrap();
         assert!(p.meshes3d.len() <= 16, "{} mesh pairs", p.meshes3d.len());
     }
@@ -406,19 +664,52 @@ fn bevel_planetary_on_a_face_gears_shafts_plans_quickly() {
     use crate::gear::sketch_rules::{self, Circle, Drawn, Line};
     let fg = Spec::defaults_for(Kind::FaceGear);
     let rf = fg.module * f64::from(fg.teeth2) / 2.0;
-    let d =
-        Drawn { points: vec![V2::ZERO], circles: vec![Circle { c: V2::ZERO, r: rf }], lines: vec![Line { a: V2::ZERO, b: V2::new(1.4 * rf, 0.0) }] };
+    let d = Drawn {
+        points: vec![V2::ZERO],
+        circles: vec![Circle { c: V2::ZERO, r: rf }],
+        lines: vec![Line {
+            a: V2::ZERO,
+            b: V2::new(1.4 * rf, 0.0),
+        }],
+    };
     let picks = sketch_rules::auto_picks(Kind::FaceGear, &d);
     let m = sketch_rules::measure(Kind::FaceGear, &d, &picks).unwrap();
-    let sol = crate::gear::simple::solve(&sketch_rules::simple_of(&m, &crate::gear::simple::Simple::default()), &fg);
+    let sol = crate::gear::simple::solve(
+        &sketch_rules::simple_of(&m, &crate::gear::simple::Simple::default()),
+        &fg,
+    );
     assert!(sol.error.is_none(), "{:?}", sol.error);
-    let (a1, a2) = sketch_rules::axes_for(&m, &sol.spec, &crate::gear::plan::Frame::at([0.0; 3]), [0.0; 3]);
-    let bp = Spec { bore: fg.bore, bore2: fg.bore2, ..Spec::defaults_for(Kind::BevelPlanetary) };
+    let (a1, a2) = sketch_rules::axes_for(
+        &m,
+        &sol.spec,
+        &crate::gear::plan::Frame::at([0.0; 3]),
+        [0.0; 3],
+    );
+    let bp = Spec {
+        bore: fg.bore,
+        bore2: fg.bore2,
+        ..Spec::defaults_for(Kind::BevelPlanetary)
+    };
     let t = std::time::Instant::now();
-    let solved = axes::solve(&a1, a2.as_ref(), Some(Kind::BevelPlanetary), &bp, &Drive::default());
+    let solved = axes::solve(
+        &a1,
+        a2.as_ref(),
+        Some(Kind::BevelPlanetary),
+        &bp,
+        &Drive::default(),
+    );
     eprintln!(
         "solve: {:?} in {:?}",
-        solved.as_ref().map(|s| (s.spec.module, s.spec.teeth, s.spec.teeth2, s.spec.shaft_angle, s.spec.planets)).map_err(Clone::clone),
+        solved
+            .as_ref()
+            .map(|s| (
+                s.spec.module,
+                s.spec.teeth,
+                s.spec.teeth2,
+                s.spec.shaft_angle,
+                s.spec.planets
+            ))
+            .map_err(Clone::clone),
         t.elapsed()
     );
     if let Ok(s) = solved {
@@ -426,7 +717,12 @@ fn bevel_planetary_on_a_face_gears_shafts_plans_quickly() {
         let p = plan(&s.spec);
         eprintln!(
             "plan: {} in {:?}",
-            p.as_ref().map_or_else(std::clone::Clone::clone, |p| format!("{} bodies, {} mesh pairs", p.bodies.len(), p.meshes3d.len())),
+            p.as_ref()
+                .map_or_else(std::clone::Clone::clone, |p| format!(
+                    "{} bodies, {} mesh pairs",
+                    p.bodies.len(),
+                    p.meshes3d.len()
+                )),
             t.elapsed()
         );
         if let Ok(p) = p {
@@ -443,21 +739,50 @@ fn bevel_planetary_on_a_face_gears_shafts_plans_quickly() {
 /// assembly, and a set built one member at a time has none.
 #[test]
 fn the_whole_set_has_a_carrier_that_touches_no_gear() {
-    use crate::gear::mesh3d::{Solid, overlap};
+    use crate::gear::mesh3d::{overlap, Solid};
     for (label, s) in [
         ("differential (default)", d()),
-        ("single 90 16:10 x3", set(BevelPlanetMode::Single, 90.0, 16, 10, 3)),
-        ("ring 60 24:12 x3", set(BevelPlanetMode::Ring, 60.0, 24, 12, 3)),
+        (
+            "single 90 16:10 x3",
+            set(BevelPlanetMode::Single, 90.0, 16, 10, 3),
+        ),
+        (
+            "ring 60 24:12 x3",
+            set(BevelPlanetMode::Ring, 60.0, 24, 12, 3),
+        ),
     ] {
         let p = plan(&s).unwrap_or_else(|e| panic!("{label}: {e}"));
-        let c = p.bodies.iter().position(|b| b.name.starts_with("Carrier")).unwrap_or_else(|| panic!("{label}: no carrier"));
+        let c = p
+            .bodies
+            .iter()
+            .position(|b| b.name.starts_with("Carrier"))
+            .unwrap_or_else(|| panic!("{label}: no carrier"));
         let carrier = Solid::new(&p.bodies[c], 0.1);
         for (i, b) in p.bodies.iter().enumerate().filter(|(i, _)| *i != c) {
             let with = overlap(&Solid::new(b, 0.1), &carrier, 0.1);
-            assert!(with < 0.05 * det::powi(s.module, 3), "{label}: the carrier overlaps {} by {with} mm3", b.name);
+            assert!(
+                with < 0.05 * det::powi(s.module, 3),
+                "{label}: the carrier overlaps {} by {with} mm3",
+                b.name
+            );
             let planet = b.name.starts_with("Planet");
-            assert_eq!(p.assembly.members[i].carrier, planet.then_some(c), "{label}: {}", b.name);
+            assert_eq!(
+                p.assembly.members[i].carrier,
+                planet.then_some(c),
+                "{label}: {}",
+                b.name
+            );
         }
-        assert!(plan(&Spec { only: 2, ..s.clone() }).unwrap().bodies.iter().all(|b| !b.name.starts_with("Carrier")), "{label}");
+        assert!(
+            plan(&Spec {
+                only: 2,
+                ..s.clone()
+            })
+            .unwrap()
+            .bodies
+            .iter()
+            .all(|b| !b.name.starts_with("Carrier")),
+            "{label}"
+        );
     }
 }

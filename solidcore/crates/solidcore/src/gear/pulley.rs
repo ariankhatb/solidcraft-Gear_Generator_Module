@@ -151,7 +151,9 @@ impl Groove {
             } => {
                 let c3 = V2::new(0.0, -(h - r3));
                 // The flank's centre on the outside line, internally tangent to the bottom arc.
-                let b = (det::powi(r2 - r3, 2) - det::powi(h - r3, 2)).max(0.0).sqrt();
+                let b = (det::powi(r2 - r3, 2) - det::powi(h - r3, 2))
+                    .max(0.0)
+                    .sqrt();
                 let cf = V2::new(-b, 0.0);
                 let d = (c3 - cf).norm();
                 let p = cf + d * r2;

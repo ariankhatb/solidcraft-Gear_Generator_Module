@@ -626,7 +626,8 @@ pub fn inv_inv(v: f64) -> f64 {
         return 0.0;
     }
     // Cheng's starting guess, then Newton on tan a − a − v (derivative tan² a).
-    let mut a = det::cbrt(3.0 * v) - 0.2 * det::powf(v, 1.0 / 3.0) * det::powf(v, 2.0 / 3.0).min(1.0);
+    let mut a =
+        det::cbrt(3.0 * v) - 0.2 * det::powf(v, 1.0 / 3.0) * det::powf(v, 2.0 / 3.0).min(1.0);
     a = a.clamp(1e-6, 1.5);
     for _ in 0..50 {
         let t = det::tan(a);

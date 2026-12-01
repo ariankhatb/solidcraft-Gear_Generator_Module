@@ -955,11 +955,10 @@ impl Part {
                 twist,
                 scale,
             } => {
-                let n = layers(
-                    det::hypot(det::hypot(height
-                        , poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
-                        , poly.rmax * twist.abs()),
-                );
+                let n = layers(det::hypot(
+                    det::hypot(height, poly.rmax * (1.0 - scale).abs() * scale.max(1.0)),
+                    poly.rmax * twist.abs(),
+                ));
                 let rows = (0..=n)
                     .map(|j| {
                         let t = j as f64 / n as f64;
@@ -1074,11 +1073,10 @@ impl Part {
                 // Rows about `hz` apart along the surface: up the axis, out along the taper's
                 // lines through the apex (long on a flat cone, whose teeth run nearly square to
                 // the axis) and round with its turn.
-                let n = layers(
-                    det::hypot(det::hypot(height
-                        , poly.rmax * (1.0 - scale).abs() * scale.max(1.0))
-                        , poly.rmax * twist.abs()),
-                );
+                let n = layers(det::hypot(
+                    det::hypot(height, poly.rmax * (1.0 - scale).abs() * scale.max(1.0)),
+                    poly.rmax * twist.abs(),
+                ));
                 out.push(
                     (0..=n)
                         .map(|j| {
@@ -1327,7 +1325,9 @@ impl Solid {
             .max_by(|a, b| a.0.total_cmp(&b.0));
         let ends = best
             .values()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p[2]), a.1.max(p[2])));
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| {
+                (a.0.min(p[2]), a.1.max(p[2]))
+            });
         if let (true, Some((_, z))) = (trimmed, peak) {
             for at in [z, ends.0, ends.1] {
                 for (k, p) in self.farthest_rows_in(hz / 64.0, (at - hz, at + hz), true) {
@@ -1387,7 +1387,9 @@ impl Solid {
                 // Only the teeth's rows, without making any sheet (a ring's wall, a revolve):
                 // those are what cost.
                 let turned = match part {
-                    Part::Prism { .. } | Part::Taper { .. } => part.turned_rows(self.h, hz, false).0,
+                    Part::Prism { .. } | Part::Taper { .. } => {
+                        part.turned_rows(self.h, hz, false).0
+                    }
                     Part::RingTaper {
                         poly,
                         z0,
@@ -1703,7 +1705,8 @@ impl Surface {
             }
         }
         let sector = |s: &Sample| {
-            (((det::atan2(s.p[1], s.p[0]) + PI) / TAU * SECTORS as f64).floor() as usize).min(SECTORS - 1)
+            (((det::atan2(s.p[1], s.p[0]) + PI) / TAU * SECTORS as f64).floor() as usize)
+                .min(SECTORS - 1)
         };
         samples.sort_by_key(sector);
         let mut sectors = Vec::new();

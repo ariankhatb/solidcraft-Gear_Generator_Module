@@ -19,11 +19,11 @@
 //! - [`to_drivetrain`]: the items mapped onto [`crate::gear::drivetrain::read`]'s input, with the
 //!   explicit meshes and shafts beside them.
 
-use crate::math::det;
 use crate::gear::axes::{add, cross, dot, len, mul, num, relate, sub, unit, Axis, Relation};
 use crate::gear::drivetrain::{Ask, Circle3, Item, Line3, Role, Thing as DtThing};
 use crate::gear::plan::{Kind, SidePreset};
 use crate::gear::sketch_rules::TOLERANCE;
+use crate::math::det;
 
 /// A point or vector in world coordinates (mm).
 pub type V = [f64; 3];
@@ -2072,9 +2072,10 @@ fn bevel_side_gears(item: &GearItem) -> Vec<GearGeom> {
             .or(s2.module)
             .filter(|m| *m > 0.0 && m.is_finite())
             .unwrap_or(SIDE_VIEW_MODULE);
-        let d1 = det::atan2(det::sin(sigma
-            )
-            , f64::from(z2) / f64::from(z1) + det::cos(sigma));
+        let d1 = det::atan2(
+            det::sin(sigma),
+            f64::from(z2) / f64::from(z1) + det::cos(sigma),
+        );
         let r1 = m * f64::from(z1) / 2.0;
         (d1, sigma - d1, r1 / det::sin(d1).max(1e-12))
     };

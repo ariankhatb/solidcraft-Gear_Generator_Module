@@ -4,12 +4,12 @@
 use crate::math::det;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::gear::geom::{Outline, Region, Seg, V2};
 use crate::gear::hub::{Bore, BoreKind, Chamfer, Hardware, Shaft, ShaftEnd};
 use crate::gear::involute::BasicRack;
-use crate::gear::plan::{Kind, Op, Plan, Spec, Step, plan};
+use crate::gear::plan::{plan, Kind, Op, Plan, Spec, Step};
 
 /// `SplitMix64`: small, deterministic, good enough for sweeps.
 pub(crate) struct Rng(pub u64);
@@ -39,20 +39,43 @@ impl Rng {
     }
     /// Tooth counts: small counts (where the trouble is) as often as large ones.
     pub fn teeth(&mut self, min: u32) -> u32 {
-        if self.chance(0.5) { self.int(min, 30) } else { self.log_range(f64::from(min), 400.0).round() as u32 }
+        if self.chance(0.5) {
+            self.int(min, 30)
+        } else {
+            self.log_range(f64::from(min), 400.0).round() as u32
+        }
     }
 }
 
 pub(crate) fn random_bore(r: &mut Rng, d: f64) -> Bore {
-    let kinds = [BoreKind::None, BoreKind::Round, BoreKind::Keyway, BoreKind::DFlat, BoreKind::Hex, BoreKind::Square];
+    let kinds = [
+        BoreKind::None,
+        BoreKind::Round,
+        BoreKind::Keyway,
+        BoreKind::DFlat,
+        BoreKind::Hex,
+        BoreKind::Square,
+    ];
     let kind = kinds[r.int(0, 5) as usize];
     let diameter = d * r.range(0.02, 0.75);
     Bore {
         kind,
         diameter,
-        key_width: if r.chance(0.7) { 0.0 } else { diameter * r.range(0.1, 0.6) },
-        key_depth: if r.chance(0.7) { 0.0 } else { diameter * r.range(0.05, 0.4) },
-        flat: if r.chance(0.7) { 0.0 } else { diameter * r.range(0.3, 0.99) },
+        key_width: if r.chance(0.7) {
+            0.0
+        } else {
+            diameter * r.range(0.1, 0.6)
+        },
+        key_depth: if r.chance(0.7) {
+            0.0
+        } else {
+            diameter * r.range(0.05, 0.4)
+        },
+        flat: if r.chance(0.7) {
+            0.0
+        } else {
+            diameter * r.range(0.3, 0.99)
+        },
         on_shaft: false,
     }
 }
@@ -78,15 +101,35 @@ pub(crate) fn random_spec(r: &mut Rng, kind: Kind) -> Spec {
         s.planets = r.int(1, 8);
     }
     s.pressure_angle = r.range(10.0, 35.0);
-    s.helix = if r.chance(0.3) { 0.0 } else { r.range(-45.0, 45.0) };
-    s.shift = if r.chance(0.3) { 0.0 } else { r.range(-1.0, 1.2) };
-    s.shift2 = if r.chance(0.3) { 0.0 } else { r.range(-1.0, 1.2) };
-    s.backlash = if r.chance(0.5) { 0.0 } else { r.range(0.0, 0.15) * s.module };
+    s.helix = if r.chance(0.3) {
+        0.0
+    } else {
+        r.range(-45.0, 45.0)
+    };
+    s.shift = if r.chance(0.3) {
+        0.0
+    } else {
+        r.range(-1.0, 1.2)
+    };
+    s.shift2 = if r.chance(0.3) {
+        0.0
+    } else {
+        r.range(-1.0, 1.2)
+    };
+    s.backlash = if r.chance(0.5) {
+        0.0
+    } else {
+        r.range(0.0, 0.15) * s.module
+    };
     s.rack = if r.chance(0.5) {
         BasicRack::STANDARDS[r.int(0, BasicRack::STANDARDS.len() as u32 - 1) as usize].1
     } else {
         let addendum = r.range(0.6, 1.3);
-        BasicRack { addendum, dedendum: addendum + r.range(0.1, 0.6), root_radius: r.range(0.0, 0.45) }
+        BasicRack {
+            addendum,
+            dedendum: addendum + r.range(0.1, 0.6),
+            root_radius: r.range(0.0, 0.45),
+        }
     };
     s.face_width = s.module * r.log_range(0.5, 20.0);
     if kind == Kind::Pair && r.chance(0.4) {
@@ -94,22 +137,54 @@ pub(crate) fn random_spec(r: &mut Rng, kind: Kind) -> Spec {
         let a0 = s.module / hc * f64::from(s.teeth + s.teeth2) / 2.0;
         s.center_distance = a0 * r.range(0.97, 1.05);
     }
-    s.shaft_angle = if r.chance(0.4) { 90.0 } else { r.range(10.0, 170.0) };
+    s.shaft_angle = if r.chance(0.4) {
+        90.0
+    } else {
+        r.range(10.0, 170.0)
+    };
     s.spiral_angle = r.range(0.0, 45.0);
-    s.offset = if r.chance(0.5) { 0.0 } else { s.module * r.range(0.0, 80.0) };
+    s.offset = if r.chance(0.5) {
+        0.0
+    } else {
+        s.module * r.range(0.0, 80.0)
+    };
     s.face_start = s.module * r.range(0.0, 20.0);
     s.starts = r.int(1, 6);
-    s.worm_diameter = if r.chance(0.5) { 0.0 } else { s.module * r.range(2.0, 20.0) };
-    s.worm_length = if r.chance(0.7) { 0.0 } else { s.module * r.range(2.0, 40.0) };
-    s.rim = if r.chance(0.6) { 0.0 } else { s.module * r.range(0.3, 6.0) };
+    s.worm_diameter = if r.chance(0.5) {
+        0.0
+    } else {
+        s.module * r.range(2.0, 20.0)
+    };
+    s.worm_length = if r.chance(0.7) {
+        0.0
+    } else {
+        s.module * r.range(2.0, 40.0)
+    };
+    s.rim = if r.chance(0.6) {
+        0.0
+    } else {
+        s.module * r.range(0.3, 6.0)
+    };
     s.rack_teeth = r.int(1, 40);
-    s.rack_height = if r.chance(0.6) { 0.0 } else { s.module * r.range(0.5, 6.0) };
+    s.rack_height = if r.chance(0.6) {
+        0.0
+    } else {
+        s.module * r.range(0.5, 6.0)
+    };
     s.pins = r.int(3, 60);
     s.pin_circle = r.log_range(5.0, 300.0);
     s.pin_diameter = s.pin_circle * PI / f64::from(s.pins) * r.range(0.1, 0.8);
     s.eccentricity = s.pin_circle / 2.0 / f64::from(s.pins) * r.range(0.05, 0.95);
-    let d = if kind == Kind::CycloidalDrive { s.pin_circle } else { s.module * f64::from(s.teeth) };
-    let d2 = if kind == Kind::Worm { s.module * 10.0 } else { s.module * f64::from(s.teeth2.max(3)) };
+    let d = if kind == Kind::CycloidalDrive {
+        s.pin_circle
+    } else {
+        s.module * f64::from(s.teeth)
+    };
+    let d2 = if kind == Kind::Worm {
+        s.module * 10.0
+    } else {
+        s.module * f64::from(s.teeth2.max(3))
+    };
     s.bore = random_bore(r, d);
     s.bore2 = random_bore(r, d2);
     if r.chance(0.3) {
@@ -118,7 +193,11 @@ pub(crate) fn random_spec(r: &mut Rng, kind: Kind) -> Spec {
     }
     if r.chance(0.35) {
         s.holes = r.int(1, 12);
-        s.hole_diameter = if r.chance(0.5) { 0.0 } else { d * r.range(0.02, 0.4) };
+        s.hole_diameter = if r.chance(0.5) {
+            0.0
+        } else {
+            d * r.range(0.02, 0.4)
+        };
     }
     // The body's extras (drawn last, so the draws above stay what they were): each on for a
     // part of the specs only, so plain gears are still swept.
@@ -131,18 +210,41 @@ pub(crate) fn random_spec(r: &mut Rng, kind: Kind) -> Spec {
 }
 
 fn random_shaft(r: &mut Rng, d: f64) -> Shaft {
-    let ends = [ShaftEnd::Plain, ShaftEnd::DFlat, ShaftEnd::Keyway, ShaftEnd::Hex, ShaftEnd::Cross, ShaftEnd::CentreHole];
+    let ends = [
+        ShaftEnd::Plain,
+        ShaftEnd::DFlat,
+        ShaftEnd::Keyway,
+        ShaftEnd::Hex,
+        ShaftEnd::Cross,
+        ShaftEnd::CentreHole,
+    ];
     let diameter = d * r.range(0.03, 1.2);
     let stepped = r.chance(0.4);
     Shaft {
         diameter,
         length: d * r.range(0.02, 2.0),
-        step_diameter: if stepped { diameter * r.range(0.3, 1.5) } else { 0.0 },
+        step_diameter: if stepped {
+            diameter * r.range(0.3, 1.5)
+        } else {
+            0.0
+        },
         step_length: if stepped { d * r.range(0.02, 1.0) } else { 0.0 },
         end: ends[r.int(0, 5) as usize],
-        end_length: if r.chance(0.5) { 0.0 } else { d * r.range(0.01, 1.5) },
-        end_size: if r.chance(0.5) { 0.0 } else { diameter * r.range(0.05, 1.3) },
-        chamfer: if r.chance(0.5) { 0.0 } else { diameter * r.range(0.01, 0.8) },
+        end_length: if r.chance(0.5) {
+            0.0
+        } else {
+            d * r.range(0.01, 1.5)
+        },
+        end_size: if r.chance(0.5) {
+            0.0
+        } else {
+            diameter * r.range(0.05, 1.3)
+        },
+        chamfer: if r.chance(0.5) {
+            0.0
+        } else {
+            diameter * r.range(0.01, 0.8)
+        },
     }
 }
 
@@ -154,20 +256,36 @@ fn random_hardware(r: &mut Rng, d: f64) -> Hardware {
     }
     if r.chance(0.4) {
         h.nut_width = d * r.range(0.02, 0.4);
-        h.nut_thickness = if r.chance(0.5) { 0.0 } else { d * r.range(0.01, 0.2) };
+        h.nut_thickness = if r.chance(0.5) {
+            0.0
+        } else {
+            d * r.range(0.01, 0.2)
+        };
     }
     if r.chance(0.4) {
         h.insert_diameter = d * r.range(0.02, 0.4);
-        h.insert_depth = if r.chance(0.5) { 0.0 } else { d * r.range(0.01, 0.4) };
+        h.insert_depth = if r.chance(0.5) {
+            0.0
+        } else {
+            d * r.range(0.01, 0.4)
+        };
     }
     if r.chance(0.4) {
         h.clamp_slit = d * r.range(0.005, 0.3);
-        h.clamp_screw = if r.chance(0.3) { 0.0 } else { d * r.range(0.01, 0.2) };
+        h.clamp_screw = if r.chance(0.3) {
+            0.0
+        } else {
+            d * r.range(0.01, 0.2)
+        };
     }
     if r.chance(0.5) {
         h.bearing_od = d * r.range(0.1, 1.1);
         h.bearing_width = d * r.range(0.02, 0.6);
-        h.bearing_fit = if r.chance(0.5) { 0.0 } else { r.range(0.0, 0.3) };
+        h.bearing_fit = if r.chance(0.5) {
+            0.0
+        } else {
+            r.range(0.0, 0.3)
+        };
     }
     h
 }
@@ -187,10 +305,16 @@ fn random_body(r: &mut Rng, s: &mut Spec, d: f64, d2: f64) {
         s.shaft2_back = random_shaft(r, d2);
     }
     if r.chance(0.3) {
-        s.tooth_chamfer_front = Chamfer { size: m * r.range(0.05, 4.0), angle: r.range(8.0, 82.0) };
+        s.tooth_chamfer_front = Chamfer {
+            size: m * r.range(0.05, 4.0),
+            angle: r.range(8.0, 82.0),
+        };
     }
     if r.chance(0.3) {
-        s.tooth_chamfer_back = Chamfer { size: m * r.range(0.05, 4.0), angle: r.range(8.0, 82.0) };
+        s.tooth_chamfer_back = Chamfer {
+            size: m * r.range(0.05, 4.0),
+            angle: r.range(8.0, 82.0),
+        };
     }
     if r.chance(0.3) {
         s.bore_chamfer = m * r.range(0.02, 2.0);
@@ -206,7 +330,11 @@ fn random_body(r: &mut Rng, s: &mut Spec, d: f64, d2: f64) {
     }
     if r.chance(0.25) {
         s.elephant_foot = m * r.range(0.0, 0.12);
-        s.elephant_foot_height = if r.chance(0.5) { 0.0 } else { m * r.range(0.05, 3.0) };
+        s.elephant_foot_height = if r.chance(0.5) {
+            0.0
+        } else {
+            m * r.range(0.05, 3.0)
+        };
     }
     if r.chance(0.2) {
         s.clearance = r.range(0.05, 0.6);
@@ -222,7 +350,11 @@ fn random_body(r: &mut Rng, s: &mut Spec, d: f64, d2: f64) {
     }
     if r.chance(0.25) {
         s.tip_relief = m * r.range(0.0, 0.08);
-        s.tip_relief_height = if r.chance(0.5) { 0.0 } else { m * r.range(0.05, 1.5) };
+        s.tip_relief_height = if r.chance(0.5) {
+            0.0
+        } else {
+            m * r.range(0.05, 1.5)
+        };
     }
     if r.chance(0.2) {
         s.crowning = m * r.range(0.0, 0.08);
@@ -243,7 +375,10 @@ fn random_body(r: &mut Rng, s: &mut Spec, d: f64, d2: f64) {
     if r.chance(0.35) {
         s.hardware2 = random_hardware(r, d2);
     }
-    if (s.hardware != Hardware::default() || s.hardware2 != Hardware::default()) && s.hub_diameter == 0.0 && r.chance(0.7) {
+    if (s.hardware != Hardware::default() || s.hardware2 != Hardware::default())
+        && s.hub_diameter == 0.0
+        && r.chance(0.7)
+    {
         s.hub_diameter = s.bore.diameter.max(d * 0.1) * r.range(1.1, 3.0);
         s.hub_length = s.module * r.range(1.0, 10.0);
     }
@@ -286,17 +421,29 @@ fn orient(a: V2, b: V2, c: V2) -> f64 {
 fn point_seg_dist(p: V2, a: V2, b: V2) -> f64 {
     let d = b - a;
     let l2 = d.dot(d);
-    let t = if l2 > 0.0 { ((p - a).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        ((p - a).dot(d) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     p.dist(a + d * t)
 }
 
 /// Whether two segments cross or come within `eps` of each other.
 fn segs_touch(a: V2, b: V2, c: V2, d: V2, eps: f64) -> bool {
-    let (o1, o2, o3, o4) = (orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b));
+    let (o1, o2, o3, o4) = (
+        orient(a, b, c),
+        orient(a, b, d),
+        orient(c, d, a),
+        orient(c, d, b),
+    );
     if o1 * o2 < 0.0 && o3 * o4 < 0.0 {
         return true;
     }
-    point_seg_dist(c, a, b) < eps || point_seg_dist(d, a, b) < eps || point_seg_dist(a, c, d) < eps || point_seg_dist(b, c, d) < eps
+    point_seg_dist(c, a, b) < eps
+        || point_seg_dist(d, a, b) < eps
+        || point_seg_dist(a, c, d) < eps
+        || point_seg_dist(b, c, d) < eps
 }
 
 /// The first pair of crossing edges among the loops (each closed: last point = first), edges
@@ -327,8 +474,14 @@ fn first_crossing(loops: &[&[V2]], eps: f64) -> Option<(usize, V2)> {
     let key = |v: f64, o: f64| (((v - o) / cell).floor().max(0.0) as usize).min(cells - 1);
     let mut grid: Vec<Vec<u32>> = vec![Vec::new(); cells * cells];
     for (k, e) in edges.iter().enumerate() {
-        let (x0, x1) = (key(e.3.x.min(e.4.x) - eps, lo.x), key(e.3.x.max(e.4.x) + eps, lo.x));
-        let (y0, y1) = (key(e.3.y.min(e.4.y) - eps, lo.y), key(e.3.y.max(e.4.y) + eps, lo.y));
+        let (x0, x1) = (
+            key(e.3.x.min(e.4.x) - eps, lo.x),
+            key(e.3.x.max(e.4.x) + eps, lo.x),
+        );
+        let (y0, y1) = (
+            key(e.3.y.min(e.4.y) - eps, lo.y),
+            key(e.3.y.max(e.4.y) + eps, lo.y),
+        );
         for gx in x0..=x1 {
             for gy in y0..=y1 {
                 grid[gy * cells + gx].push(k as u32);
@@ -405,7 +558,10 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
     for (i, s) in o.segs.iter().enumerate() {
         let next = &o.segs[(i + 1) % o.segs.len()];
         if s.end().dist(next.start()) > tiny {
-            return Err(format!("gap of {:e} after piece {i}", s.end().dist(next.start())));
+            return Err(format!(
+                "gap of {:e} after piece {i}",
+                s.end().dist(next.start())
+            ));
         }
         match s {
             Seg::Circle(..) => return Err("a circle inside a multi-piece outline".into()),
@@ -416,8 +572,12 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
             }
             Seg::Arc { c, a, b, .. } => {
                 let (ra, rb) = (c.dist(*a), c.dist(*b));
-                if (ra - rb).abs() > 1e-6 * ra.max(1e-12) || a.dist(*b) <= 1e-7 * scale || ra <= 0.0 {
-                    return Err(format!("bad arc {i}: radii {ra} {rb}, chord {}", a.dist(*b)));
+                if (ra - rb).abs() > 1e-6 * ra.max(1e-12) || a.dist(*b) <= 1e-7 * scale || ra <= 0.0
+                {
+                    return Err(format!(
+                        "bad arc {i}: radii {ra} {rb}, chord {}",
+                        a.dist(*b)
+                    ));
                 }
             }
             Seg::Spline(p) => {
@@ -433,7 +593,11 @@ pub(crate) fn check_outline(o: &Outline) -> Result<Vec<V2>, String> {
                     let (u, v) = (w[1] - w[0], w[2] - w[1]);
                     let turn = det::atan2(u.cross(v), u.dot(v)).abs().to_degrees();
                     if turn > 60.0 {
-                        return Err(format!("kink of {turn:.1}° in spline {i} at point {} of {}", j + 1, p.len()));
+                        return Err(format!(
+                            "kink of {turn:.1}° in spline {i} at point {} of {}",
+                            j + 1,
+                            p.len()
+                        ));
                     }
                 }
             }
@@ -463,12 +627,19 @@ pub(crate) fn check_region(r: &Region) -> Result<Vec<Vec<V2>>, String> {
     for (i, o) in r.holes.iter().enumerate() {
         holes.push(check_outline(o).map_err(|e| format!("hole {i}: {e}"))?);
     }
-    let loops: Vec<&[V2]> = outer.iter().chain(holes.iter()).map(Vec::as_slice).collect();
+    let loops: Vec<&[V2]> = outer
+        .iter()
+        .chain(holes.iter())
+        .map(Vec::as_slice)
+        .collect();
     if loops.len() > 1 {
         let all: Vec<V2> = loops.iter().flat_map(|l| l.iter().copied()).collect();
         let (lo, hi) = bbox(&all);
         if let Some((l, at)) = first_crossing(&loops, 1e-9 * (hi - lo).len()) {
-            return Err(format!("loop {l} touches another near ({:.4}, {:.4})", at.x, at.y));
+            return Err(format!(
+                "loop {l} touches another near ({:.4}, {:.4})",
+                at.x, at.y
+            ));
         }
     }
     for (i, a) in outer.iter().enumerate() {
@@ -497,7 +668,10 @@ fn check_polygon(p: &[V2], what: &str, radial: bool) -> Result<(), String> {
         return Err(format!("{what}: bad polygon"));
     }
     if radial && p.iter().any(|q| q.x <= 0.0) {
-        return Err(format!("{what}: reaches the axis ({:?})", p.iter().map(|q| q.x).fold(f64::INFINITY, f64::min)));
+        return Err(format!(
+            "{what}: reaches the axis ({:?})",
+            p.iter().map(|q| q.x).fold(f64::INFINITY, f64::min)
+        ));
     }
     let mut closed = p.to_vec();
     closed.push(p[0]);
@@ -512,7 +686,11 @@ fn check_polygon(p: &[V2], what: &str, radial: bool) -> Result<(), String> {
 }
 
 fn same_shape(a: &Outline, b: &Outline) -> bool {
-    a.segs.len() == b.segs.len() && a.segs.iter().zip(&b.segs).all(|(x, y)| std::mem::discriminant(x) == std::mem::discriminant(y))
+    a.segs.len() == b.segs.len()
+        && a.segs
+            .iter()
+            .zip(&b.segs)
+            .all(|(x, y)| std::mem::discriminant(x) == std::mem::discriminant(y))
 }
 
 /// Every problem with a plan, or none.
@@ -524,16 +702,29 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
     }
     for f in &p.facts {
         if let Some(pre) = f.label.strip_suffix("tip diameter") {
-            if let Some(root) = p.facts.iter().find(|g| g.label == format!("{pre}root diameter")) {
+            if let Some(root) = p
+                .facts
+                .iter()
+                .find(|g| g.label == format!("{pre}root diameter"))
+            {
                 if f.value <= root.value {
-                    return Err(format!("{}: tip Ø{} not above root Ø{}", f.label, f.value, root.value));
+                    return Err(format!(
+                        "{}: tip Ø{} not above root Ø{}",
+                        f.label, f.value, root.value
+                    ));
                 }
             }
         }
     }
     for b in &p.bodies {
         let fr = &b.frame;
-        if fr.origin.iter().chain(&fr.x).chain(&fr.z).any(|v| !v.is_finite()) {
+        if fr
+            .origin
+            .iter()
+            .chain(&fr.x)
+            .chain(&fr.z)
+            .any(|v| !v.is_finite())
+        {
             return Err(format!("{}: frame not finite", b.name));
         }
         let mut base: Option<Vec<V2>> = None;
@@ -543,8 +734,15 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
         for (k, st) in b.steps.iter().enumerate() {
             let at = format!("{} step {k}", b.name);
             match st {
-                Step::Prism { region, z0, height, twist, op } => {
-                    if !(z0.is_finite() && height.is_finite() && *height > 0.0 && twist.is_finite()) {
+                Step::Prism {
+                    region,
+                    z0,
+                    height,
+                    twist,
+                    op,
+                } => {
+                    if !(z0.is_finite() && height.is_finite() && *height > 0.0 && twist.is_finite())
+                    {
                         return Err(format!("{at}: prism z0 {z0} height {height} twist {twist}"));
                     }
                     let loops = check_region(region).map_err(|e| format!("{at}: {e}"))?;
@@ -560,15 +758,20 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                         base_z = (base_z.0.min(*z0), base_z.1.max(z0 + height));
                     }
                     let in_teeth = z0 + height > base_z.0 + 1e-9 && *z0 < base_z.1 - 1e-9;
-                    if *op == Op::Cut
-                        && in_teeth
-                    {
+                    if *op == Op::Cut && in_teeth {
                         if let Some(base) = &base {
                             let (lo, hi) = bbox(base);
                             let eps = 1e-9 * (hi - lo).len();
                             for (i, l) in loops.iter().enumerate() {
-                                if !l.iter().step_by((l.len() / 16).max(1)).all(|q| inside(*q, base)) || first_crossing(&[base, l], eps).is_some() {
-                                    return Err(format!("{at}: cut outline {i} is not inside the body's outline"));
+                                if !l
+                                    .iter()
+                                    .step_by((l.len() / 16).max(1))
+                                    .all(|q| inside(*q, base))
+                                    || first_crossing(&[base, l], eps).is_some()
+                                {
+                                    return Err(format!(
+                                        "{at}: cut outline {i} is not inside the body's outline"
+                                    ));
                                 }
                             }
                         }
@@ -592,13 +795,36 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                         }
                     }
                 }
-                Step::Taper { outline, z0, height, twist, scale, .. } => {
-                    if !(z0.is_finite() && height.is_finite() && *height > 0.0 && twist.is_finite() && scale.is_finite() && *scale > 0.0) {
-                        return Err(format!("{at}: taper z0 {z0} height {height} twist {twist} scale {scale}"));
+                Step::Taper {
+                    outline,
+                    z0,
+                    height,
+                    twist,
+                    scale,
+                    ..
+                } => {
+                    if !(z0.is_finite()
+                        && height.is_finite()
+                        && *height > 0.0
+                        && twist.is_finite()
+                        && scale.is_finite()
+                        && *scale > 0.0)
+                    {
+                        return Err(format!(
+                            "{at}: taper z0 {z0} height {height} twist {twist} scale {scale}"
+                        ));
                     }
                     base = Some(check_outline(outline).map_err(|e| format!("{at}: {e}"))?);
                 }
-                Step::RingTaper { outline, rim, z0, height, twist, scale, .. } => {
+                Step::RingTaper {
+                    outline,
+                    rim,
+                    z0,
+                    height,
+                    twist,
+                    scale,
+                    ..
+                } => {
                     if !(z0.is_finite()
                         && height.is_finite()
                         && *height > 0.0
@@ -612,7 +838,10 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                     check_outline(outline).map_err(|e| format!("{at}: {e}"))?;
                     // The rim clears the teeth all the way up.
                     if *rim <= outline.max_radius() * scale.max(1.0) {
-                        return Err(format!("{at}: the rim (r {rim}) doesn't clear the teeth (r {})", outline.max_radius()));
+                        return Err(format!(
+                            "{at}: the rim (r {rim}) doesn't clear the teeth (r {})",
+                            outline.max_radius()
+                        ));
                     }
                 }
                 Step::Revolve { profile, op } => {
@@ -632,18 +861,33 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                         return Err(format!("{at}: placed in a frame that is not one"));
                     }
                     match step.as_ref() {
-                        Step::Prism { region, z0, height, twist, op: Op::Cut } => {
-                            if !(z0.is_finite() && height.is_finite() && *height > 0.0 && *twist == 0.0) {
+                        Step::Prism {
+                            region,
+                            z0,
+                            height,
+                            twist,
+                            op: Op::Cut,
+                        } => {
+                            if !(z0.is_finite()
+                                && height.is_finite()
+                                && *height > 0.0
+                                && *twist == 0.0)
+                            {
                                 return Err(format!("{at}: placed prism z0 {z0} height {height}"));
                             }
                             check_region(region).map_err(|e| format!("{at}: {e}"))?;
                         }
-                        Step::Placed { .. } => return Err(format!("{at}: a placed step in a placed step")),
+                        Step::Placed { .. } => {
+                            return Err(format!("{at}: a placed step in a placed step"))
+                        }
                         // (A differential's pinion pins and an integral ring's teeth: any step, in its frame.)
                         inner => {
                             let mut one = Plan::default();
-                            one.bodies =
-                                vec![crate::gear::plan::Body { name: at.clone(), frame: crate::gear::plan::Frame::at([0.0; 3]), steps: vec![inner.clone()] }];
+                            one.bodies = vec![crate::gear::plan::Body {
+                                name: at.clone(),
+                                frame: crate::gear::plan::Frame::at([0.0; 3]),
+                                steps: vec![inner.clone()],
+                            }];
                             check_plan(&one)?;
                         }
                     }
@@ -657,11 +901,26 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
                         return Err(format!("{at}: a group whose first step isn't new"));
                     }
                     let mut one = Plan::default();
-                    one.bodies = vec![crate::gear::plan::Body { name: at.clone(), frame: crate::gear::plan::Frame::at([0.0; 3]), steps: steps.clone() }];
+                    one.bodies = vec![crate::gear::plan::Body {
+                        name: at.clone(),
+                        frame: crate::gear::plan::Frame::at([0.0; 3]),
+                        steps: steps.clone(),
+                    }];
                     check_plan(&one)?;
                 }
-                Step::Coil { section, pitch, z0, height, .. } => {
-                    if !(pitch.is_finite() && *pitch > 0.0 && z0.is_finite() && height.is_finite() && *height > 0.0) {
+                Step::Coil {
+                    section,
+                    pitch,
+                    z0,
+                    height,
+                    ..
+                } => {
+                    if !(pitch.is_finite()
+                        && *pitch > 0.0
+                        && z0.is_finite()
+                        && height.is_finite()
+                        && *height > 0.0)
+                    {
                         return Err(format!("{at}: coil pitch {pitch} height {height}"));
                     }
                     check_polygon(section, &at, true)?;
@@ -670,7 +929,12 @@ pub(crate) fn check_plan(p: &Plan) -> Result<(), String> {
         }
     }
     for g in &p.preview {
-        let ok = g.region.outer.iter().chain(&g.region.holes).all(|o| o.polyline(1.0).iter().all(|q| q.is_finite()));
+        let ok = g
+            .region
+            .outer
+            .iter()
+            .chain(&g.region.holes)
+            .all(|o| o.polyline(1.0).iter().all(|q| q.is_finite()));
         if !ok || !g.center.is_finite() || !g.speed.is_finite() || !g.pitch_radius.is_finite() {
             return Err(format!("preview '{}' not finite", g.name));
         }
@@ -694,16 +958,26 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
             let res = catch_unwind(AssertUnwindSafe(|| plan(&s)));
             let dt = t0.elapsed().as_secs_f64();
             if dt > slowest.0 {
-                slowest = (dt, format!("{kind:?} #{i} z{} z{} z{}", s.teeth, s.teeth2, s.teeth3));
+                slowest = (
+                    dt,
+                    format!("{kind:?} #{i} z{} z{} z{}", s.teeth, s.teeth2, s.teeth3),
+                );
             }
             let problem = match res {
                 Err(e) => {
-                    let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string())).unwrap_or_default();
+                    let msg = e
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                        .unwrap_or_default();
                     Some(format!("panic: {msg}"))
                 }
                 Ok(Err(e)) => {
                     assert!(!e.trim().is_empty(), "empty refusal for {s:?}");
-                    let key: String = format!("{kind:?}: {}", e.split(|c: char| c.is_ascii_digit()).next().unwrap_or(&e));
+                    let key: String = format!(
+                        "{kind:?}: {}",
+                        e.split(|c: char| c.is_ascii_digit()).next().unwrap_or(&e)
+                    );
                     *refusals.entry(key).or_default() += 1;
                     None
                 }
@@ -717,7 +991,11 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
                 let tail = m.split_once(" step ").map_or(m.as_str(), |(_, t)| t);
                 let mut generic = String::new();
                 for c in tail.split('(').next().unwrap_or(tail).chars() {
-                    if c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' && generic.ends_with('#') {
+                    if c.is_ascii_digit()
+                        || c == '.'
+                        || c == '-'
+                        || c == 'e' && generic.ends_with('#')
+                    {
                         if !generic.ends_with('#') {
                             generic.push('#');
                         }
@@ -726,12 +1004,18 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
                     }
                 }
                 let key = format!("{kind:?}: {}", generic.trim());
-                let e = failures.entry(key).or_insert_with(|| (0, format!("#{i} {m}\n    {s:?}")));
+                let e = failures
+                    .entry(key)
+                    .or_insert_with(|| (0, format!("#{i} {m}\n    {s:?}")));
                 e.0 += 1;
             }
         }
     }
-    eprintln!("built {built} plans; slowest plan {:.1} ms ({})", slowest.0 * 1e3, slowest.1);
+    eprintln!(
+        "built {built} plans; slowest plan {:.1} ms ({})",
+        slowest.0 * 1e3,
+        slowest.1
+    );
     for (k, n) in &refusals {
         eprintln!("refused {n:5}× {k}");
     }
@@ -749,12 +1033,34 @@ pub(crate) fn sweep(kinds: &[Kind], per_kind: usize, seed: u64) {
 
 #[test]
 fn sweep_parallel_axis_kinds() {
-    sweep(&[Kind::Spur, Kind::Helical, Kind::Herringbone, Kind::Internal, Kind::Rack, Kind::Pair, Kind::Planetary], 400, 1);
+    sweep(
+        &[
+            Kind::Spur,
+            Kind::Helical,
+            Kind::Herringbone,
+            Kind::Internal,
+            Kind::Rack,
+            Kind::Pair,
+            Kind::Planetary,
+        ],
+        400,
+        1,
+    );
 }
 
 #[test]
 fn sweep_bevel_and_crossed_kinds() {
-    sweep(&[Kind::Bevel, Kind::SpiralBevel, Kind::Hypoid, Kind::CrossedHelical, Kind::Worm], 400, 2);
+    sweep(
+        &[
+            Kind::Bevel,
+            Kind::SpiralBevel,
+            Kind::Hypoid,
+            Kind::CrossedHelical,
+            Kind::Worm,
+        ],
+        400,
+        2,
+    );
 }
 
 #[test]
@@ -802,9 +1108,13 @@ fn big_gears_plan_quickly() {
             assert!(!p.bodies.is_empty());
         }
         let points: usize = match plan(&s).unwrap().bodies[0].steps.first() {
-            Some(Step::Prism { region, .. }) => {
-                region.outer.iter().chain(&region.holes).flat_map(|o| &o.segs).map(|g| if let Seg::Spline(p) = g { p.len() } else { 2 }).sum()
-            }
+            Some(Step::Prism { region, .. }) => region
+                .outer
+                .iter()
+                .chain(&region.holes)
+                .flat_map(|o| &o.segs)
+                .map(|g| if let Seg::Spline(p) = g { p.len() } else { 2 })
+                .sum(),
             _ => 0,
         };
         eprintln!("timing {kind:?}: {best:.2} ms, first sketch {points} points");
@@ -819,9 +1129,18 @@ fn awkward_gears_plan_quickly() {
     let mut bevel = Spec::defaults_for(Kind::Bevel);
     (bevel.teeth, bevel.teeth2) = (15, 100);
     let mut herringbone = Spec::defaults_for(Kind::Herringbone);
-    (herringbone.teeth, herringbone.shift, herringbone.pressure_angle) = (26, -0.3, 14.5);
+    (
+        herringbone.teeth,
+        herringbone.shift,
+        herringbone.pressure_angle,
+    ) = (26, -0.3, 14.5);
     let mut planetary = Spec::defaults_for(Kind::Planetary);
-    (planetary.teeth, planetary.teeth2, planetary.teeth3, planetary.planets) = (337, 373, 1083, 8);
+    (
+        planetary.teeth,
+        planetary.teeth2,
+        planetary.teeth3,
+        planetary.planets,
+    ) = (337, 373, 1083, 8);
     for s in [bevel, herringbone, planetary] {
         let mut best = f64::INFINITY;
         for _ in 0..5 {
@@ -840,33 +1159,109 @@ fn impossible_inputs_are_refused_clearly() {
     let refusal = |edit: &dyn Fn(&mut Spec), kind: Kind| -> String {
         let mut s = Spec::defaults_for(kind);
         edit(&mut s);
-        plan(&s).err().unwrap_or_else(|| panic!("{kind:?} should be refused"))
+        plan(&s)
+            .err()
+            .unwrap_or_else(|| panic!("{kind:?} should be refused"))
     };
     let has = |e: String, words: &[&str]| assert!(words.iter().all(|w| e.contains(w)), "{e}");
-    has(refusal(&|s| (s.pressure_angle, s.rack.dedendum) = (35.0, 1.25), Kind::Spur), &["pointed", "dedendum"]);
-    has(refusal(&|s| (s.teeth, s.shift) = (5, -1.0), Kind::Spur), &["5 teeth", "profile shift"]);
-    has(refusal(&|s| (s.teeth, s.shift) = (3, -0.9), Kind::Spur), &["root circle", "more teeth"]);
-    has(refusal(&|s| s.bore = Bore { kind: BoreKind::Round, diameter: 36.0, ..Bore::default() }, Kind::Spur), &["bore", "tooth roots"]);
+    has(
+        refusal(
+            &|s| (s.pressure_angle, s.rack.dedendum) = (35.0, 1.25),
+            Kind::Spur,
+        ),
+        &["pointed", "dedendum"],
+    );
+    has(
+        refusal(&|s| (s.teeth, s.shift) = (5, -1.0), Kind::Spur),
+        &["5 teeth", "profile shift"],
+    );
+    has(
+        refusal(&|s| (s.teeth, s.shift) = (3, -0.9), Kind::Spur),
+        &["root circle", "more teeth"],
+    );
+    has(
+        refusal(
+            &|s| {
+                s.bore = Bore {
+                    kind: BoreKind::Round,
+                    diameter: 36.0,
+                    ..Bore::default()
+                }
+            },
+            Kind::Spur,
+        ),
+        &["bore", "tooth roots"],
+    );
     has(refusal(&|s| s.backlash = 2.0, Kind::Spur), &["backlash"]);
-    has(refusal(&|s| s.shift = f64::NAN, Kind::Spur), &["profile shift"]);
-    has(refusal(&|s| s.rack_height = 1.0, Kind::Rack), &["rack height"]);
-    has(refusal(&|s| (s.shaft_angle, s.teeth, s.teeth2) = (150.0, 40, 12), Kind::Bevel), &["cone angle"]);
-    has(refusal(&|s| (s.shaft_angle, s.helix) = (90.0, 80.0), Kind::CrossedHelical), &["helix angle"]);
-    has(refusal(&|s| s.worm_diameter = 3.0, Kind::Worm), &["worm", "diameter"]);
-    has(refusal(&|s| (s.starts, s.worm_diameter) = (6, 9.0), Kind::Worm), &["lead angle"]);
-    has(refusal(&|s| s.teeth3 = 19, Kind::Planetary), &["ring teeth"]);
-    has(refusal(&|s| s.eccentricity = 2.6, Kind::CycloidalDrive), &["eccentricity"]);
-    has(refusal(&|s| s.pin_diameter = 16.0, Kind::CycloidalDrive), &["pins overlap"]);
-    has(refusal(&|s| (s.pin_diameter, s.eccentricity) = (14.0, 2.3), Kind::CycloidalDrive), &["too big"]);
-    has(refusal(&|s| (s.teeth, s.shift) = (3, -1.0), Kind::Internal), &["internal teeth"]);
+    has(
+        refusal(&|s| s.shift = f64::NAN, Kind::Spur),
+        &["profile shift"],
+    );
+    has(
+        refusal(&|s| s.rack_height = 1.0, Kind::Rack),
+        &["rack height"],
+    );
+    has(
+        refusal(
+            &|s| (s.shaft_angle, s.teeth, s.teeth2) = (150.0, 40, 12),
+            Kind::Bevel,
+        ),
+        &["cone angle"],
+    );
+    has(
+        refusal(
+            &|s| (s.shaft_angle, s.helix) = (90.0, 80.0),
+            Kind::CrossedHelical,
+        ),
+        &["helix angle"],
+    );
+    has(
+        refusal(&|s| s.worm_diameter = 3.0, Kind::Worm),
+        &["worm", "diameter"],
+    );
+    has(
+        refusal(&|s| (s.starts, s.worm_diameter) = (6, 9.0), Kind::Worm),
+        &["lead angle"],
+    );
+    has(
+        refusal(&|s| s.teeth3 = 19, Kind::Planetary),
+        &["ring teeth"],
+    );
+    has(
+        refusal(&|s| s.eccentricity = 2.6, Kind::CycloidalDrive),
+        &["eccentricity"],
+    );
+    has(
+        refusal(&|s| s.pin_diameter = 16.0, Kind::CycloidalDrive),
+        &["pins overlap"],
+    );
+    has(
+        refusal(
+            &|s| (s.pin_diameter, s.eccentricity) = (14.0, 2.3),
+            Kind::CycloidalDrive,
+        ),
+        &["too big"],
+    );
+    has(
+        refusal(&|s| (s.teeth, s.shift) = (3, -1.0), Kind::Internal),
+        &["internal teeth"],
+    );
     // Lightening holes that don't fit are left out with a note rather than overlapping.
     let mut s = Spec::defaults_for(Kind::Spur);
     (s.teeth, s.holes, s.hole_diameter) = (60, 12, 40.0);
     let p = plan(&s).unwrap();
-    assert!(p.warnings.iter().any(|w| w.contains("left out")), "{:?}", p.warnings);
+    assert!(
+        p.warnings.iter().any(|w| w.contains("left out")),
+        "{:?}",
+        p.warnings
+    );
     check_plan(&p).unwrap();
     s.hole_diameter = 0.0;
     let p = plan(&s).unwrap();
-    assert!(p.warnings.is_empty() && p.bodies[0].steps.len() == 2, "{:?}", p.warnings);
+    assert!(
+        p.warnings.is_empty() && p.bodies[0].steps.len() == 2,
+        "{:?}",
+        p.warnings
+    );
     check_plan(&p).unwrap();
 }

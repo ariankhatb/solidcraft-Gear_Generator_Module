@@ -20,13 +20,13 @@
 //! Meshing gears share one tooth style; gears on one shaft may differ. Anything wrong is said
 //! per member ([`Member::error`]), naming it.
 
-use crate::math::det;
 use crate::gear::axes::{add, cross, dot, len, mul, num, square_to, sub, unit, Axis, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Frame, Kind, SidePreset, Spec};
 use crate::gear::select::{set_on_shafts, Ask as ShaftAsk, Shaft};
 use crate::gear::simple::Simple;
 use crate::gear::sketch_rules::{is_style, size_train, Circle, TrainCircle, TOLERANCE};
+use crate::math::det;
 
 type V = [f64; 3];
 

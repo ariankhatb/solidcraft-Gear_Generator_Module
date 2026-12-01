@@ -46,7 +46,13 @@ pub(crate) fn dot(a: V, b: V) -> f64 {
 /// `d2`, or None for parallel lines.
 fn feet(p1: V, d1: V, p2: V, d2: V) -> Option<(V, V)> {
     let w = sub(p1, p2);
-    let (a, b, c, d, e) = (dot(d1, d1), dot(d1, d2), dot(d2, d2), dot(d1, w), dot(d2, w));
+    let (a, b, c, d, e) = (
+        dot(d1, d1),
+        dot(d1, d2),
+        dot(d2, d2),
+        dot(d1, w),
+        dot(d2, w),
+    );
     let den = a * c - b * b;
     if den.abs() < 1e-12 * a * c {
         return None;
@@ -58,7 +64,11 @@ fn feet(p1: V, d1: V, p2: V, d2: V) -> Option<(V, V)> {
 
 #[inline]
 pub(crate) fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 #[inline]
 pub(crate) fn len(a: V) -> f64 {
@@ -78,10 +88,15 @@ const TOUCH: f64 = 1e-6;
 const SQUARE: f64 = 0.01;
 
 /// ISO 54 series I modules, with the usual small ones below 1 (DIN 780).
-pub const MODULES: [f64; 25] =
-    [0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.0];
+pub const MODULES: [f64; 25] = [
+    0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0,
+    12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.0,
+];
 /// ISO 54 series II modules (second choice).
-pub const MODULES_2: [f64; 17] = [1.125, 1.375, 1.75, 2.25, 2.75, 3.5, 4.5, 5.5, 7.0, 9.0, 11.0, 14.0, 18.0, 22.0, 28.0, 36.0, 45.0];
+pub const MODULES_2: [f64; 17] = [
+    1.125, 1.375, 1.75, 2.25, 2.75, 3.5, 4.5, 5.5, 7.0, 9.0, 11.0, 14.0, 18.0, 22.0, 28.0, 36.0,
+    45.0,
+];
 
 /// A shaft axis: a point on it and its unit direction, in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,7 +109,10 @@ pub struct Axis {
 
 impl Axis {
     /// World Z through the origin.
-    pub const Z: Axis = Axis { origin: [0.0; 3], dir: [0.0, 0.0, 1.0] };
+    pub const Z: Axis = Axis {
+        origin: [0.0; 3],
+        dir: [0.0, 0.0, 1.0],
+    };
 
     /// Whether `other` is the same line (either way round): its origin within 1e-6 of this
     /// line, its direction parallel (unit directions).
@@ -109,12 +127,18 @@ impl Axis {
     /// a number isn't finite.
     pub fn new(origin: [f64; 3], dir: [f64; 3]) -> Option<Axis> {
         let dir = unit(dir)?;
-        origin.iter().all(|v| v.is_finite()).then_some(Axis { origin, dir })
+        origin
+            .iter()
+            .all(|v| v.is_finite())
+            .then_some(Axis { origin, dir })
     }
 
     /// The point on the axis nearest `p`.
     pub fn foot(&self, p: [f64; 3]) -> [f64; 3] {
-        add(self.origin, mul(self.dir, dot(sub(p, self.origin), self.dir)))
+        add(
+            self.origin,
+            mul(self.dir, dot(sub(p, self.origin), self.dir)),
+        )
     }
 
     /// How far `p` is from the axis.
@@ -180,22 +204,34 @@ impl Relation {
         match self {
             Relation::Coincident => "the same line (coaxial)".into(),
             Relation::Parallel { distance, .. } => format!("parallel, {} mm apart", num(*distance)),
-            Relation::Intersecting { angle, .. } => format!("intersecting at {}°", num(fold(*angle))),
-            Relation::Skew { angle, offset, .. } => format!("skew at {}°, offset {} mm", num(fold(*angle)), num(*offset)),
+            Relation::Intersecting { angle, .. } => {
+                format!("intersecting at {}°", num(fold(*angle)))
+            }
+            Relation::Skew { angle, offset, .. } => {
+                format!("skew at {}°, offset {} mm", num(fold(*angle)), num(*offset))
+            }
         }
     }
 }
 
 /// An angle between lines, folded to 0…90.
 fn fold(deg: f64) -> f64 {
-    if deg > 90.0 { 180.0 - deg } else { deg }
+    if deg > 90.0 {
+        180.0 - deg
+    } else {
+        deg
+    }
 }
 
 #[inline]
 pub(crate) fn num(v: f64) -> String {
     let s = format!("{v:.3}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" { "0".into() } else { s.to_string() }
+    if s == "-0" {
+        "0".into()
+    } else {
+        s.to_string()
+    }
 }
 
 /// How `a1` and `a2` lie.
@@ -206,7 +242,15 @@ pub fn relate(a1: &Axis, a2: &Axis) -> Relation {
     if s < PARALLEL {
         let foot2 = a2.foot(a1.origin);
         let distance = len(sub(foot2, a1.origin));
-        return if distance < TOUCH { Relation::Coincident } else { Relation::Parallel { distance, foot1: a1.origin, foot2 } };
+        return if distance < TOUCH {
+            Relation::Coincident
+        } else {
+            Relation::Parallel {
+                distance,
+                foot1: a1.origin,
+                foot2,
+            }
+        };
     }
     // The nearest points of the two lines.
     let w = sub(a1.origin, a2.origin);
@@ -216,7 +260,19 @@ pub fn relate(a1: &Axis, a2: &Axis) -> Relation {
     let foot1 = add(a1.origin, mul(a1.dir, (b * e - d) / den));
     let foot2 = add(a2.origin, mul(a2.dir, (e - b * d) / den));
     let offset = len(sub(foot2, foot1));
-    if offset < TOUCH { Relation::Intersecting { angle, apex: mul(add(foot1, foot2), 0.5) } } else { Relation::Skew { angle, offset, foot1, foot2 } }
+    if offset < TOUCH {
+        Relation::Intersecting {
+            angle,
+            apex: mul(add(foot1, foot2), 0.5),
+        }
+    } else {
+        Relation::Skew {
+            angle,
+            offset,
+            foot1,
+            foot2,
+        }
+    }
 }
 
 /// Whether a gear family suits a pair of axes.
@@ -247,14 +303,36 @@ fn lie(rel: &Relation) -> &'static str {
 }
 
 fn candidate(kind: Kind, rel: Option<&Relation>) -> Candidate {
-    let yes = |natural: bool, reason: &str| Candidate { kind, fits: true, natural, reason: reason.into() };
-    let no = |reason: String| Candidate { kind, fits: false, natural: false, reason };
+    let yes = |natural: bool, reason: &str| Candidate {
+        kind,
+        fits: true,
+        natural,
+        reason: reason.into(),
+    };
+    let no = |reason: String| Candidate {
+        kind,
+        fits: false,
+        natural: false,
+        reason,
+    };
     let single = "a single gear: it goes on axis 1";
     let Some(rel) = rel else {
-        return if kind.is_set() && !matches!(kind, Kind::Planetary | Kind::CycloidalDrive | Kind::Spline) {
-            yes(false, "gear 1 goes on axis 1; pick a second axis to have the set sized to both")
+        return if kind.is_set()
+            && !matches!(kind, Kind::Planetary | Kind::CycloidalDrive | Kind::Spline)
+        {
+            yes(
+                false,
+                "gear 1 goes on axis 1; pick a second axis to have the set sized to both",
+            )
         } else {
-            yes(kind == Kind::Spur, if kind.is_set() { "built about axis 1" } else { single })
+            yes(
+                kind == Kind::Spur,
+                if kind.is_set() {
+                    "built about axis 1"
+                } else {
+                    single
+                },
+            )
         };
     };
     match kind {
@@ -320,7 +398,10 @@ fn candidate(kind: Kind, rel: Option<&Relation>) -> Candidate {
 
 /// The family to use when none is asked for.
 pub fn natural(rel: Option<&Relation>) -> Kind {
-    candidates(rel).into_iter().find(|c| c.natural).map_or(Kind::Spur, |c| c.kind)
+    candidates(rel)
+        .into_iter()
+        .find(|c| c.natural)
+        .map_or(Kind::Spur, |c| c.kind)
 }
 
 /// What drives the solve besides the axes and the spec's own numbers.
@@ -397,17 +478,29 @@ pub struct Solved {
 }
 
 fn fact(label: &str, value: f64, unit: Unit) -> Fact {
-    Fact { label: label.into(), value, unit }
+    Fact {
+        label: label.into(),
+        value,
+        unit,
+    }
 }
 
 /// Some direction square to `z`: world X where it can be, so world Z gives the world frame.
 pub(crate) fn square_to(z: V) -> V {
-    let seed = if z[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let seed = if z[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     unit(sub(seed, mul(z, dot(seed, z)))).unwrap_or([1.0, 0.0, 0.0])
 }
 
 fn flipped(d: V, flip: bool) -> V {
-    if flip { mul(d, -1.0) } else { d }
+    if flip {
+        mul(d, -1.0)
+    } else {
+        d
+    }
 }
 
 /// Sizes and places a gear set on its axes.
@@ -415,7 +508,13 @@ fn flipped(d: V, flip: bool) -> V {
 /// `kind`: the family (`None`: the natural one for the axes). `base` gives every number the
 /// axes and `drive` don't decide (pressure angle, face width, bores…) and the tooth counts and
 /// module where they are not free. Errors say what doesn't fit and what would.
-pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec, drive: &Drive) -> Result<Solved, String> {
+pub fn solve(
+    axis1: &Axis,
+    axis2: Option<&Axis>,
+    kind: Option<Kind>,
+    base: &Spec,
+    drive: &Drive,
+) -> Result<Solved, String> {
     let (a1, a2) = match (axis2, drive.swap) {
         (Some(a2), true) => (*a2, Some(*axis1)),
         (a2, _) => (*axis1, a2.copied()),
@@ -431,17 +530,36 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
     if !c.fits {
         return Err(c.reason);
     }
-    let mut spec = Spec { kind, origin: [0.0; 3], center_distance: 0.0, ..base.clone() };
-    let mut out =
-        Solved { spec: spec.clone(), relation, frames: [Frame::at([0.0; 3]); 2], facts: Vec::new(), notes: Vec::new(), derived: Derived::default() };
+    let mut spec = Spec {
+        kind,
+        origin: [0.0; 3],
+        center_distance: 0.0,
+        ..base.clone()
+    };
+    let mut out = Solved {
+        spec: spec.clone(),
+        relation,
+        frames: [Frame::at([0.0; 3]); 2],
+        facts: Vec::new(),
+        notes: Vec::new(),
+        derived: Derived::default(),
+    };
     // A single gear, a coaxial set, or a set with only its first axis: on axis 1.
     let on_axis_1 = |out: &mut Solved, spec: Spec| {
         let z = flipped(a1.dir, drive.flip1);
-        let place = Frame { origin: add(a1.origin, mul(a1.dir, drive.along)), x: square_to(z), z };
+        let place = Frame {
+            origin: add(a1.origin, mul(a1.dir, drive.along)),
+            x: square_to(z),
+            z,
+        };
         out.frames = [place; 2];
-        out.spec = Spec { placement: Some(place), ..spec };
+        out.spec = Spec {
+            placement: Some(place),
+            ..spec
+        };
     };
-    let sets_both = kind.is_set() && !matches!(kind, Kind::Planetary | Kind::CycloidalDrive | Kind::Spline);
+    let sets_both =
+        kind.is_set() && !matches!(kind, Kind::Planetary | Kind::CycloidalDrive | Kind::Spline);
     let (Some(a2), Some(rel), true) = (a2, relation, sets_both) else {
         spec.center_distance = base.center_distance;
         if let Some(r) = drive.ratio {
@@ -457,8 +575,14 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
     };
     match rel {
         // No two-axis set fits coincident axes (the candidates turn them down first).
-        Relation::Coincident => return Err("the axes are the same line: a pair needs them apart".into()),
-        Relation::Parallel { distance, foot1, foot2 } => {
+        Relation::Coincident => {
+            return Err("the axes are the same line: a pair needs them apart".into())
+        }
+        Relation::Parallel {
+            distance,
+            foot1,
+            foot2,
+        } => {
             out.facts.push(fact("axis distance", distance, Unit::Mm));
             if kind == Kind::Cycloidal {
                 cycloidal(distance, &mut spec, drive, &mut out);
@@ -472,8 +596,19 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             let z = flipped(a1.dir, drive.flip1);
             let slide = mul(a1.dir, drive.along);
             let x = unit(sub(foot2, foot1)).unwrap_or_else(|| square_to(z));
-            let place = Frame { origin: add(foot1, slide), x, z };
-            out.frames = [place, Frame { origin: add(foot2, slide), x, z }];
+            let place = Frame {
+                origin: add(foot1, slide),
+                x,
+                z,
+            };
+            out.frames = [
+                place,
+                Frame {
+                    origin: add(foot2, slide),
+                    x,
+                    z,
+                },
+            ];
             spec.placement = Some(place);
         }
         Relation::Intersecting { apex, .. } if kind == Kind::FaceGear => {
@@ -487,7 +622,8 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             }
             out.derived.shaft_angle = true;
             let r1 = spec.module * f64::from(spec.teeth) / 2.0;
-            out.facts.push(fact("pinion axis above the pitch plane", r1, Unit::Mm));
+            out.facts
+                .push(fact("pinion axis above the pitch plane", r1, Unit::Mm));
             let along = |a: &Axis, flip: bool| {
                 let t = dot(sub(a.origin, apex), a.dir);
                 flipped(if t < -TOUCH { mul(a.dir, -1.0) } else { a.dir }, flip)
@@ -497,8 +633,16 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             let t1 = mul(along(&a1, drive.flip1), -1.0);
             let s2 = along(&a2, drive.flip2);
             let x = unit(sub(s2, mul(t1, dot(s2, t1)))).unwrap_or_else(|| square_to(t1));
-            let place = Frame { origin: sub(apex, mul(t1, r1)), x, z: t1 };
-            let local2 = Frame { origin: [0.0, 0.0, r1], x: [0.0, 0.0, -1.0], z: [1.0, 0.0, 0.0] };
+            let place = Frame {
+                origin: sub(apex, mul(t1, r1)),
+                x,
+                z: t1,
+            };
+            let local2 = Frame {
+                origin: [0.0, 0.0, r1],
+                x: [0.0, 0.0, -1.0],
+                z: [1.0, 0.0, 0.0],
+            };
             out.frames = [place, place.compose(&local2)];
             out.notes.push(format!(
                 "{} pinion teeth, {} face gear teeth (ratio {})",
@@ -514,17 +658,31 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             // sun below it on -z, planet 1 in the xz plane.
             let side = |a: &Axis, flip: bool| {
                 let along = dot(sub(a.origin, apex), a.dir);
-                flipped(if along < -TOUCH { mul(a.dir, -1.0) } else { a.dir }, flip)
+                flipped(
+                    if along < -TOUCH {
+                        mul(a.dir, -1.0)
+                    } else {
+                        a.dir
+                    },
+                    flip,
+                )
             };
             let (s1, s2) = (side(&a1, drive.flip1), side(&a2, drive.flip2));
             let sigma = det::atan2(len(cross(s1, s2)), dot(s1, s2));
             if !(5.0..=175.0).contains(&sigma.to_degrees()) {
-                return Err(format!("the shafts meet at {}°: a bevel planetary set needs 5° to 175°", num(sigma.to_degrees())));
+                return Err(format!(
+                    "the shafts meet at {}°: a bevel planetary set needs 5° to 175°",
+                    num(sigma.to_degrees())
+                ));
             }
             spec.shaft_angle = sigma.to_degrees();
             spec.first_azimuth = 0.0;
             out.derived.shaft_angle = true;
-            out.facts.push(fact("cone angle (from the axes)", spec.shaft_angle, Unit::Deg));
+            out.facts.push(fact(
+                "cone angle (from the axes)",
+                spec.shaft_angle,
+                Unit::Deg,
+            ));
             if drive.ratio.is_some() {
                 let (z1, z2) = pick_teeth(drive.ratio.unwrap_or(1.0), &spec, drive, kind);
                 out.derived.teeth = drive.teeth_free;
@@ -538,7 +696,11 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 }
                 spec.module = 2.0 * re * det::sin(g.delta_sun) / f64::from(spec.teeth);
                 out.derived.module = true;
-                out.notes.push(format!("module {} from the cone distance {} mm", num(spec.module), num(re)));
+                out.notes.push(format!(
+                    "module {} from the cone distance {} mm",
+                    num(spec.module),
+                    num(re)
+                ));
             }
             let g = crate::gear::plan::bevel_planet::geometry(&spec)?;
             if (g.sigma - sigma).abs() > 1e-4 {
@@ -551,10 +713,26 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             out.facts.push(fact("outer cone distance", g.re, Unit::Mm));
             let t1 = mul(s1, -1.0);
             let x = unit(sub(s2, mul(t1, dot(s2, t1)))).unwrap_or_else(|| square_to(t1));
-            let place = Frame { origin: apex, x, z: t1 };
-            let (h1, h2, bs) = (g.re * det::cos(g.delta_sun), g.re * det::cos(g.delta_planet), g.sigma);
-            let sun = Frame { origin: [0.0, 0.0, -h1], x: [1.0, 0.0, 0.0], z: [0.0, 0.0, 1.0] };
-            let planet = Frame { origin: [det::sin(bs) * h2, 0.0, -det::cos(bs) * h2], x: [det::cos(bs), 0.0, det::sin(bs)], z: [-det::sin(bs), 0.0, det::cos(bs)] };
+            let place = Frame {
+                origin: apex,
+                x,
+                z: t1,
+            };
+            let (h1, h2, bs) = (
+                g.re * det::cos(g.delta_sun),
+                g.re * det::cos(g.delta_planet),
+                g.sigma,
+            );
+            let sun = Frame {
+                origin: [0.0, 0.0, -h1],
+                x: [1.0, 0.0, 0.0],
+                z: [0.0, 0.0, 1.0],
+            };
+            let planet = Frame {
+                origin: [det::sin(bs) * h2, 0.0, -det::cos(bs) * h2],
+                x: [det::cos(bs), 0.0, det::sin(bs)],
+                z: [-det::sin(bs), 0.0, det::cos(bs)],
+            };
             out.frames = [place.compose(&sun), place.compose(&planet)];
             spec.placement = Some(place);
         }
@@ -563,16 +741,30 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             // along the axis's direction when the origin is the apex itself.
             let side = |a: &Axis, flip: bool| {
                 let along = dot(sub(a.origin, apex), a.dir);
-                flipped(if along < -TOUCH { mul(a.dir, -1.0) } else { a.dir }, flip)
+                flipped(
+                    if along < -TOUCH {
+                        mul(a.dir, -1.0)
+                    } else {
+                        a.dir
+                    },
+                    flip,
+                )
             };
             let (s1, s2) = (side(&a1, drive.flip1), side(&a2, drive.flip2));
             let sigma = det::atan2(len(cross(s1, s2)), dot(s1, s2));
             if !(5.0..=175.0).contains(&sigma.to_degrees()) {
-                return Err(format!("the shafts meet at {}°: bevels need 5° to 175°", num(sigma.to_degrees())));
+                return Err(format!(
+                    "the shafts meet at {}°: bevels need 5° to 175°",
+                    num(sigma.to_degrees())
+                ));
             }
             spec.shaft_angle = sigma.to_degrees();
             out.derived.shaft_angle = true;
-            out.facts.push(fact("shaft angle (from the axes)", spec.shaft_angle, Unit::Deg));
+            out.facts.push(fact(
+                "shaft angle (from the axes)",
+                spec.shaft_angle,
+                Unit::Deg,
+            ));
             if drive.ratio.is_some() {
                 let (z1, z2) = pick_teeth(drive.ratio.unwrap_or(1.0), &spec, drive, kind);
                 out.derived.teeth = drive.teeth_free;
@@ -588,7 +780,11 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 }
                 spec.module = 2.0 * re * det::sin(d1) / z1;
                 out.derived.module = true;
-                out.notes.push(format!("module {} from the cone distance {} mm", num(spec.module), num(re)));
+                out.notes.push(format!(
+                    "module {} from the cone distance {} mm",
+                    num(spec.module),
+                    num(re)
+                ));
             }
             let re = spec.module * z1 / 2.0 / det::sin(d1);
             out.facts.push(fact("outer cone distance", re, Unit::Mm));
@@ -597,7 +793,11 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             // towards the apex at (−sin Σ, 0, cos Σ).
             let (t1, t2) = (mul(s1, -1.0), mul(s2, -1.0));
             let x = unit(sub(mul(t1, det::cos(sigma)), t2)).unwrap_or_else(|| square_to(t1));
-            let place = Frame { origin: sub(apex, mul(t1, h1)), x, z: t1 };
+            let place = Frame {
+                origin: sub(apex, mul(t1, h1)),
+                x,
+                z: t1,
+            };
             let local2 = Frame {
                 origin: [det::sin(sigma) * h2, 0.0, h1 - det::cos(sigma) * h2],
                 x: [det::cos(sigma), 0.0, det::sin(sigma)],
@@ -606,16 +806,30 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
             out.frames = [place, place.compose(&local2)];
             spec.placement = Some(place);
         }
-        Relation::Skew { offset, foot1, foot2, .. } => {
+        Relation::Skew {
+            offset,
+            foot1,
+            foot2,
+            ..
+        } => {
             // The builders' own frame: gear 1 on +z, gear 2's centre the offset along +x, its
             // axis turned Σ about x from z towards y.
             let z = flipped(a1.dir, drive.flip1);
             let x = mul(sub(foot2, foot1), 1.0 / offset);
             let y = cross(z, x);
-            let d2 = if dot(a2.dir, y) < 0.0 { mul(a2.dir, -1.0) } else { a2.dir };
+            let d2 = if dot(a2.dir, y) < 0.0 {
+                mul(a2.dir, -1.0)
+            } else {
+                a2.dir
+            };
             let sigma = det::atan2(dot(d2, y), dot(d2, z));
-            out.facts.push(fact("offset (from the axes)", offset, Unit::Mm));
-            out.facts.push(fact("shaft angle (from the axes)", sigma.to_degrees(), Unit::Deg));
+            out.facts
+                .push(fact("offset (from the axes)", offset, Unit::Mm));
+            out.facts.push(fact(
+                "shaft angle (from the axes)",
+                sigma.to_degrees(),
+                Unit::Deg,
+            ));
             out.derived.shaft_angle = true;
             out.derived.offset = true;
             let sigma = if kind == Kind::Worm {
@@ -623,16 +837,27 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 FRAC_PI_2
             } else {
                 if !(5.0..=175.0).contains(&sigma.to_degrees()) {
-                    return Err(format!("the axes cross at {}°: this set needs 5° to 175°", num(sigma.to_degrees())));
+                    return Err(format!(
+                        "the axes cross at {}°: this set needs 5° to 175°",
+                        num(sigma.to_degrees())
+                    ));
                 }
                 // Crossed helicals past square: the mirror set (left-hand helices) at the
                 // acute angle, gear 2's axis the same line pointing the other way.
                 spec.shaft_angle = sigma.to_degrees();
-                let solve_at = if kind == Kind::CrossedHelical && sigma > FRAC_PI_2 + 1e-9 { sigma - std::f64::consts::PI } else { sigma };
+                let solve_at = if kind == Kind::CrossedHelical && sigma > FRAC_PI_2 + 1e-9 {
+                    sigma - std::f64::consts::PI
+                } else {
+                    sigma
+                };
                 skew(offset, solve_at, &mut spec, drive, &mut out)?;
                 sigma
             };
-            let world = Frame { origin: foot1, x, z };
+            let world = Frame {
+                origin: foot1,
+                x,
+                z,
+            };
             if kind == Kind::Hypoid {
                 // The hypoid builder places its own pinion and ring gear (the pinion off the
                 // ring gear's axis by the offset, at the shaft angle): find where they come out
@@ -646,12 +871,16 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                 let want = sense(a2.dir, wy, world.z);
                 let mut tries = 0;
                 let (l1, l2, g1, lx, ly, lz) = loop {
-                    let local = crate::gear::plan(&Spec { placement: None, ..spec.clone() })?;
+                    let local = crate::gear::plan(&Spec {
+                        placement: None,
+                        ..spec.clone()
+                    })?;
                     let [b1, b2, ..] = local.bodies.as_slice() else {
                         return Err("the hypoid set came out without its two gears".into());
                     };
                     let (l1, l2) = (b1.frame, b2.frame);
-                    let (g1, g2) = feet(l1.origin, l1.z, l2.origin, l2.z).ok_or("the hypoid's own axes don't cross skew")?;
+                    let (g1, g2) = feet(l1.origin, l1.z, l2.origin, l2.z)
+                        .ok_or("the hypoid's own axes don't cross skew")?;
                     let lx = mul(sub(g2, g1), 1.0 / dot(sub(g2, g1), sub(g2, g1)).sqrt());
                     let lz = l1.z;
                     let ly = cross(lz, lx);
@@ -668,12 +897,25 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
                     break (l1, l2, g1, lx, ly, lz);
                 };
                 // The rotation taking the local triad (lx, ly, lz) to the world one (x, y, z).
-                let turn = |v: V| -> V { add(add(mul(world.x, dot(lx, v)), mul(wy, dot(ly, v))), mul(world.z, dot(lz, v))) };
-                let place = Frame { origin: sub(world.origin, turn(g1)), x: turn([1.0, 0.0, 0.0]), z: turn([0.0, 0.0, 1.0]) };
+                let turn = |v: V| -> V {
+                    add(
+                        add(mul(world.x, dot(lx, v)), mul(wy, dot(ly, v))),
+                        mul(world.z, dot(lz, v)),
+                    )
+                };
+                let place = Frame {
+                    origin: sub(world.origin, turn(g1)),
+                    x: turn([1.0, 0.0, 0.0]),
+                    z: turn([0.0, 0.0, 1.0]),
+                };
                 out.frames = [place.compose(&l1), place.compose(&l2)];
                 spec.placement = Some(place);
             } else {
-                let local2 = Frame { origin: [offset, 0.0, 0.0], x: [-1.0, 0.0, 0.0], z: [0.0, det::sin(sigma), det::cos(sigma)] };
+                let local2 = Frame {
+                    origin: [offset, 0.0, 0.0],
+                    x: [-1.0, 0.0, 0.0],
+                    z: [0.0, det::sin(sigma), det::cos(sigma)],
+                };
                 out.frames = [world, world.compose(&local2)];
                 spec.placement = Some(world);
             }
@@ -689,7 +931,11 @@ pub fn solve(axis1: &Axis, axis2: Option<&Axis>, kind: Option<Kind>, base: &Spec
 fn pick_teeth(ratio: f64, spec: &Spec, drive: &Drive, kind: Kind) -> (u32, u32) {
     let clamp = |z: f64| z.round().clamp(3.0, 2000.0) as u32;
     // Cycloidal gears count the wheel first: its ratio is wheel ÷ pinion.
-    let ratio = if kind == Kind::Cycloidal { 1.0 / ratio } else { ratio };
+    let ratio = if kind == Kind::Cycloidal {
+        1.0 / ratio
+    } else {
+        ratio
+    };
     match (drive.teeth_free, drive.teeth2_free) {
         (false, false) => (spec.teeth, spec.teeth2),
         (false, true) => (spec.teeth, clamp(f64::from(spec.teeth) * ratio)),
@@ -723,10 +969,16 @@ fn pick_teeth(ratio: f64, spec: &Spec, drive: &Drive, kind: Kind) -> (u32, u32) 
 /// reach `a` exactly, split evenly unless gear 1's shift is given.
 fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), String> {
     let cb = det::cos(spec.helix.to_radians());
-    let ratio = drive.ratio.unwrap_or_else(|| f64::from(spec.teeth2) / f64::from(spec.teeth));
+    let ratio = drive
+        .ratio
+        .unwrap_or_else(|| f64::from(spec.teeth2) / f64::from(spec.teeth));
     let (free1, free2) = (drive.teeth_free, drive.teeth2_free);
     let modules: Vec<(f64, bool)> = if drive.module_free {
-        MODULES.iter().map(|m| (*m, false)).chain(MODULES_2.iter().map(|m| (*m, true))).collect()
+        MODULES
+            .iter()
+            .map(|m| (*m, false))
+            .chain(MODULES_2.iter().map(|m| (*m, true)))
+            .collect()
     } else {
         vec![(spec.module, false)]
     };
@@ -735,7 +987,11 @@ fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
         let ideal = 2.0 * a * cb / m;
         let sums: Vec<u32> = if free1 || free2 {
             let f = (ideal + 1e-9).floor();
-            [f, f - 1.0].into_iter().filter(|s| *s >= 2.0 && *s < 4001.0).map(|s| s as u32).collect()
+            [f, f - 1.0]
+                .into_iter()
+                .filter(|s| *s >= 2.0 && *s < 4001.0)
+                .map(|s| s as u32)
+                .collect()
         } else {
             vec![spec.teeth + spec.teeth2]
         };
@@ -821,7 +1077,11 @@ fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
     }
     // An exact fit needs no working distance (and no rounding noise in the shift sum).
     spec.center_distance = if (a - reference).abs() < 1e-9 { 0.0 } else { a };
-    let sum = if spec.center_distance == 0.0 { 0.0 } else { sum };
+    let sum = if spec.center_distance == 0.0 {
+        0.0
+    } else {
+        sum
+    };
     if spec.shift == 0.0 {
         // The smaller gear clear of undercut where its mate can spare it.
         spec.shift = crate::gear::sketch_rules::split_shift(&g1, &g2, sum).0;
@@ -832,7 +1092,8 @@ fn pair(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
     }
     spec.shift2 = sum - spec.shift;
     out.facts.push(fact("module (chosen)", m, Unit::None));
-    out.facts.push(fact("reference centre distance", reference, Unit::Mm));
+    out.facts
+        .push(fact("reference centre distance", reference, Unit::Mm));
     out.facts.push(fact("profile shift sum", sum, Unit::None));
     out.notes.push(format!(
         "module {}, {} + {} teeth (ratio {}); profile shifts take up {} mm",
@@ -857,8 +1118,12 @@ fn cycloidal(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) {
     spec.module = 2.0 * a / f64::from(spec.teeth + spec.teeth2);
     out.derived.module = true;
     out.derived.center_distance = true;
-    out.facts.push(fact("module (from the distance)", spec.module, Unit::None));
-    out.notes.push(format!("cycloidal teeth take no shift: module {} gives the distance exactly", num(spec.module)));
+    out.facts
+        .push(fact("module (from the distance)", spec.module, Unit::None));
+    out.notes.push(format!(
+        "cycloidal teeth take no shift: module {} gives the distance exactly",
+        num(spec.module)
+    ));
 }
 
 /// Chain sprockets or timing pulleys on two parallel shafts: the distance is asked of the
@@ -876,7 +1141,11 @@ fn wrapped(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) {
     }
     spec.center_distance = a;
     out.derived.center_distance = true;
-    let what = if spec.kind == Kind::Sprocket { "links" } else { "belt teeth" };
+    let what = if spec.kind == Kind::Sprocket {
+        "links"
+    } else {
+        "belt teeth"
+    };
     out.notes.push(format!(
         "centre distance {} mm asked of the drive: it takes the nearest whole number of {what}, so gear 2 may sit a little off axis 2",
         num(a)
@@ -899,8 +1168,12 @@ fn elliptical(a: f64, spec: &mut Spec, out: &mut Solved) {
     if per_module > 0.0 && per_module.is_finite() {
         spec.module = a / per_module;
         out.derived.module = true;
-        out.facts.push(fact("module (from the distance)", spec.module, Unit::None));
-        out.notes.push(format!("module {} gives the distance exactly", num(spec.module)));
+        out.facts
+            .push(fact("module (from the distance)", spec.module, Unit::None));
+        out.notes.push(format!(
+            "module {} gives the distance exactly",
+            num(spec.module)
+        ));
     }
     out.derived.center_distance = true;
 }
@@ -925,12 +1198,17 @@ fn worm(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
     if drive.module_free {
         let q = |m: f64| diameter(m) / m;
         let all = MODULES.iter().chain(MODULES_2.iter()).copied();
-        let best = all.filter(|m| (6.0..=20.0).contains(&q(*m))).min_by(|x, y| (q(*x) - 10.0).abs().total_cmp(&(q(*y) - 10.0).abs()));
+        let best = all
+            .filter(|m| (6.0..=20.0).contains(&q(*m)))
+            .min_by(|x, y| (q(*x) - 10.0).abs().total_cmp(&(q(*y) - 10.0).abs()));
         spec.module = if let Some(m) = best {
             m
         } else {
             let m = 2.0 * a / (zw + 10.0 + 2.0 * spec.shift);
-            out.notes.push(format!("no standard module gives a usable worm at this offset: using the exact module {}", num(m)));
+            out.notes.push(format!(
+                "no standard module gives a usable worm at this offset: using the exact module {}",
+                num(m)
+            ));
             m
         };
         out.derived.module = true;
@@ -950,7 +1228,8 @@ fn worm(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
     out.derived.worm_diameter = true;
     out.derived.center_distance = true;
     out.facts.push(fact("module (chosen)", m, Unit::None));
-    out.facts.push(fact("worm pitch diameter (solved)", d1, Unit::Mm));
+    out.facts
+        .push(fact("worm pitch diameter (solved)", d1, Unit::Mm));
     out.notes.push(format!(
         "axial module {}, {} wheel teeth, {} start(s); worm pitch Ø {} (q = {})",
         num(m),
@@ -969,7 +1248,13 @@ fn worm(a: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), 
 /// within the offset, so the helix angles stay as moderate as the offset allows. β1 is then
 /// solved on the side of that minimum nearer Σ/2 (the hypoid builder solves its own angles from
 /// the offset, with the pinion's the larger).
-fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) -> Result<(), String> {
+fn skew(
+    e: f64,
+    sigma: f64,
+    spec: &mut Spec,
+    drive: &Drive,
+    out: &mut Solved,
+) -> Result<(), String> {
     let kind = spec.kind;
     if drive.ratio.is_some() {
         let (z1, z2) = pick_teeth(drive.ratio.unwrap_or(1.0), spec, drive, kind);
@@ -983,8 +1268,15 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
         // ISO 23509 design.
         spec.offset = e;
         let ring = spec.module * f64::from(spec.teeth2);
-        out.facts.push(fact("ring gear outer pitch diameter", ring, Unit::Mm));
-        out.notes.push(format!("{} + {} teeth on a Ø{} ring gear; offset {} mm from the axes", spec.teeth, spec.teeth2, num(ring), num(e)));
+        out.facts
+            .push(fact("ring gear outer pitch diameter", ring, Unit::Mm));
+        out.notes.push(format!(
+            "{} + {} teeth on a Ø{} ring gear; offset {} mm from the axes",
+            spec.teeth,
+            spec.teeth2,
+            num(ring),
+            num(e)
+        ));
         let _ = sigma;
         return Ok(());
     }
@@ -994,10 +1286,16 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
     let (lo, hi) = if kind == Kind::Hypoid {
         (1e-3_f64.max(sigma - limit), (sigma - 1e-3).min(limit))
     } else {
-        ((sigma - limit).max(-limit) + 1e-6, (sigma + limit).min(limit) - 1e-6)
+        (
+            (sigma - limit).max(-limit) + 1e-6,
+            (sigma + limit).min(limit) - 1e-6,
+        )
     };
     if lo >= hi {
-        return Err(format!("the axes cross at {}°: too far from square for these gears", num(sigma.to_degrees())));
+        return Err(format!(
+            "the axes cross at {}°: too far from square for these gears",
+            num(sigma.to_degrees())
+        ));
     }
     // Per unit module, without the shifts.
     let span = |b: f64| 0.5 * (z1 / det::cos(b) + z2 / det::cos(sigma - b));
@@ -1011,21 +1309,35 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
         }
     }
     let b_min = 0.5 * (a + b);
-    let shifts = if kind == Kind::Hypoid { 0.0 } else { spec.shift + spec.shift2 };
+    let shifts = if kind == Kind::Hypoid {
+        0.0
+    } else {
+        spec.shift + spec.shift2
+    };
     let least = span(b_min) + shifts;
     if least <= 0.0 {
         return Err("the profile shifts leave no centre distance".into());
     }
     // The hypoid builder only takes the solution with the pinion's larger angle, which a module
     // much under the largest can't reach.
-    let floor = if kind == Kind::Hypoid { e / (span(hi) + shifts) } else { 0.0 };
+    let floor = if kind == Kind::Hypoid {
+        e / (span(hi) + shifts)
+    } else {
+        0.0
+    };
     if drive.module_free {
         let all = MODULES.iter().chain(MODULES_2.iter()).copied();
-        spec.module = if let Some(m) = all.filter(|m| m * least <= e * (1.0 + 1e-12) && *m >= floor).max_by(f64::total_cmp) {
+        spec.module = if let Some(m) = all
+            .filter(|m| m * least <= e * (1.0 + 1e-12) && *m >= floor)
+            .max_by(f64::total_cmp)
+        {
             m
         } else {
             let m = e / least * (1.0 - 1e-9);
-            out.notes.push(format!("no standard module spans this offset with these teeth: using the exact module {}", num(m)));
+            out.notes.push(format!(
+                "no standard module spans this offset with these teeth: using the exact module {}",
+                num(m)
+            ));
             m
         };
         out.derived.module = true;
@@ -1043,14 +1355,20 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
         ));
     }
     out.facts.push(fact("module (chosen)", m, Unit::None));
-    out.facts.push(fact("smallest offset for these teeth", m * least, Unit::Mm));
+    out.facts
+        .push(fact("smallest offset for these teeth", m * least, Unit::Mm));
     if kind == Kind::Hypoid {
         // The builder solves its spiral angles from the offset.
         if m < floor * (1.0 - 1e-12) {
             return Err(format!("module {} is too small for an offset of {} mm with these teeth: the spiral angle would pass 80°", num(m), num(e)));
         }
         spec.offset = e;
-        out.notes.push(format!("normal module {}, {} + {} teeth; the throat radii span the offset", num(m), spec.teeth, spec.teeth2));
+        out.notes.push(format!(
+            "normal module {}, {} + {} teeth; the throat radii span the offset",
+            num(m),
+            spec.teeth,
+            spec.teeth2
+        ));
         return Ok(());
     }
     let target = e / m - shifts;
@@ -1079,8 +1397,13 @@ fn skew(e: f64, sigma: f64, spec: &mut Spec, drive: &Drive, out: &mut Solved) ->
     };
     spec.helix = b1.to_degrees();
     out.derived.helix = true;
-    out.facts.push(fact("gear 1 helix angle (solved)", spec.helix, Unit::Deg));
-    out.facts.push(fact("gear 2 helix angle (solved)", (sigma - b1).to_degrees(), Unit::Deg));
+    out.facts
+        .push(fact("gear 1 helix angle (solved)", spec.helix, Unit::Deg));
+    out.facts.push(fact(
+        "gear 2 helix angle (solved)",
+        (sigma - b1).to_degrees(),
+        Unit::Deg,
+    ));
     out.notes.push(format!(
         "normal module {}, {} + {} teeth; helix angles {}° and {}° bring the pitch cylinders together across the offset",
         num(m),

@@ -54,16 +54,19 @@ fn named_belt(s: &Spec) -> Option<&'static BeltPreset> {
 /// The numbers of the belt the spec names. Name lookup kept for the app PR; presets move to the
 /// app.
 pub(crate) fn belt_of(s: &Spec) -> Belt {
-    named_belt(s).map_or(Belt {
-        pitch: 2.0,
-        pld: 0.254,
-        groove: crate::gear::pulley::Groove::Curvilinear {
-            depth: 0.75,
-            tip_r: 0.555,
-            flank_r: 1.0,
-            fillet_r: 0.15,
+    named_belt(s).map_or(
+        Belt {
+            pitch: 2.0,
+            pld: 0.254,
+            groove: crate::gear::pulley::Groove::Curvilinear {
+                depth: 0.75,
+                tip_r: 0.555,
+                flank_r: 1.0,
+                fillet_r: 0.15,
+            },
         },
-    }, |b| b.belt)
+        |b| b.belt,
+    )
 }
 
 /// The nearest point of an outline to its centre (an elliptical gear's root at the minor axis).
@@ -1342,12 +1345,8 @@ pub(super) fn face_gear(s: &Spec, p: &mut Plan) {
     p.fact("teeth outer diameter", 2.0 * ro, Unit::Mm);
     p.fact("tooth length", ro - ri, Unit::Mm);
     p.fact("pinion axis above the pitch plane", r1, Unit::Mm);
-    let aw = |r: f64| {
-        det::acos((pinion.rb() / (r * fg.z1() / fg.z2()))
-            .clamp(-1.0, 1.0)
-            )
-            .to_degrees()
-    };
+    let aw =
+        |r: f64| det::acos((pinion.rb() / (r * fg.z1() / fg.z2())).clamp(-1.0, 1.0)).to_degrees();
     p.fact("pressure angle at the inner end", aw(ri), Unit::Deg);
     p.fact("pressure angle at the outer end", aw(ro), Unit::Deg);
     let (o1, f1) = external_outline(&pinion, PI / fg.z1());

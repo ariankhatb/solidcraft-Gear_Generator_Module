@@ -28,12 +28,12 @@
 //! The members on one axis share one revolved profile (gear, shaft and seats together), so the
 //! body is a handful of revolves joined, plus the prisms of a rack's slot or a chain's run.
 
-use crate::math::det;
 use crate::gear::axes::{cross, dot, len, mul, num, sub};
 use crate::gear::geom::{Outline, Region, Seg, V2};
 use crate::gear::hub::{Bore, BoreKind};
 use crate::gear::mesh3d::Solid;
 use crate::gear::plan::{Body, Frame, Kind, Op, Plan, PreviewGear, Spec, Step, Unit};
+use crate::math::det;
 
 /// A bearing's size in mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -814,7 +814,10 @@ fn build(
                     .clamp(8.0, 4096.0) as usize;
                 for k in 0..n {
                     let t = std::f64::consts::TAU * k as f64 / n as f64;
-                    let d = sub(f.world([rho * det::cos(t), rho * det::sin(t), z]), g.frame.origin);
+                    let d = sub(
+                        f.world([rho * det::cos(t), rho * det::sin(t), z]),
+                        g.frame.origin,
+                    );
                     let zg = dot(d, g.frame.z);
                     let r = len(sub(d, mul(g.frame.z, zg)));
                     let b = bands.entry((zg / BAND).floor() as i64).or_insert(0.0);

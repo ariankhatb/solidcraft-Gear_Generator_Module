@@ -87,9 +87,11 @@ impl Cutter {
             let eps_c = eps_tip - rho;
             (
                 eps_c,
-                psi0 + det::asin((-(det::sin(rho) + det::sin(a) * det::sin(eps_c)) / (det::cos(eps_c) * det::cos(a)))
-                    .clamp(-1.0, 1.0)
-                    ),
+                psi0 + det::asin(
+                    (-(det::sin(rho) + det::sin(a) * det::sin(eps_c))
+                        / (det::cos(eps_c) * det::cos(a)))
+                    .clamp(-1.0, 1.0),
+                ),
             )
         };
         let mut rho = (c.tip_radius / re).max(1e-9);
@@ -108,7 +110,11 @@ impl Cutter {
         let (eps_c, psi_c) = centre(rho);
         let psi_c = psi_c.max(0.0);
         let at = |eps: f64, psi: f64| -> P3 {
-            [det::cos(eps) * det::cos(psi), det::cos(eps) * det::sin(psi), -det::sin(eps)]
+            [
+                det::cos(eps) * det::cos(psi),
+                det::cos(eps) * det::sin(psi),
+                -det::sin(eps),
+            ]
         };
         let q = at(eps_c, psi_c);
         let touch = unit(mix(q, 1.0, n, -dot(q, n)));
@@ -184,7 +190,10 @@ impl Cutter {
         let w = [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
         let (sd, cd) = det::sin_cos(self.delta);
         let (x, y, z) = (sd * w[0] + cd * w[2], w[1], -cd * w[0] + sd * w[2]);
-        (self.h * det::hypot(x, y) / (-z).max(1e-12), det::atan2(y, x) - psi / sd)
+        (
+            self.h * det::hypot(x, y) / (-z).max(1e-12),
+            det::atan2(y, x) - psi / sd,
+        )
     }
 }
 

@@ -1172,7 +1172,9 @@ fn fit_one(
 ) -> Option<(f64, u32)> {
     let mut best: Option<(f64, f64, u32)> = None;
     for &(m, second) in mods {
-        let zs: Vec<u32> = if let Some(z) = pin_z { vec![z] } else {
+        let zs: Vec<u32> = if let Some(z) = pin_z {
+            vec![z]
+        } else {
             // The size grows with z: the counts either side of the target.
             let per = (size(m, 101) - size(m, 100)).max(1e-12);
             let z0 = ((target - size(m, 0)) / per).floor();
@@ -2434,7 +2436,10 @@ fn hypoid(c: &mut Ctx) -> Result<(), String> {
     {
         c.spec.bore2.diameter = 0.4 * ring;
     }
-    let dl2 = det::atan2(ratio * det::sin(sigma.to_radians()), 1.0 + ratio * det::cos(sigma.to_radians()));
+    let dl2 = det::atan2(
+        ratio * det::sin(sigma.to_radians()),
+        1.0 + ratio * det::cos(sigma.to_radians()),
+    );
     let cone = ring / 2.0 / det::sin(dl2);
     c.face(0.3 * cone);
     // An offset this large for the ring gear unwinds its spiral (under
@@ -2666,8 +2671,7 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
             modules(s.module, d / zw / 1.3, d / zw * 1.3, s.printable)
                 .into_iter()
                 .min_by(|x, y| {
-                    det::ln((x.0 * zw / d)
-                        )
+                    det::ln((x.0 * zw / d))
                         .abs()
                         .total_cmp(&det::ln(y.0 * zw / d).abs())
                 })
@@ -2700,8 +2704,7 @@ fn worm(c: &mut Ctx) -> Result<(), String> {
         c.spec.module = modules(None, d / 14.0, d / 8.0, s.printable)
             .into_iter()
             .min_by(|x, y| {
-                det::ln((d / x.0 / 10.0)
-                    )
+                det::ln((d / x.0 / 10.0))
                     .abs()
                     .total_cmp(&det::ln(d / y.0 / 10.0).abs())
             })
@@ -3034,7 +3037,9 @@ fn spline(c: &mut Ctx) -> Result<(), String> {
             };
             let mut best: Option<(f64, f64, u32)> = None;
             for m in mods {
-                let zs: Vec<u32> = if let Some(z) = s.teeth { vec![z] } else {
+                let zs: Vec<u32> = if let Some(z) = s.teeth {
+                    vec![z]
+                } else {
                     let zc = (d - 1.1 * m) / m;
                     [zc.floor(), zc.ceil()]
                         .into_iter()
@@ -4743,7 +4748,10 @@ fn bevel_planet_schematic(b: &mut Build) {
         let (tip, root) = if internal {
             (r - ha * det::cos(delta), r + hf * det::cos(delta))
         } else {
-            (r + ha * det::cos(delta), (r - hf * det::cos(delta)).max(0.0))
+            (
+                r + ha * det::cos(delta),
+                (r - hf * det::cos(delta)).max(0.0),
+            )
         };
         vec![
             cone(r, Role::Pitch),
@@ -4762,7 +4770,11 @@ fn bevel_planet_schematic(b: &mut Build) {
             ));
         }
     };
-    let (sigma, h_sun, h_planet) = (g.sigma, re * det::cos(g.delta_sun), re * det::cos(g.delta_planet));
+    let (sigma, h_sun, h_planet) = (
+        g.sigma,
+        re * det::cos(g.delta_sun),
+        re * det::cos(g.delta_planet),
+    );
     let mut ps = cones(g.delta_sun, false);
     bored(&mut ps, &s.bore, g.delta_sun);
     let sun = b.add(
@@ -5171,7 +5183,10 @@ fn worm_schematic(b: &mut Build) {
     let outside = throat + 0.5 * m;
     // The wheel's face, as the plan narrows it.
     let lean_limit = {
-        let ok = |th: f64| det::tan(ax) * det::cos(th) - det::tan(gamma) * det::sin(th) >= det::tan(6f64.to_radians());
+        let ok = |th: f64| {
+            det::tan(ax) * det::cos(th) - det::tan(gamma) * det::sin(th)
+                >= det::tan(6f64.to_radians())
+        };
         let (mut lo, mut hi) = (0.0, FRAC_PI_2);
         for _ in 0..50 {
             let mid = 0.5 * (lo + hi);
@@ -5187,7 +5202,11 @@ fn worm_schematic(b: &mut Build) {
     let length = if s.worm_length > 0.0 {
         s.worm_length
     } else {
-        (2.0 * (det::powi(outside, 2) - det::powi(r2 - m, 2)).max(0.0).sqrt() + lead).max(4.0 * PI * m)
+        (2.0 * (det::powi(outside, 2) - det::powi(r2 - m, 2))
+            .max(0.0)
+            .sqrt()
+            + lead)
+            .max(4.0 * PI * m)
     };
     // The wheel's throat: its tips follow the worm's root round.
     let throat_at = |w: f64| a - (det::powi(rf1 + clearance, 2) - w * w).max(0.0).sqrt();

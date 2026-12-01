@@ -73,9 +73,10 @@ pub mod worm;
 pub mod wrap;
 
 pub use geom::{Outline, Region, Seg, V2};
-pub use mesh2d::{MeshPair, MeshResult, Verdict, check_mesh};
+pub use mesh2d::{check_mesh, MeshPair, MeshResult, Verdict};
 pub use plan::{
-    Assembly, AssemblyIssue, AssemblyLink, AssemblyMember, Body, Fact, Frame, Kind, Op, Plan, PreviewGear, SetMember, Spec, Step, Unit, plan,
+    plan, Assembly, AssemblyIssue, AssemblyLink, AssemblyMember, Body, Fact, Frame, Kind, Op, Plan,
+    PreviewGear, SetMember, Spec, Step, Unit,
 };
 
 #[cfg(test)]
@@ -110,8 +111,6 @@ mod tests;
 #[cfg(test)]
 mod coupon_tests;
 #[cfg(test)]
-mod table_parity_tests;
-#[cfg(test)]
 mod drivetrain_tests;
 #[cfg(test)]
 mod equations_tests;
@@ -137,6 +136,8 @@ mod system_motion_tests;
 mod system_shaft_tests;
 #[cfg(test)]
 mod system_tests;
+#[cfg(test)]
+mod table_parity_tests;
 #[cfg(test)]
 mod tests_extras;
 #[cfg(test)]

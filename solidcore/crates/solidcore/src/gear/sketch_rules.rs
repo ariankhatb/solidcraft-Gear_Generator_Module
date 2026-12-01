@@ -39,9 +39,9 @@
 use crate::math::det;
 use std::f64::consts::PI;
 
-use crate::gear::axes::{Axis, MODULES, MODULES_2, num};
+use crate::gear::axes::{num, Axis, MODULES, MODULES_2};
 use crate::gear::geom::V2;
-use crate::gear::involute::{Involute, shift_sum_for_center};
+use crate::gear::involute::{shift_sum_for_center, Involute};
 use crate::gear::plan::{Frame, Kind, SidePreset, Spec};
 
 /// A circle of the sketch (its plane's coordinates, mm).
@@ -66,7 +66,11 @@ impl Line {
     /// Unit direction from `a` to `b` (x when they coincide).
     pub fn dir(&self) -> V2 {
         let d = self.b - self.a;
-        if d.len() > 1e-12 { d * (1.0 / d.len()) } else { V2::new(1.0, 0.0) }
+        if d.len() > 1e-12 {
+            d * (1.0 / d.len())
+        } else {
+            V2::new(1.0, 0.0)
+        }
     }
     /// The point of the (endless) line nearest `p`.
     pub fn foot(&self, p: V2) -> V2 {
@@ -119,7 +123,12 @@ pub struct Slot {
 }
 
 const fn slot(label: &'static str, role: Role, optional: bool, hint: &'static str) -> Slot {
-    Slot { label, role, optional, hint }
+    Slot {
+        label,
+        role,
+        optional,
+        hint,
+    }
 }
 
 /// The picture a mode starts from, sized by `s` (the Gear Generator window's Simple mode shows it
@@ -127,9 +136,18 @@ const fn slot(label: &'static str, role: Role, optional: bool, hint: &'static st
 /// (a bevel's apex), and the circles and lines its rule wants.
 pub fn template(k: Kind, s: &Spec) -> Drawn {
     let r = |z: u32| s.module * f64::from(z) / 2.0;
-    let c = |x: f64, y: f64, r: f64| Circle { c: V2::new(x, y), r };
-    let l = |ax: f64, ay: f64, bx: f64, by: f64| Line { a: V2::new(ax, ay), b: V2::new(bx, by) };
-    let mut d = Drawn { points: vec![V2::ZERO], ..Drawn::default() };
+    let c = |x: f64, y: f64, r: f64| Circle {
+        c: V2::new(x, y),
+        r,
+    };
+    let l = |ax: f64, ay: f64, bx: f64, by: f64| Line {
+        a: V2::new(ax, ay),
+        b: V2::new(bx, by),
+    };
+    let mut d = Drawn {
+        points: vec![V2::ZERO],
+        ..Drawn::default()
+    };
     match k {
         Kind::Pair | Kind::Cycloidal => {
             let (r1, r2) = (r(s.teeth), r(s.teeth2));
@@ -141,7 +159,11 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
         }
         Kind::Planetary => {
             let (rs, rp) = (r(s.teeth), r(s.teeth2));
-            d.circles = vec![c(0.0, 0.0, rs), c(rs + rp, 0.0, rp), c(0.0, 0.0, rs + 2.0 * rp)];
+            d.circles = vec![
+                c(0.0, 0.0, rs),
+                c(rs + rp, 0.0, rp),
+                c(0.0, 0.0, rs + 2.0 * rp),
+            ];
         }
         Kind::Rack => {
             let r1 = r(s.teeth);
@@ -158,7 +180,10 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
         Kind::Bevel | Kind::SpiralBevel | Kind::BevelPlanetary => {
             let len = 1.6 * r(s.teeth.max(10));
             let a = s.shaft_angle.to_radians();
-            d.lines = vec![l(0.0, 0.0, 0.0, -len), l(0.0, 0.0, len * det::sin(a), -len * det::cos(a))];
+            d.lines = vec![
+                l(0.0, 0.0, 0.0, -len),
+                l(0.0, 0.0, len * det::sin(a), -len * det::cos(a)),
+            ];
         }
         Kind::FaceGear => {
             let rf = r(s.teeth2);
@@ -167,19 +192,30 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
         }
         Kind::Hypoid => {
             let ring = r(s.teeth2);
-            let e = if s.offset > 0.0 { s.offset } else { 0.125 * 2.0 * ring };
+            let e = if s.offset > 0.0 {
+                s.offset
+            } else {
+                0.125 * 2.0 * ring
+            };
             d.circles = vec![c(0.0, 0.0, ring)];
             d.lines = vec![l(-1.2 * ring, -e, 1.2 * ring, -e)];
         }
         Kind::CrossedHelical => {
             let b1 = (s.shaft_angle / 2.0).to_radians();
-            let (r1, r2) = (r(s.teeth) / det::cos(b1), r(s.teeth2) / det::cos(s.shaft_angle.to_radians() - b1));
+            let (r1, r2) = (
+                r(s.teeth) / det::cos(b1),
+                r(s.teeth2) / det::cos(s.shaft_angle.to_radians() - b1),
+            );
             d.circles = vec![c(0.0, 0.0, r1)];
             d.lines = vec![l(-1.5 * (r1 + r2), r1 + r2, 1.5 * (r1 + r2), r1 + r2)];
         }
         Kind::Sprocket => {
             let p = crate::gear::sprocket::chain_by_id(s.chain).map_or(s.chain_pitch, |c| c.pitch);
-            d.circles = vec![c(0.0, 0.0, p / det::sin(PI / f64::from(s.teeth.max(6))) / 2.0)];
+            d.circles = vec![c(
+                0.0,
+                0.0,
+                p / det::sin(PI / f64::from(s.teeth.max(6))) / 2.0,
+            )];
         }
         Kind::Pulley => {
             let p = crate::gear::pulley::belt_by_id(s.belt).map_or(2.0, |b| b.pitch);
@@ -192,7 +228,10 @@ pub fn template(k: Kind, s: &Spec) -> Drawn {
 
 /// The modes the sketch input covers (the rest are set up in the window's Advanced mode).
 pub fn sketched(k: Kind) -> bool {
-    !matches!(k, Kind::CycloidalDrive | Kind::Spline | Kind::Elliptical | Kind::Differential)
+    !matches!(
+        k,
+        Kind::CycloidalDrive | Kind::Spline | Kind::Elliptical | Kind::Differential
+    )
 }
 
 /// What mode `k` needs from the sketch, in order. The first is always the origin dot: the
@@ -201,11 +240,26 @@ pub fn sketched(k: Kind) -> bool {
 pub fn slots(k: Kind) -> Vec<Slot> {
     use Role::Point;
     let origin = if matches!(k, Kind::Bevel | Kind::SpiralBevel) {
-        slot("Origin (apex)", Point, true, "the dot where the two shafts meet: the pitch cones' apex")
+        slot(
+            "Origin (apex)",
+            Point,
+            true,
+            "the dot where the two shafts meet: the pitch cones' apex",
+        )
     } else if k == Kind::BevelPlanetary {
-        slot("Origin (apex)", Point, true, "the dot where the sun's and the planets' shafts meet: the pitch cones' apex")
+        slot(
+            "Origin (apex)",
+            Point,
+            true,
+            "the dot where the sun's and the planets' shafts meet: the pitch cones' apex",
+        )
     } else {
-        slot("Origin", Point, true, "the set's anchor: turns go about it (empty: gear 1's centre)")
+        slot(
+            "Origin",
+            Point,
+            true,
+            "the set's anchor: turns go about it (empty: gear 1's centre)",
+        )
     };
     let mut all = vec![origin];
     all.extend(own_slots(k));
@@ -279,7 +333,12 @@ pub type Picks = Vec<Option<usize>>;
 pub fn auto_picks(k: Kind, d: &Drawn) -> Picks {
     let sl = slots(k);
     let mut picks: Picks = vec![None; sl.len()];
-    let biggest = d.circles.iter().enumerate().max_by(|(_, a), (_, b)| a.r.total_cmp(&b.r)).map(|(i, _)| i);
+    let biggest = d
+        .circles
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a.r.total_cmp(&b.r))
+        .map(|(i, _)| i);
     let dot = (!d.points.is_empty()).then_some(0);
     match k {
         Kind::Planetary if d.circles.len() >= 3 => {
@@ -420,9 +479,17 @@ fn near(a: f64, b: f64, size: f64) -> bool {
 
 /// The direction along `l` from `from` towards its farther end.
 fn ray(l: &Line, from: V2) -> V2 {
-    let far = if l.a.dist(from) >= l.b.dist(from) { l.a } else { l.b };
+    let far = if l.a.dist(from) >= l.b.dist(from) {
+        l.a
+    } else {
+        l.b
+    };
     let d = far - from;
-    if d.len() > 1e-12 { d * (1.0 / d.len()) } else { l.dir() }
+    if d.len() > 1e-12 {
+        d * (1.0 / d.len())
+    } else {
+        l.dir()
+    }
 }
 
 /// The two lines' crossing point, or none for parallel ones.
@@ -439,21 +506,36 @@ fn crossing(l1: &Line, l2: &Line) -> Option<V2> {
 /// Checks the picks against mode `k`'s rule and measures them. The error says which pick is
 /// missing or what is wrong with how they lie, and what that would make instead.
 pub fn measure(k: Kind, d: &Drawn, picks: &[Option<usize>]) -> Result<Measured, String> {
-    let dot = picks.first().copied().flatten().and_then(|i| d.points.get(i)).copied();
+    let dot = picks
+        .first()
+        .copied()
+        .flatten()
+        .and_then(|i| d.points.get(i))
+        .copied();
     let mut m = measure_own(k, d, picks.get(1..).unwrap_or(&[]), dot)?;
-    m.origin = dot.or(m.apex).or_else(|| m.c1.map(|c| c.c)).unwrap_or(V2::ZERO);
+    m.origin = dot
+        .or(m.apex)
+        .or_else(|| m.c1.map(|c| c.c))
+        .unwrap_or(V2::ZERO);
     Ok(m)
 }
 
 /// [`measure`] of the slots after the origin dot.
-fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> Result<Measured, String> {
+fn measure_own(
+    k: Kind,
+    d: &Drawn,
+    picks: &[Option<usize>],
+    dot: Option<V2>,
+) -> Result<Measured, String> {
     let sl = own_slots(k);
     let pick = |i: usize| picks.get(i).copied().flatten();
     let circle = |i: usize| -> Result<Option<Circle>, String> {
         match (pick(i).and_then(|j| d.circles.get(j)).copied(), sl.get(i)) {
             (Some(c), _) if c.r > 0.0 && c.r.is_finite() => Ok(Some(c)),
             (Some(_), _) => Err("a circle needs a radius greater than 0".into()),
-            (None, Some(s)) if !s.optional => Err(format!("{}: pick or draw a circle ({})", s.label, s.hint)),
+            (None, Some(s)) if !s.optional => {
+                Err(format!("{}: pick or draw a circle ({})", s.label, s.hint))
+            }
             _ => Ok(None),
         }
     };
@@ -461,7 +543,9 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
         match (pick(i).and_then(|j| d.lines.get(j)).copied(), sl.get(i)) {
             (Some(l), _) if l.len() > 1e-9 => Ok(Some(l)),
             (Some(_), _) => Err("a line needs two different points".into()),
-            (None, Some(s)) if !s.optional => Err(format!("{}: pick or draw a line ({})", s.label, s.hint)),
+            (None, Some(s)) if !s.optional => {
+                Err(format!("{}: pick or draw a line ({})", s.label, s.hint))
+            }
             _ => Ok(None),
         }
     };
@@ -474,20 +558,36 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
                 let how = if dist < a.r + b.r && near(dist, (a.r - b.r).abs(), a.r.min(b.r)) {
                     "one is inside the other: that is an internal pair".to_string()
                 } else if dist < a.r + b.r {
-                    format!("they overlap: centres {} mm apart, the radii add up to {} mm", num(dist), num(a.r + b.r))
+                    format!(
+                        "they overlap: centres {} mm apart, the radii add up to {} mm",
+                        num(dist),
+                        num(a.r + b.r)
+                    )
                 } else {
-                    format!("they are apart: centres {} mm apart, the radii add up to {} mm", num(dist), num(a.r + b.r))
+                    format!(
+                        "they are apart: centres {} mm apart, the radii add up to {} mm",
+                        num(dist),
+                        num(a.r + b.r)
+                    )
                 };
                 return Err(format!("the two pitch circles must touch outside; {how}. Move one, or type the centre distance"));
             }
             let mut m = Measured::new(k, Shape::Pair);
-            (m.c1, m.c2, m.d1, m.d2, m.center_distance) = (Some(a), Some(b), 2.0 * a.r, 2.0 * b.r, dist);
+            (m.c1, m.c2, m.d1, m.d2, m.center_distance) =
+                (Some(a), Some(b), 2.0 * a.r, 2.0 * b.r, dist);
             Ok(m)
         }
         Kind::Sprocket | Kind::Pulley => {
             let a = need(circle(0)?)?;
             let b = circle(1)?;
-            let mut m = Measured::new(k, if b.is_some() { Shape::Pair } else { Shape::Single });
+            let mut m = Measured::new(
+                k,
+                if b.is_some() {
+                    Shape::Pair
+                } else {
+                    Shape::Single
+                },
+            );
             (m.c1, m.d1) = (Some(a), 2.0 * a.r);
             if let Some(b) = b {
                 let dist = a.c.dist(b.c);
@@ -509,7 +609,9 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             (m.c1, m.d1) = (Some(ring), 2.0 * ring.r);
             if let Some(p) = circle(1)? {
                 if p.r >= ring.r {
-                    return Err("the pinion's circle must be the smaller one, inside the ring's".into());
+                    return Err(
+                        "the pinion's circle must be the smaller one, inside the ring's".into(),
+                    );
                 }
                 let dist = ring.c.dist(p.c);
                 if !near(dist, ring.r - p.r, p.r) {
@@ -520,14 +622,20 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
                     ));
                 }
                 (m.c2, m.d2, m.center_distance) = (Some(p), 2.0 * p.r, dist);
-                m.notes.push("the pinion is not built with the ring: make it as a single gear on its circle".into());
+                m.notes.push(
+                    "the pinion is not built with the ring: make it as a single gear on its circle"
+                        .into(),
+                );
             }
             Ok(m)
         }
         Kind::Planetary => {
             let (sun, planet, ring) = (need(circle(0)?)?, need(circle(1)?)?, need(circle(2)?)?);
             if !near(sun.c.dist(ring.c), 0.0, sun.r) {
-                return Err(format!("the sun's and the ring's circles must share a centre ({} mm apart)", num(sun.c.dist(ring.c))));
+                return Err(format!(
+                    "the sun's and the ring's circles must share a centre ({} mm apart)",
+                    num(sun.c.dist(ring.c))
+                ));
             }
             if !near(planet.c.dist(sun.c), sun.r + planet.r, planet.r) {
                 return Err("the planet's circle must touch the sun's outside".into());
@@ -540,7 +648,8 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             }
             let mut m = Measured::new(k, Shape::Planetary);
             (m.c1, m.c2, m.c3) = (Some(sun), Some(planet), Some(ring));
-            (m.d1, m.d2, m.d3, m.center_distance) = (2.0 * sun.r, 2.0 * planet.r, 2.0 * ring.r, sun.r + planet.r);
+            (m.d1, m.d2, m.d3, m.center_distance) =
+                (2.0 * sun.r, 2.0 * planet.r, 2.0 * ring.r, sun.r + planet.r);
             Ok(m)
         }
         Kind::Rack | Kind::Worm => {
@@ -566,7 +675,9 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             if k == Kind::Worm {
                 if let Some(far) = line(2)? {
                     if far.dir().cross(l.dir()).abs() > 1e-3 {
-                        return Err("the worm's far-side line must be parallel to its pitch line".into());
+                        return Err(
+                            "the worm's far-side line must be parallel to its pitch line".into(),
+                        );
                     }
                     let e2 = far.distance(c.c);
                     if e2 <= e {
@@ -577,16 +688,25 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
                 }
             }
             if k == Kind::Rack {
-                m.notes.push("only the rack is built: make the pinion as a spur gear on its circle".into());
+                m.notes.push(
+                    "only the rack is built: make the pinion as a spur gear on its circle".into(),
+                );
             }
             Ok(m)
         }
         Kind::Bevel | Kind::SpiralBevel | Kind::BevelPlanetary => {
-            let (l1, l2) = (line(0)?.ok_or("a line is missing")?, line(1)?.ok_or("a line is missing")?);
+            let (l1, l2) = (
+                line(0)?.ok_or("a line is missing")?,
+                line(1)?.ok_or("a line is missing")?,
+            );
             let planetary = k == Kind::BevelPlanetary;
             let reach = l1.len().max(l2.len());
             let apex = if let Some(p) = dot {
-                let [n1, n2] = if planetary { ["the sun's", "the planet's"] } else { ["gear 1's", "gear 2's"] };
+                let [n1, n2] = if planetary {
+                    ["the sun's", "the planet's"]
+                } else {
+                    ["gear 1's", "gear 2's"]
+                };
                 for (l, which) in [(&l1, n1), (&l2, n2)] {
                     if !near(l.distance(p), 0.0, reach) {
                         return Err(format!(
@@ -605,11 +725,16 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
                 return Err(format!(
                     "the shafts meet at {}°: {} 5° to 175°",
                     num(sigma),
-                    if planetary { "a bevel planetary set needs" } else { "bevels need" }
+                    if planetary {
+                        "a bevel planetary set needs"
+                    } else {
+                        "bevels need"
+                    }
                 ));
             }
             let mut m = Measured::new(k, Shape::SideView);
-            (m.line, m.line2, m.apex, m.shaft_angle) = (Some(l2), Some(l1), Some(apex), Some(sigma));
+            (m.line, m.line2, m.apex, m.shaft_angle) =
+                (Some(l2), Some(l1), Some(apex), Some(sigma));
             Ok(m)
         }
         Kind::FaceGear => {
@@ -617,7 +742,11 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
             let l = line(1)?.ok_or("a line is missing")?;
             let e = l.distance(c.c);
             if e > 1e-6 + TOLERANCE * c.r {
-                let what = if e < c.r { "off-centre makes a hypoid" } else { "missing the circle makes crossed helicals" };
+                let what = if e < c.r {
+                    "off-centre makes a hypoid"
+                } else {
+                    "missing the circle makes crossed helicals"
+                };
                 return Err(format!("this line doesn't pass through the circle's centre ({} mm off): for a bevel it must; {what}", num(e)));
             }
             let mut m = Measured::new(k, Shape::ThroughCentre);
@@ -672,7 +801,16 @@ fn measure_own(k: Kind, d: &Drawn, picks: &[Option<usize>], dot: Option<V2>) -> 
 
 /// The mode the drawing looks like (a hint only: the user's mode stays).
 pub fn recognize(d: &Drawn) -> Option<Kind> {
-    let order = [Kind::Planetary, Kind::Pair, Kind::Internal, Kind::Bevel, Kind::Worm, Kind::Hypoid, Kind::CrossedHelical, Kind::Spur];
+    let order = [
+        Kind::Planetary,
+        Kind::Pair,
+        Kind::Internal,
+        Kind::Bevel,
+        Kind::Worm,
+        Kind::Hypoid,
+        Kind::CrossedHelical,
+        Kind::Spur,
+    ];
     let (nc, nl) = (d.circles.len(), d.lines.len());
     order.into_iter().find(|k| {
         // Each row of the table by what it is drawn with.
@@ -746,7 +884,9 @@ pub fn fit_module(ds: &[(f64, f64)], zmin: u32) -> (f64, Vec<u32>, bool) {
         Some((_, zs)) => zs,
         None => ds.iter().map(|_| zmin.max(1)).collect(),
     };
-    let (sd, sz): (f64, f64) = ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| (a + d, b + f * f64::from(*z)));
+    let (sd, sz): (f64, f64) = ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| {
+        (a + d, b + f * f64::from(*z))
+    });
     (if sz > 0.0 { sd / sz } else { 1.0 }, zs, false)
 }
 
@@ -768,7 +908,11 @@ pub const AUTO_TEETH: u32 = 17;
 /// with a note (profile shift clears their undercut); failing that, the exact module of `zmin`
 /// teeth on the smallest gear, with a note.
 pub fn auto_module(ds: &[(f64, f64)], zmin: u32) -> (f64, Vec<u32>, Option<String>) {
-    let counts = |m: f64| -> Vec<u32> { ds.iter().map(|(d, f)| (d / (m * f)).round().clamp(0.0, 1e6) as u32).collect() };
+    let counts = |m: f64| -> Vec<u32> {
+        ds.iter()
+            .map(|(d, f)| (d / (m * f)).round().clamp(0.0, 1e6) as u32)
+            .collect()
+    };
     let fewest = |zs: &[u32]| zs.iter().copied().min().unwrap_or(u32::MAX);
     for &m in MODULES.iter().rev() {
         let zs = counts(m);
@@ -792,8 +936,19 @@ pub fn auto_module(ds: &[(f64, f64)], zmin: u32) -> (f64, Vec<u32>, Option<Strin
         }
     }
     let small = ds.iter().map(|(d, f)| d / f).fold(f64::INFINITY, f64::min);
-    let m = if small.is_finite() && small > 0.0 { small / f64::from(zmin) } else { 1.0 };
-    (m, counts(m), Some(format!("too small for a standard module: module {} gives the smallest gear {zmin} teeth", num(m))))
+    let m = if small.is_finite() && small > 0.0 {
+        small / f64::from(zmin)
+    } else {
+        1.0
+    };
+    (
+        m,
+        counts(m),
+        Some(format!(
+            "too small for a standard module: module {} gives the smallest gear {zmin} teeth",
+            num(m)
+        )),
+    )
 }
 
 /// The profile-shift limits of an external involute gear `g` (its own shift ignored):
@@ -808,7 +963,11 @@ pub fn shift_limits(g: &Involute) -> (f64, f64, f64) {
     // (= z·sin²αt / 2cos β); the practical limit ha − 1.2·k.
     let ha = g.rack.addendum;
     let fewest = Involute { shift: 0.0, ..*g }.min_teeth_no_undercut();
-    let k = if fewest > 0.0 { ha * g.z() / fewest } else { f64::INFINITY };
+    let k = if fewest > 0.0 {
+        ha * g.z() / fewest
+    } else {
+        f64::INFINITY
+    };
     let lo = (ha - 1.2 * k).min(0.0);
     let land = |x: f64| {
         let h = Involute { shift: x, ..*g };
@@ -875,8 +1034,13 @@ pub enum ShiftFail {
 /// split of a pair's shift sum does (`x1 ≥ (z_min − z1)/z_min` for the smaller gear, its mate
 /// the rest): an even split would leave a small pinion undercut that its mate could have spared.
 /// Where no free shift keeps them all clear (and their tips whole), within the practical limits.
-fn choose_shifts(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)]) -> Result<Vec<f64>, ShiftFail> {
-    choose_shifts_within(gears, ring, lin, true).or_else(|_| choose_shifts_within(gears, ring, lin, false))
+fn choose_shifts(
+    gears: &[Involute],
+    ring: &[bool],
+    lin: &[(f64, f64)],
+) -> Result<Vec<f64>, ShiftFail> {
+    choose_shifts_within(gears, ring, lin, true)
+        .or_else(|_| choose_shifts_within(gears, ring, lin, false))
 }
 
 /// A pair's shift sum split between external gears `g1` and `g2` (their own shifts ignored) as
@@ -891,7 +1055,12 @@ pub(crate) fn split_shift(g1: &Involute, g2: &Involute, sum: f64) -> (f64, f64) 
 
 /// [`choose_shifts`] with each gear's lowest shift its preferred one (`clear`: clear of
 /// undercut) or its practical limit.
-fn choose_shifts_within(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)], clear: bool) -> Result<Vec<f64>, ShiftFail> {
+fn choose_shifts_within(
+    gears: &[Involute],
+    ring: &[bool],
+    lin: &[(f64, f64)],
+    clear: bool,
+) -> Result<Vec<f64>, ShiftFail> {
     let (mut sum, mut den) = (0.0, 0.0);
     let mut lo: (f64, (usize, bool)) = (f64::NEG_INFINITY, (0, true));
     let mut hi: (f64, (usize, bool)) = (f64::INFINITY, (0, false));
@@ -903,20 +1072,34 @@ fn choose_shifts_within(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)], c
         }
         let (l, u, pref) = shift_limits(g);
         // (Clear: a hair over the shift that just clears it, so no rounding leaves it undercut.)
-        let l = if clear && pref > 0.0 { (pref + 1e-6).min(u) } else { l };
+        let l = if clear && pref > 0.0 {
+            (pref + 1e-6).min(u)
+        } else {
+            l
+        };
         sum += s * (pref - a);
         den += s * s;
         if s == 0.0 {
             if a < l - 1e-9 {
-                return Err(ShiftFail::Limits { low: (k, true), high: (k, true) });
+                return Err(ShiftFail::Limits {
+                    low: (k, true),
+                    high: (k, true),
+                });
             }
             if a > u + 1e-9 {
-                return Err(ShiftFail::Limits { low: (k, false), high: (k, false) });
+                return Err(ShiftFail::Limits {
+                    low: (k, false),
+                    high: (k, false),
+                });
             }
             continue;
         }
         // l ≤ a + s·t ≤ u.
-        let (from, to, from_cut) = if s > 0.0 { ((l - a) / s, (u - a) / s, true) } else { ((u - a) / s, (l - a) / s, false) };
+        let (from, to, from_cut) = if s > 0.0 {
+            ((l - a) / s, (u - a) / s, true)
+        } else {
+            ((u - a) / s, (l - a) / s, false)
+        };
         if from > lo.0 {
             lo = (from, (k, from_cut));
         }
@@ -924,13 +1107,20 @@ fn choose_shifts_within(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)], c
             hi = (to, (k, !from_cut));
         }
     }
-    let want = if den > 0.0 && sum.is_finite() { sum / den } else { 0.0 };
+    let want = if den > 0.0 && sum.is_finite() {
+        sum / den
+    } else {
+        0.0
+    };
     let t = if lo.0 <= hi.0 {
         want.max(lo.0).min(hi.0)
     } else if lo.0 - hi.0 <= 1e-9 {
         0.5 * (lo.0 + hi.0)
     } else {
-        return Err(ShiftFail::Limits { low: lo.1, high: hi.1 });
+        return Err(ShiftFail::Limits {
+            low: lo.1,
+            high: hi.1,
+        });
     };
     Ok(lin.iter().map(|(a, s)| a + s * t).collect())
 }
@@ -940,7 +1130,11 @@ fn choose_shifts_within(gears: &[Involute], ring: &[bool], lin: &[(f64, f64)], c
 /// distance is held exactly (outside: the shift sum, from the operating pressure angle; inside a
 /// ring: the ring's shift less the gear's); the one shift left free is chosen by
 /// [`choose_shifts`]. A group of one gear keeps no shift.
-pub fn group_shifts(gears: &[Involute], ring: &[bool], meshes: &[GroupMesh]) -> Result<Vec<f64>, ShiftFail> {
+pub fn group_shifts(
+    gears: &[Involute],
+    ring: &[bool],
+    meshes: &[GroupMesh],
+) -> Result<Vec<f64>, ShiftFail> {
     let n = gears.len();
     if n <= 1 {
         return Ok(vec![0.0; n]);
@@ -965,9 +1159,18 @@ pub fn group_shifts(gears: &[Involute], ring: &[bool], meshes: &[GroupMesh]) -> 
                 continue;
             }
             // Both ends are `i` and `j`, gears of the group.
-            let (Some(ga), Some(gb), Some(gi), Some(gj)) = (at0(m.a), at0(m.b), at0(i), at0(j)) else { continue };
+            let (Some(ga), Some(gb), Some(gi), Some(gj)) = (at0(m.a), at0(m.b), at0(i), at0(j))
+            else {
+                continue;
+            };
             let next = if m.internal {
-                crate::gear::plan::ring_shift_for_center(&ga, &gb, m.dist).map(|d| if j == m.b { (ai + d, si) } else { (ai - d, si) })
+                crate::gear::plan::ring_shift_for_center(&ga, &gb, m.dist).map(|d| {
+                    if j == m.b {
+                        (ai + d, si)
+                    } else {
+                        (ai - d, si)
+                    }
+                })
             } else {
                 shift_sum_for_center(&gi, &gj, m.dist).map(|sum| (sum - ai, -si))
             };
@@ -999,18 +1202,41 @@ fn and_list(items: &[String]) -> String {
 /// `zs` teeth (gears of drawn Ø and factor `ds`, named by `name`): up to three standard modules
 /// nearest `m` giving every gear 8 or more teeth (the counts nearest its diameter), then up to
 /// three single gears a tooth more or fewer at `m`, each one `works`.
-fn other_sizes(ds: &[(f64, f64)], m: f64, zs: &[u32], name: &dyn Fn(usize) -> String, works: &dyn Fn(f64, &[u32]) -> bool) -> Vec<String> {
+fn other_sizes(
+    ds: &[(f64, f64)],
+    m: f64,
+    zs: &[u32],
+    name: &dyn Fn(usize) -> String,
+    works: &dyn Fn(f64, &[u32]) -> bool,
+) -> Vec<String> {
     let mut ideas = Vec::new();
-    let mut cands: Vec<f64> = MODULES.iter().chain(MODULES_2.iter()).copied().filter(|x| (x - m).abs() > 1e-9 * m).collect();
-    cands.sort_by(|a, b| det::ln(a / m).abs().total_cmp(&det::ln(b / m).abs()).then(b.total_cmp(a)));
+    let mut cands: Vec<f64> = MODULES
+        .iter()
+        .chain(MODULES_2.iter())
+        .copied()
+        .filter(|x| (x - m).abs() > 1e-9 * m)
+        .collect();
+    cands.sort_by(|a, b| {
+        det::ln(a / m)
+            .abs()
+            .total_cmp(&det::ln(b / m).abs())
+            .then(b.total_cmp(a))
+    });
     let mut found = 0;
     for mm in cands {
         if found == 3 {
             break;
         }
-        let zz: Vec<u32> = ds.iter().map(|(d, f)| (d / (mm * f)).round().clamp(0.0, 1e6) as u32).collect();
+        let zz: Vec<u32> = ds
+            .iter()
+            .map(|(d, f)| (d / (mm * f)).round().clamp(0.0, 1e6) as u32)
+            .collect();
         if zz.iter().all(|z| *z >= 8) && works(mm, &zz) {
-            let list: Vec<String> = zz.iter().enumerate().map(|(k, z)| format!("{} z{z}", name(k))).collect();
+            let list: Vec<String> = zz
+                .iter()
+                .enumerate()
+                .map(|(k, z)| format!("{} z{z}", name(k)))
+                .collect();
             ideas.push(format!("module {} ({})", num(mm), list.join(", ")));
             found += 1;
         }
@@ -1028,7 +1254,11 @@ fn other_sizes(ds: &[(f64, f64)], m: f64, zs: &[u32], name: &dyn Fn(usize) -> St
             if works(m, &zz) {
                 // Or the drawing made to fit: the circle that gives that count at this module.
                 let d = ds.get(k).map_or(0.0, |(_, f)| m * f64::from(z) * f);
-                ideas.push(format!("{} with {z} teeth (or draw it Ø{})", name(k), num(d)));
+                ideas.push(format!(
+                    "{} with {z} teeth (or draw it Ø{})",
+                    name(k),
+                    num(d)
+                ));
                 found += 1;
             }
         }
@@ -1038,15 +1268,36 @@ fn other_sizes(ds: &[(f64, f64)], m: f64, zs: &[u32], name: &dyn Fn(usize) -> St
 
 /// The refusal when no shifts hold `what` (e.g. "the drawn centre distances"): why, and `ideas`
 /// ([`other_sizes`]).
-fn shift_refusal(why: ShiftFail, name: &dyn Fn(usize) -> String, zs: &[u32], m: f64, what: &str, ideas: &[String]) -> String {
-    let counts: Vec<String> = zs.iter().enumerate().map(|(k, z)| format!("{} z{z}", name(k))).collect();
+fn shift_refusal(
+    why: ShiftFail,
+    name: &dyn Fn(usize) -> String,
+    zs: &[u32],
+    m: f64,
+    what: &str,
+    ideas: &[String],
+) -> String {
+    let counts: Vec<String> = zs
+        .iter()
+        .enumerate()
+        .map(|(k, z)| format!("{} z{z}", name(k)))
+        .collect();
     let text = match why {
         ShiftFail::Unreachable(a, b) => {
-            format!("no profile shift puts {} and {} at {what} ({} at module {})", name(a), name(b), and_list(&counts), num(m))
+            format!(
+                "no profile shift puts {} and {} at {what} ({} at module {})",
+                name(a),
+                name(b),
+                and_list(&counts),
+                num(m)
+            )
         }
         ShiftFail::Limits { low, high } => {
             let says = |(k, cut): (usize, bool)| {
-                if cut { format!("{} would be undercut", name(k)) } else { format!("{}'s tips would come to a point", name(k)) }
+                if cut {
+                    format!("{} would be undercut", name(k))
+                } else {
+                    format!("{}'s tips would come to a point", name(k))
+                }
             };
             let mut list = vec![says(low)];
             if high != low {
@@ -1076,7 +1327,11 @@ pub struct StageGear {
 impl StageGear {
     /// A gear of drawn pitch Ø `d`, straight teeth (factor 1), its teeth left to the module.
     pub fn of(d: f64) -> StageGear {
-        StageGear { d, factor: 1.0, teeth: None }
+        StageGear {
+            d,
+            factor: 1.0,
+            teeth: None,
+        }
     }
 }
 
@@ -1115,15 +1370,32 @@ pub struct StageSize {
 ///   (virtual teeth z / cos δ).
 /// - Hypoid, face gear `[ring or face gear]`: likewise the drawn Ø kept (module = Ø ÷ rounded
 ///   teeth); the pinion's size is the settings'; no shift.
-pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &Spec) -> Result<StageSize, String> {
+pub fn size_stage(
+    kind: Kind,
+    gears: &[StageGear],
+    module: Option<f64>,
+    base: &Spec,
+) -> Result<StageSize, String> {
     let need = match kind {
-        Kind::Pair | Kind::Spur | Kind::Helical | Kind::Herringbone | Kind::Internal | Kind::Worm | Kind::CrossedHelical => 2,
+        Kind::Pair
+        | Kind::Spur
+        | Kind::Helical
+        | Kind::Herringbone
+        | Kind::Internal
+        | Kind::Worm
+        | Kind::CrossedHelical => 2,
         _ => 1,
     };
     if gears.len() < need {
-        return Err(format!("a {} stage needs {need} drawn gears", kind.label().to_lowercase()));
+        return Err(format!(
+            "a {} stage needs {need} drawn gears",
+            kind.label().to_lowercase()
+        ));
     }
-    if gears.iter().any(|g| !(g.d > 0.0 && g.d.is_finite() && g.factor >= 1.0 && g.factor.is_finite())) {
+    if gears
+        .iter()
+        .any(|g| !(g.d > 0.0 && g.d.is_finite() && g.factor >= 1.0 && g.factor.is_finite()))
+    {
         return Err("each gear needs a drawn pitch Ø greater than 0".into());
     }
     // The gears the module sizes: a worm's own Ø is free.
@@ -1133,7 +1405,11 @@ pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &S
     };
     let ds: Vec<(f64, f64)> = sized.iter().map(|g| (g.d, g.factor)).collect();
     let mut notes = Vec::new();
-    let by_teeth = sized.iter().find_map(|g| g.teeth.filter(|z| *z > 0).map(|z| g.d / (g.factor * f64::from(z))));
+    let by_teeth = sized.iter().find_map(|g| {
+        g.teeth
+            .filter(|z| *z > 0)
+            .map(|z| g.d / (g.factor * f64::from(z)))
+    });
     let m = if let Some(m) = module.filter(|m| *m > 0.0 && m.is_finite()).or(by_teeth) {
         m
     } else {
@@ -1141,8 +1417,14 @@ pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &S
         notes.extend(note);
         m
     };
-    let zs: Vec<u32> =
-        sized.iter().map(|g| g.teeth.filter(|z| *z > 0).unwrap_or_else(|| (g.d / (m * g.factor)).round().clamp(3.0, 1e6) as u32)).collect();
+    let zs: Vec<u32> = sized
+        .iter()
+        .map(|g| {
+            g.teeth
+                .filter(|z| *z > 0)
+                .unwrap_or_else(|| (g.d / (m * g.factor)).round().clamp(3.0, 1e6) as u32)
+        })
+        .collect();
     match stage_at(kind, gears, m, &zs, base, &mut notes) {
         Ok(mut s) => {
             s.notes.splice(0..0, notes);
@@ -1150,34 +1432,74 @@ pub fn size_stage(kind: Kind, gears: &[StageGear], module: Option<f64>, base: &S
         }
         Err(why) => {
             let name = |k: usize| format!("gear {}", k + 1);
-            let ideas = other_sizes(&ds, m, &zs, &name, &|mm, zz| stage_at(kind, gears, mm, zz, base, &mut Vec::new()).is_ok());
-            let what = if matches!(kind, Kind::Rack) { "the drawn pitch line" } else { "the drawn centre distance" };
+            let ideas = other_sizes(&ds, m, &zs, &name, &|mm, zz| {
+                stage_at(kind, gears, mm, zz, base, &mut Vec::new()).is_ok()
+            });
+            let what = if matches!(kind, Kind::Rack) {
+                "the drawn pitch line"
+            } else {
+                "the drawn centre distance"
+            };
             Err(shift_refusal(why, &name, &zs, m, what, &ideas))
         }
     }
 }
 
 /// [`size_stage`] at module `m` with teeth `zs` (one per gear the module sizes).
-fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, notes: &mut Vec<String>) -> Result<StageSize, ShiftFail> {
+fn stage_at(
+    kind: Kind,
+    gears: &[StageGear],
+    m: f64,
+    zs: &[u32],
+    base: &Spec,
+    notes: &mut Vec<String>,
+) -> Result<StageSize, ShiftFail> {
     let helix_of = |f: f64| det::acos((1.0 / f).clamp(-1.0, 1.0)).to_degrees();
-    let inv = |m: f64, z: u32, f: f64| Spec { module: m, train: None, ..base.clone() }.involute(z.max(3), 0.0, helix_of(f));
+    let inv = |m: f64, z: u32, f: f64| {
+        Spec {
+            module: m,
+            train: None,
+            ..base.clone()
+        }
+        .involute(z.max(3), 0.0, helix_of(f))
+    };
     let built = |g: &StageGear, z: u32| m * g.factor * f64::from(z);
     // [`size_stage`] passes every gear the stage needs; a short list is refused, not read past.
     let missing = ShiftFail::Unreachable(0, 1);
-    let (Some(g0), Some(&z0)) = (gears.first(), zs.first()) else { return Err(missing) };
+    let (Some(g0), Some(&z0)) = (gears.first(), zs.first()) else {
+        return Err(missing);
+    };
     let second = || match (gears.get(1), zs.get(1)) {
         (Some(g), Some(&z)) => Ok((g, z)),
         _ => Err(missing),
     };
-    let mut out = StageSize { module: m, teeth: zs.to_vec(), ..StageSize::default() };
+    let mut out = StageSize {
+        module: m,
+        teeth: zs.to_vec(),
+        ..StageSize::default()
+    };
     match kind {
         Kind::Pair | Kind::Spur | Kind::Helical | Kind::Herringbone | Kind::Internal => {
             let (g1, z1) = second()?;
             let internal = kind == Kind::Internal;
             // Internal: gear 1 is the ring, gear 2 inside it (the mesh's `b` is the ring).
             let (a, b) = (inv(m, z0, g0.factor), inv(m, z1, g1.factor));
-            let (gs, ring, dist) = if internal { ([b, a], [false, true], (g0.d - g1.d) / 2.0) } else { ([a, b], [false, false], (g0.d + g1.d) / 2.0) };
-            let mut xs = group_shifts(&gs, &ring, &[GroupMesh { a: 0, b: 1, internal, dist }]).map_err(|e| if internal { swap(e) } else { e })?;
+            let (gs, ring, dist) = if internal {
+                ([b, a], [false, true], (g0.d - g1.d) / 2.0)
+            } else {
+                ([a, b], [false, false], (g0.d + g1.d) / 2.0)
+            };
+            let mut xs = group_shifts(
+                &gs,
+                &ring,
+                &[GroupMesh {
+                    a: 0,
+                    b: 1,
+                    internal,
+                    dist,
+                }],
+            )
+            .map_err(|e| if internal { swap(e) } else { e })?;
             if internal {
                 if let [x0, x1] = xs.as_mut_slice() {
                     std::mem::swap(x0, x1);
@@ -1197,7 +1519,8 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
             let mut xs = choose_shifts(&[inv(m, z0, 1.0)], &[false], &[(x, 0.0)])?;
             xs.push(0.0);
             out.shift = xs;
-            out.teeth.push(worm.teeth.filter(|z| *z > 0).unwrap_or(base.starts.max(1)));
+            out.teeth
+                .push(worm.teeth.filter(|z| *z > 0).unwrap_or(base.starts.max(1)));
             out.pitch_diameter = vec![built(g0, z0), worm.d];
         }
         Kind::CrossedHelical => {
@@ -1218,8 +1541,14 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
                 ));
             }
             let z2 = match gears.get(1) {
-                Some(g) => g.teeth.filter(|z| *z > 0).unwrap_or_else(|| (g.d / me).round().clamp(3.0, 1e6) as u32),
-                None => ((f64::from(z1) * f64::from(base.teeth2.max(1)) / f64::from(base.teeth.max(1))).round() as u32).max(3),
+                Some(g) => g
+                    .teeth
+                    .filter(|z| *z > 0)
+                    .unwrap_or_else(|| (g.d / me).round().clamp(3.0, 1e6) as u32),
+                None => ((f64::from(z1) * f64::from(base.teeth2.max(1))
+                    / f64::from(base.teeth.max(1)))
+                .round() as u32)
+                    .max(3),
             };
             if let Some(g) = gears.get(1) {
                 if (me * f64::from(z2) - g.d).abs() > 1e-6 {
@@ -1235,7 +1564,10 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
             let sigma = base.shaft_angle.to_radians();
             let u = f64::from(z2) / f64::from(z1);
             let d1 = det::atan2(det::sin(sigma), u + det::cos(sigma));
-            let virt = |z: u32, delta: f64| Involute { virtual_teeth: f64::from(z) / det::cos(delta).abs().max(1e-6), ..inv(me, z, 1.0) };
+            let virt = |z: u32, delta: f64| Involute {
+                virtual_teeth: f64::from(z) / det::cos(delta).abs().max(1e-6),
+                ..inv(me, z, 1.0)
+            };
             let gs = [virt(z1, d1), virt(z2, sigma - d1)];
             out.module = me;
             out.teeth = vec![z1, z2];
@@ -1246,7 +1578,11 @@ fn stage_at(kind: Kind, gears: &[StageGear], m: f64, zs: &[u32], base: &Spec, no
             // Hypoid, face gear and the rest: the drawn Ø kept with the rounded teeth.
             let me = g0.d / f64::from(z0);
             if (me - m).abs() > 1e-9 * m {
-                notes.push(format!("module {} keeps the drawn pitch Ø{} with {z0} teeth", num(me), num(g0.d)));
+                notes.push(format!(
+                    "module {} keeps the drawn pitch Ø{} with {z0} teeth",
+                    num(me),
+                    num(g0.d)
+                ));
             }
             out.module = me;
             out.shift = vec![0.0];
@@ -1261,7 +1597,10 @@ fn swap(e: ShiftFail) -> ShiftFail {
     let o = |k: usize| 1 - k.min(1);
     match e {
         ShiftFail::Unreachable(a, b) => ShiftFail::Unreachable(o(a), o(b)),
-        ShiftFail::Limits { low, high } => ShiftFail::Limits { low: (o(low.0), low.1), high: (o(high.0), high.1) },
+        ShiftFail::Limits { low, high } => ShiftFail::Limits {
+            low: (o(low.0), low.1),
+            high: (o(high.0), high.1),
+        },
     }
 }
 
@@ -1276,10 +1615,19 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
     s.kind = m.kind;
     let mut notes = m.notes.clone();
     let inv_cos = |deg: f64| 1.0 / det::cos(deg.to_radians()).max(1e-6);
-    let helix = |k: Kind| if matches!(k, Kind::Spur) { 1.0 } else { inv_cos(s.helix) };
+    let helix = |k: Kind| {
+        if matches!(k, Kind::Spur) {
+            1.0
+        } else {
+            inv_cos(s.helix)
+        }
+    };
     let mut exact = |std: bool, m: f64| {
         if !std {
-            notes.push(format!("no standard module gives these diameters: module {} gives them exactly", num(m)));
+            notes.push(format!(
+                "no standard module gives these diameters: module {} gives them exactly",
+                num(m)
+            ));
         }
     };
     let ratio = f64::from(base.teeth2.max(1)) / f64::from(base.teeth.max(1));
@@ -1290,8 +1638,15 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
             (s.module, s.teeth) = (md, nth(&z, 0));
         }
         Kind::Pair | Kind::Cycloidal => {
-            let f = if m.kind == Kind::Pair { helix(Kind::Pair) } else { 1.0 };
-            let (md, z, std) = fit_module(&[(m.d1, f), (m.d2, f)], if m.kind == Kind::Cycloidal { 6 } else { 8 });
+            let f = if m.kind == Kind::Pair {
+                helix(Kind::Pair)
+            } else {
+                1.0
+            };
+            let (md, z, std) = fit_module(
+                &[(m.d1, f), (m.d2, f)],
+                if m.kind == Kind::Cycloidal { 6 } else { 8 },
+            );
             exact(std, md);
             (s.module, s.teeth, s.teeth2) = (md, nth(&z, 0), nth(&z, 1));
             s.center_distance = 0.0;
@@ -1303,7 +1658,11 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
                 crate::gear::pulley::belt_by_id(s.belt).map_or(2.0, |b| b.pitch)
             };
             let teeth = |d: f64| -> u32 {
-                let z = if m.kind == Kind::Sprocket { PI / det::asin((pitch / d).clamp(-1.0, 1.0)) } else { PI * d / pitch };
+                let z = if m.kind == Kind::Sprocket {
+                    PI / det::asin((pitch / d).clamp(-1.0, 1.0))
+                } else {
+                    PI * d / pitch
+                };
                 z.round().clamp(6.0, 400.0) as u32
             };
             s.teeth = teeth(m.d1);
@@ -1340,7 +1699,9 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
             exact(std, md);
             s.module = md;
             s.teeth2 = nth(&z, 0);
-            s.teeth = ((f64::from(nth(&z, 0)) / ratio.max(1.0)).round() as u32).max(6).min(nth(&z, 0).saturating_sub(2).max(6));
+            s.teeth = ((f64::from(nth(&z, 0)) / ratio.max(1.0)).round() as u32)
+                .max(6)
+                .min(nth(&z, 0).saturating_sub(2).max(6));
             s.shaft_angle = 90.0;
         }
         Kind::Hypoid => {
@@ -1349,7 +1710,11 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
         }
         Kind::CrossedHelical => {
             let sigma = s.shaft_angle;
-            let b1 = if s.helix > 0.0 && s.helix < sigma { s.helix } else { sigma / 2.0 };
+            let b1 = if s.helix > 0.0 && s.helix < sigma {
+                s.helix
+            } else {
+                sigma / 2.0
+            };
             if m.d2 <= 0.0 {
                 return Err("shaft 2 must miss gear 1's circle for crossed helicals".into());
             }
@@ -1386,13 +1751,21 @@ pub fn spec_for(m: &Measured, base: &Spec) -> Result<(Spec, Vec<String>), String
 /// width, helix, the shaft angle a single sketch can't show, a bevel's sizes, …) with what the
 /// drawing gives laid over them, as one size driver and a ratio where the drawing has two sizes
 /// (giving every drawn size would over-constrain [`crate::gear::simple::solve`]).
-pub fn simple_of(m: &Measured, settings: &crate::gear::simple::Simple) -> crate::gear::simple::Simple {
+pub fn simple_of(
+    m: &Measured,
+    settings: &crate::gear::simple::Simple,
+) -> crate::gear::simple::Simple {
     let mut s = settings.clone();
     s.kind = Some(m.kind);
     let d = |v: f64| (v > 0.0).then_some(v);
     match m.kind {
         Kind::Pair => {
-            (s.pitch_diameter, s.ratio, s.center_distance, s.pitch_diameter2) = (d(m.d1), Some(m.d2 / m.d1), None, None);
+            (
+                s.pitch_diameter,
+                s.ratio,
+                s.center_distance,
+                s.pitch_diameter2,
+            ) = (d(m.d1), Some(m.d2 / m.d1), None, None);
         }
         Kind::Cycloidal => {
             (s.pitch_diameter, s.ratio, s.center_distance) = (d(m.d1), Some(m.d1 / m.d2), None);
@@ -1408,7 +1781,12 @@ pub fn simple_of(m: &Measured, settings: &crate::gear::simple::Simple) -> crate:
         }
         Kind::Planetary => {
             // Sun and ring drawn: the ratio with the ring fixed is 1 + ring ÷ sun.
-            (s.pitch_diameter, s.ratio, s.ring_diameter, s.pitch_diameter2) = (d(m.d1), Some(1.0 + m.d3 / m.d1), None, None);
+            (
+                s.pitch_diameter,
+                s.ratio,
+                s.ring_diameter,
+                s.pitch_diameter2,
+            ) = (d(m.d1), Some(1.0 + m.d3 / m.d1), None, None);
         }
         Kind::Rack => {
             s.pitch_diameter = d(m.d1);
@@ -1433,7 +1811,12 @@ pub fn simple_of(m: &Measured, settings: &crate::gear::simple::Simple) -> crate:
         }
         Kind::CrossedHelical => {
             // Gear 2's size is what the drawn offset leaves beyond gear 1's circle.
-            (s.pitch_diameter, s.pitch_diameter2, s.center_distance, s.ratio) = (d(m.d1), d(m.d2), Some(m.offset), None);
+            (
+                s.pitch_diameter,
+                s.pitch_diameter2,
+                s.center_distance,
+                s.ratio,
+            ) = (d(m.d1), d(m.d2), Some(m.offset), None);
         }
         _ => s.pitch_diameter = d(m.d1),
     }
@@ -1527,11 +1910,18 @@ pub fn read(style: Option<Kind>, d: &Drawn) -> Result<Reading, String> {
     let mode = |k: Kind| -> Result<Reading, String> {
         let picks = auto_picks(k, d);
         let measured = measure(k, d, &picks)?;
-        Ok(Reading::Mode { kind: k, picks, measured })
+        Ok(Reading::Mode {
+            kind: k,
+            picks,
+            measured,
+        })
     };
     if let Some(k) = style.filter(|k| !is_style(*k)) {
         if !sketched(k) {
-            return Err(format!("a {} is not drawn from a sketch: give its numbers instead", k.label()));
+            return Err(format!(
+                "a {} is not drawn from a sketch: give its numbers instead",
+                k.label()
+            ));
         }
         return mode(k);
     }
@@ -1576,9 +1966,15 @@ pub fn read(style: Option<Kind>, d: &Drawn) -> Result<Reading, String> {
     match nc {
         0 => Err("draw the gears' pitch circles (or shaft lines)".into()),
         1 => mode(style),
-        2 if matches!(d.circles.as_slice(), [a, b] if touch(a, b) == Touch::External) => mode(Kind::Pair),
-        3 if measure(Kind::Planetary, d, &auto_picks(Kind::Planetary, d)).is_ok() => mode(Kind::Planetary),
-        _ => Ok(Reading::Train { circles: (0..nc).collect() }),
+        2 if matches!(d.circles.as_slice(), [a, b] if touch(a, b) == Touch::External) => {
+            mode(Kind::Pair)
+        }
+        3 if measure(Kind::Planetary, d, &auto_picks(Kind::Planetary, d)).is_ok() => {
+            mode(Kind::Planetary)
+        }
+        _ => Ok(Reading::Train {
+            circles: (0..nc).collect(),
+        }),
     }
 }
 
@@ -1586,9 +1982,18 @@ pub fn read(style: Option<Kind>, d: &Drawn) -> Result<Reading, String> {
 /// order given: what [`read`] reads when only some of the sketch is picked.
 pub fn subset(d: &Drawn, points: &[usize], circles: &[usize], lines: &[usize]) -> Drawn {
     Drawn {
-        points: points.iter().filter_map(|i| d.points.get(*i).copied()).collect(),
-        circles: circles.iter().filter_map(|i| d.circles.get(*i).copied()).collect(),
-        lines: lines.iter().filter_map(|i| d.lines.get(*i).copied()).collect(),
+        points: points
+            .iter()
+            .filter_map(|i| d.points.get(*i).copied())
+            .collect(),
+        circles: circles
+            .iter()
+            .filter_map(|i| d.circles.get(*i).copied())
+            .collect(),
+        lines: lines
+            .iter()
+            .filter_map(|i| d.lines.get(*i).copied())
+            .collect(),
     }
 }
 
@@ -1598,7 +2003,11 @@ pub fn subset(d: &Drawn, points: &[usize], circles: &[usize], lines: &[usize]) -
 pub fn train_placement(origin: V2, frame: &Frame, turn: [f64; 3]) -> Frame {
     let o = [origin.x, origin.y, 0.0];
     let r = |v: [f64; 3]| rotate(v, turn);
-    frame.compose(&Frame { origin: sub3(o, r(o)), x: r([1.0, 0.0, 0.0]), z: r([0.0, 0.0, 1.0]) })
+    frame.compose(&Frame {
+        origin: sub3(o, r(o)),
+        x: r([1.0, 0.0, 0.0]),
+        z: r([0.0, 0.0, 1.0]),
+    })
 }
 
 /// `text` with the gears it names by number ("gear 3", "gears 2 and 3") named by `name` (from
@@ -1621,13 +2030,15 @@ pub fn rename_gears(text: &str, name: &dyn Fn(usize) -> String) -> String {
                 out.push(format!("{bracket}{}{rest}", name(g)));
                 k += 2;
             }
-            ("gears", Some((g, rest))) if rest.is_empty() && words.get(k + 2) == Some(&"and") => if let Some((h, rest2)) = words.get(k + 3).and_then(|n| digits(n)) {
-                out.push(format!("{} and {}{rest2}", name(g), name(h)));
-                k += 4;
-            } else {
-                out.push(w.to_string());
-                k += 1;
-            },
+            ("gears", Some((g, rest))) if rest.is_empty() && words.get(k + 2) == Some(&"and") => {
+                if let Some((h, rest2)) = words.get(k + 3).and_then(|n| digits(n)) {
+                    out.push(format!("{} and {}{rest2}", name(g), name(h)));
+                    k += 4;
+                } else {
+                    out.push(w.to_string());
+                    k += 1;
+                }
+            }
             _ => {
                 out.push(w.to_string());
                 k += 1;
@@ -1738,10 +2149,18 @@ pub struct Sized {
 /// `settings` gives the face width (default 10 modules; a member's own wins), helix angle
 /// (default `base`'s, or 20° for helical teeth), gear 1's hand (`left_hand`), the module and
 /// `exact`.
-pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::simple::Simple, base: &Spec) -> Sized {
+pub fn size_train(
+    circles: &[TrainCircle],
+    style: Kind,
+    settings: &crate::gear::simple::Simple,
+    base: &Spec,
+) -> Sized {
     use crate::gear::plan::{LinkKind, SetMember, Train, TrainGear, TrainLink};
     let n = circles.len();
-    let mut out = Sized { errors: vec![None; n], ..Sized::default() };
+    let mut out = Sized {
+        errors: vec![None; n],
+        ..Sized::default()
+    };
     let whole = |out: &mut Sized, e: String| {
         out.error = Some(e);
     };
@@ -1750,15 +2169,30 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         return out;
     }
     if n > crate::gear::plan::train::MAX_GEARS {
-        whole(&mut out, format!("a gear train takes {} gears at most", crate::gear::plan::train::MAX_GEARS));
+        whole(
+            &mut out,
+            format!(
+                "a gear train takes {} gears at most",
+                crate::gear::plan::train::MAX_GEARS
+            ),
+        );
         return out;
     }
     if !is_style(style) {
-        whole(&mut out, format!("a gear train's teeth are spur, helical or herringbone, not {}", style.label().to_lowercase()));
+        whole(
+            &mut out,
+            format!(
+                "a gear train's teeth are spur, helical or herringbone, not {}",
+                style.label().to_lowercase()
+            ),
+        );
         return out;
     }
     // Every gear index below is under `n`; past it a gear would read as a bare circle of radius 0.
-    let none = TrainCircle::of(Circle { c: V2::ZERO, r: 0.0 });
+    let none = TrainCircle::of(Circle {
+        c: V2::ZERO,
+        r: 0.0,
+    });
     let tc = |i: usize| circles.get(i).copied().unwrap_or(none);
     let cr = |i: usize| tc(i).circle;
     let mut err: Vec<Option<String>> = vec![None; n];
@@ -1771,8 +2205,13 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     };
     for (i, t) in circles.iter().enumerate() {
         let k = t.circle;
-        if !(k.r > 0.0 && k.r.is_finite() && k.c.is_finite()) || t.z.is_some_and(|z| !z.is_finite()) {
-            fail(&mut err, i, format!("gear {}: its circle needs a radius greater than 0", i + 1));
+        if !(k.r > 0.0 && k.r.is_finite() && k.c.is_finite()) || t.z.is_some_and(|z| !z.is_finite())
+        {
+            fail(
+                &mut err,
+                i,
+                format!("gear {}: its circle needs a radius greater than 0", i + 1),
+            );
         }
     }
     let three_d = circles.iter().any(|t| t.z.is_some());
@@ -1793,7 +2232,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             match touch(&a, &b) {
                 Touch::Concentric if level(i, j) && (three_d || near(a.r, b.r, a.r.min(b.r))) => {
                     let e = if near(a.r, b.r, a.r.min(b.r)) {
-                        format!("gears {} and {}: their circles are the same circle", i + 1, j + 1)
+                        format!(
+                            "gears {} and {}: their circles are the same circle",
+                            i + 1,
+                            j + 1
+                        )
                     } else {
                         format!(
                             "gears {} and {} are concentric in one plane: draw one further along the shaft (gears on one shaft are a cluster)",
@@ -1804,12 +2247,24 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                     fail(&mut err, i, e.clone());
                     fail(&mut err, j, e);
                 }
-                Touch::Concentric => links.push(TrainLink { a: i, b: j, kind: LinkKind::Compound }),
+                Touch::Concentric => links.push(TrainLink {
+                    a: i,
+                    b: j,
+                    kind: LinkKind::Compound,
+                }),
                 _ if !level(i, j) => {}
-                Touch::External => links.push(TrainLink { a: i, b: j, kind: LinkKind::External }),
+                Touch::External => links.push(TrainLink {
+                    a: i,
+                    b: j,
+                    kind: LinkKind::External,
+                }),
                 Touch::Internal => {
                     let (inner, ring) = if a.r < b.r { (i, j) } else { (j, i) };
-                    links.push(TrainLink { a: inner, b: ring, kind: LinkKind::Internal });
+                    links.push(TrainLink {
+                        a: inner,
+                        b: ring,
+                        kind: LinkKind::Internal,
+                    });
                 }
                 Touch::Crossing => crossing.push((i, j)),
                 Touch::Apart | Touch::Inside => {}
@@ -1817,7 +2272,13 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         }
     }
     // Ring gears: the outer circle of a gear touching inside. Nothing meshes on their outside.
-    let ring: Vec<bool> = (0..n).map(|i| links.iter().any(|l| l.kind == LinkKind::Internal && l.b == i)).collect();
+    let ring: Vec<bool> = (0..n)
+        .map(|i| {
+            links
+                .iter()
+                .any(|l| l.kind == LinkKind::Internal && l.b == i)
+        })
+        .collect();
     for (i, t) in circles.iter().enumerate() {
         let is_ring = at(&ring, i);
         match t.ring {
@@ -1833,8 +2294,15 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     for l in &links {
         match l.kind {
             LinkKind::External if at(&ring, l.a) || at(&ring, l.b) => {
-                let (r, other) = if at(&ring, l.a) { (l.a, l.b) } else { (l.b, l.a) };
-                let inside = links.iter().find(|k| k.kind == LinkKind::Internal && k.b == r).map_or(0, |k| k.a);
+                let (r, other) = if at(&ring, l.a) {
+                    (l.a, l.b)
+                } else {
+                    (l.b, l.a)
+                };
+                let inside = links
+                    .iter()
+                    .find(|k| k.kind == LinkKind::Internal && k.b == r)
+                    .map_or(0, |k| k.a);
                 let e = format!(
                     "gear {} is a ring gear (gear {} meshes inside it), but gear {} touches its outside: gears mesh only inside a ring",
                     r + 1,
@@ -1961,14 +2429,25 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     // The helix: its size from the settings, its hand alternating across outside meshes.
     let helix = match style {
         Kind::Spur => 0.0,
-        _ => settings.helix.filter(|h| *h != 0.0).map_or(if base.helix == 0.0 { 20.0 } else { base.helix.abs() }, f64::abs),
+        _ => settings.helix.filter(|h| *h != 0.0).map_or(
+            if base.helix == 0.0 {
+                20.0
+            } else {
+                base.helix.abs()
+            },
+            f64::abs,
+        ),
     };
     if !(helix < 80.0) {
         whole(&mut out, "helix angle must be under 80°".into());
         out.errors = err;
         return out;
     }
-    let first_hand = if settings.left_hand == Some(true) { -1.0 } else { 1.0 };
+    let first_hand = if settings.left_hand == Some(true) {
+        -1.0
+    } else {
+        1.0
+    };
     // A hand is set once (0: not yet), so each gear is queued at most once.
     let mut hand = vec![0.0f64; n];
     for start in 0..n {
@@ -1988,7 +2467,15 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 };
                 if hand.get(j) == Some(&0.0) {
                     let hi = at(&hand, i);
-                    put(&mut hand, j, if l.kind == LinkKind::External { -hi } else { hi });
+                    put(
+                        &mut hand,
+                        j,
+                        if l.kind == LinkKind::External {
+                            -hi
+                        } else {
+                            hi
+                        },
+                    );
                     queue.push(j);
                 }
             }
@@ -2006,7 +2493,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             if let Some(h) = tc(i).helix {
                 let h = h.abs();
                 if !(h.is_finite() && h < 80.0) {
-                    fail(&mut err, i, format!("gear {}: helix angle must be under 80°", i + 1));
+                    fail(
+                        &mut err,
+                        i,
+                        format!("gear {}: helix angle must be under 80°", i + 1),
+                    );
                     continue;
                 }
                 match asked {
@@ -2043,7 +2534,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 put(&mut gv, i, v);
             }
             if at(&gv, i) && at(&gh, i) == 0.0 {
-                fail(&mut err, i, format!("gear {}: V (herringbone) teeth need a helix angle", i + 1));
+                fail(
+                    &mut err,
+                    i,
+                    format!("gear {}: V (herringbone) teeth need a helix angle", i + 1),
+                );
             }
         }
     }
@@ -2059,7 +2554,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     let roots: Vec<usize> = (0..n).filter(|i| at(&group, *i) == *i).collect();
     let group_names = |members: &[usize]| -> String {
         let names: Vec<String> = members.iter().map(|i| (i + 1).to_string()).collect();
-        format!("gear{} {}", if names.len() > 1 { "s" } else { "" }, and_list(&names))
+        format!(
+            "gear{} {}",
+            if names.len() > 1 { "s" } else { "" },
+            and_list(&names)
+        )
     };
     for &g in &roots {
         let members: Vec<usize> = (0..n).filter(|i| at(&group, *i) == g).collect();
@@ -2070,7 +2569,9 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         let f = at(&fs, g);
         let mut asked: Option<(usize, f64)> = None;
         for &i in &members {
-            let Some(m) = tc(i).module.filter(|m| *m > 0.0 && m.is_finite()) else { continue };
+            let Some(m) = tc(i).module.filter(|m| *m > 0.0 && m.is_finite()) else {
+                continue;
+            };
             match asked {
                 None => asked = Some((i, m)),
                 Some((j, mj)) if (m - mj).abs() > 1e-9 * mj => fail(
@@ -2087,10 +2588,26 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 Some(_) => {}
             }
         }
-        let by_teeth = members.iter().find_map(|&i| tc(i).teeth.filter(|z| *z > 0).map(|z| d(i) / (f * f64::from(z))));
-        let fixed = asked.map(|a| a.1).or(by_teeth).or_else(|| settings.module.filter(|m| *m > 0.0 && m.is_finite()));
+        let by_teeth = members.iter().find_map(|&i| {
+            tc(i)
+                .teeth
+                .filter(|z| *z > 0)
+                .map(|z| d(i) / (f * f64::from(z)))
+        });
+        let fixed = asked
+            .map(|a| a.1)
+            .or(by_teeth)
+            .or_else(|| settings.module.filter(|m| *m > 0.0 && m.is_finite()));
         let nearest = |m: f64| -> Vec<u32> {
-            members.iter().map(|&i| tc(i).teeth.filter(|z| *z > 0).unwrap_or_else(|| (d(i) / (m * f)).round().clamp(1.0, 1e6) as u32)).collect()
+            members
+                .iter()
+                .map(|&i| {
+                    tc(i)
+                        .teeth
+                        .filter(|z| *z > 0)
+                        .unwrap_or_else(|| (d(i) / (m * f)).round().clamp(1.0, 1e6) as u32)
+                })
+                .collect()
         };
         let (m, zs) = if let Some(m) = fixed {
             (m, nearest(m))
@@ -2101,10 +2618,17 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             if let Some(note) = note {
                 notes.push(format!("{}: {note}", group_names(&members)));
             }
-            let (sd, sz): (f64, f64) = ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| (a + d, b + f * f64::from(*z)));
+            let (sd, sz): (f64, f64) =
+                ds.iter().zip(&zs).fold((0.0, 0.0), |(a, b), ((d, f), z)| {
+                    (a + d, b + f * f64::from(*z))
+                });
             if settings.exact && sz > 0.0 {
                 let m = sd / sz;
-                notes.push(format!("{}: module {} (not a standard one) gives the drawn diameters", group_names(&members), num(m)));
+                notes.push(format!(
+                    "{}: module {} (not a standard one) gives the drawn diameters",
+                    group_names(&members),
+                    num(m)
+                ));
                 (m, zs)
             } else {
                 (m, zs)
@@ -2120,7 +2644,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         if !failed(&err, i) && zi < 3 {
             let d = 2.0 * cr(i).r;
             let most = (d / 3.0 * 10.0).floor() / 10.0;
-            let fix = if most > 0.0 { format!("draw it bigger or use a smaller module (≤{})", num(most)) } else { "draw it bigger".to_string() };
+            let fix = if most > 0.0 {
+                format!("draw it bigger or use a smaller module (≤{})", num(most))
+            } else {
+                "draw it bigger".to_string()
+            };
             fail(
                 &mut err,
                 i,
@@ -2136,9 +2664,25 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     }
     // The shifts that keep every drawn centre distance, per meshing group ([`group_shifts`]):
     // refused only where they leave the teeth's limits, naming sizes that would work.
-    let face = settings.face_width.filter(|f| *f > 0.0).unwrap_or_else(|| 10.0 * module.iter().copied().fold(0.0, f64::max));
-    let probe = Spec { kind: style, helix, face_width: face, train: None, ..base.clone() };
-    let inv0 = |i: usize, m: f64, z: u32| Spec { module: m.max(1e-6), helix: at(&gh, i), ..probe.clone() }.involute(z.max(3), 0.0, at(&hand, i) * at(&gh, i));
+    let face = settings
+        .face_width
+        .filter(|f| *f > 0.0)
+        .unwrap_or_else(|| 10.0 * module.iter().copied().fold(0.0, f64::max));
+    let probe = Spec {
+        kind: style,
+        helix,
+        face_width: face,
+        train: None,
+        ..base.clone()
+    };
+    let inv0 = |i: usize, m: f64, z: u32| {
+        Spec {
+            module: m.max(1e-6),
+            helix: at(&gh, i),
+            ..probe.clone()
+        }
+        .involute(z.max(3), 0.0, at(&hand, i) * at(&gh, i))
+    };
     let mut shift: Vec<Option<f64>> = vec![None; n];
     for &g in &roots {
         let members: Vec<usize> = (0..n).filter(|i| at(&group, *i) == g).collect();
@@ -2150,11 +2694,20 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         let meshes: Vec<GroupMesh> = links
             .iter()
             .filter(|l| l.kind != LinkKind::Compound && at(&group, l.a) == g)
-            .map(|l| GroupMesh { a: local(l.a), b: local(l.b), internal: l.kind == LinkKind::Internal, dist: cr(l.a).c.dist(cr(l.b).c) })
+            .map(|l| GroupMesh {
+                a: local(l.a),
+                b: local(l.b),
+                internal: l.kind == LinkKind::Internal,
+                dist: cr(l.a).c.dist(cr(l.b).c),
+            })
             .collect();
         let rings: Vec<bool> = members.iter().map(|i| at(&ring, *i)).collect();
         let solve = |m: f64, zs: &[u32]| {
-            let gs: Vec<Involute> = members.iter().zip(zs).map(|(&i, &z)| inv0(i, m, z)).collect();
+            let gs: Vec<Involute> = members
+                .iter()
+                .zip(zs)
+                .map(|(&i, &z)| inv0(i, m, z))
+                .collect();
             group_shifts(&gs, &rings, &meshes)
         };
         let zs: Vec<u32> = members.iter().map(|i| at(&teeth, *i)).collect();
@@ -2166,7 +2719,10 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 }
             }
             Err(why) => {
-                let ds: Vec<(f64, f64)> = members.iter().map(|&i| (2.0 * cr(i).r, at(&fs, i))).collect();
+                let ds: Vec<(f64, f64)> = members
+                    .iter()
+                    .map(|&i| (2.0 * cr(i).r, at(&fs, i)))
+                    .collect();
                 let name = |k: usize| format!("gear {}", member(k) + 1);
                 let ideas = other_sizes(&ds, m, &zs, &name, &|m, zs| solve(m, zs).is_ok());
                 let mut who: Vec<usize> = match why {
@@ -2175,7 +2731,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
                 };
                 who.sort_unstable();
                 who.dedup();
-                let e = format!("{}: {}", group_names(&who), shift_refusal(why, &name, &zs, m, "the drawn centre distances", &ideas));
+                let e = format!(
+                    "{}: {}",
+                    group_names(&who),
+                    shift_refusal(why, &name, &zs, m, "the drawn centre distances", &ideas)
+                );
                 for i in who {
                     fail(&mut err, i, e.clone());
                 }
@@ -2204,7 +2764,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         links
             .iter()
             .filter(|l| l.kind == LinkKind::Compound && (l.a == i || l.b == i))
-            .filter_map(|l| tc(if l.a == i { l.b } else { l.a }).z.map(|zj| (zj - zi).abs()))
+            .filter_map(|l| {
+                tc(if l.a == i { l.b } else { l.a })
+                    .z
+                    .map(|zj| (zj - zi).abs())
+            })
             .filter(|d| *d > 1e-9)
             .reduce(f64::min)
     };
@@ -2213,7 +2777,10 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             return face;
         }
         // A whole meshing group alike: the tightest of its gears' spacings.
-        let tight = (0..n).filter(|j| at(&group, *j) == at(&group, i)).filter_map(spacing).reduce(f64::min);
+        let tight = (0..n)
+            .filter(|j| at(&group, *j) == at(&group, i))
+            .filter_map(spacing)
+            .reduce(f64::min);
         match tight {
             Some(d) if 0.9 * d < face => 0.9 * d,
             _ => face,
@@ -2223,14 +2790,32 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     let faces: Vec<f64> = circles
         .iter()
         .enumerate()
-        .map(|(i, t)| t.sides.and_then(SidePreset::width).or(t.face_width).filter(|f| *f > 0.0).unwrap_or_else(|| auto(i)))
+        .map(|(i, t)| {
+            t.sides
+                .and_then(SidePreset::width)
+                .or(t.face_width)
+                .filter(|f| *f > 0.0)
+                .unwrap_or_else(|| auto(i))
+        })
         .collect();
     // Each face's reach (side A along +z, side B along −z) from its sketch plane; nothing asked:
     // all on side A, as before sides existed.
-    let sides: Vec<(f64, f64)> = circles.iter().zip(&faces).map(|(t, f)| t.sides.unwrap_or(SidePreset::AOnly).sides(*f)).collect();
+    let sides: Vec<(f64, f64)> = circles
+        .iter()
+        .zip(&faces)
+        .map(|(t, f)| t.sides.unwrap_or(SidePreset::AOnly).sides(*f))
+        .collect();
     // Layers of a flat drawing far enough apart for any gear's side A below any one's side B.
-    let reach = sides.iter().fold((0.0f64, 0.0f64), |m, s| (m.0.max(s.0), m.1.max(s.1)));
-    let step = faces.iter().copied().fold(face, f64::max).max(reach.0 + reach.1) * 1.1 + 1.0;
+    let reach = sides
+        .iter()
+        .fold((0.0f64, 0.0f64), |m, s| (m.0.max(s.0), m.1.max(s.1)));
+    let step = faces
+        .iter()
+        .copied()
+        .fold(face, f64::max)
+        .max(reach.0 + reach.1)
+        * 1.1
+        + 1.0;
     let z_of = |i: usize| match tc(at(&group, i)).z {
         Some(z) => z,
         None => f64::from(layer_of(i)) * step,
@@ -2239,7 +2824,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
     // cluster once, so each list grows to n at most.
     let mut cluster: Vec<Option<usize>> = vec![None; n];
     for start in 0..n {
-        if at(&cluster, start).is_some() || !links.iter().any(|l| l.kind == LinkKind::Compound && (l.a == start || l.b == start)) {
+        if at(&cluster, start).is_some()
+            || !links
+                .iter()
+                .any(|l| l.kind == LinkKind::Compound && (l.a == start || l.b == start))
+        {
             continue;
         }
         let id = out.clusters.len();
@@ -2313,13 +2902,19 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             continue;
         }
         let on: Vec<usize> = match at(&cluster, i) {
-            Some(k) => out.clusters.get(k).map_or_else(|| vec![i], |list| list.iter().copied().filter(|j| !at(&ring, *j)).collect()),
+            Some(k) => out.clusters.get(k).map_or_else(
+                || vec![i],
+                |list| list.iter().copied().filter(|j| !at(&ring, *j)).collect(),
+            ),
             None => vec![i],
         };
         for &j in &on {
             put(&mut done, j, true);
         }
-        let root = on.iter().map(|&j| at(&module, j) * at(&fs, j) * f64::from(at(&teeth, j)) - 2.5 * at(&module, j)).fold(f64::INFINITY, f64::min);
+        let root = on
+            .iter()
+            .map(|&j| at(&module, j) * at(&fs, j) * f64::from(at(&teeth, j)) - 2.5 * at(&module, j))
+            .fold(f64::INFINITY, f64::min);
         let d = on
             .iter()
             .find_map(|j| tc(*j).shaft_diameter.filter(|d| *d > 0.0))
@@ -2328,7 +2923,9 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         let (lo, hi) = on
             .iter()
             .map(|&j| (z_of(j) - at(&sides, j).1, z_of(j) + at(&sides, j).0))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, b| {
+                (a.0.min(b.0), a.1.max(b.1))
+            });
         let ext = (0.25 * d).max(2.0);
         let (from, to) = on
             .iter()
@@ -2336,7 +2933,13 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
             .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
             .map_or((lo - ext, hi + ext), |(a, b)| (a.min(b), a.max(b)));
         if to - from > 1e-6 {
-            shafts.push(crate::gear::plan::TrainShaft { center: t.circle.c, from, to, diameter: d, gears: on });
+            shafts.push(crate::gear::plan::TrainShaft {
+                center: t.circle.c,
+                from,
+                to,
+                diameter: d,
+                gears: on,
+            });
         }
     }
     let gears: Vec<TrainGear> = (0..n)
@@ -2368,7 +2971,11 @@ pub fn size_train(circles: &[TrainCircle], style: Kind, settings: &crate::gear::
         face_width: face,
         herringbone: style == Kind::Herringbone,
         coupon: false,
-        train: Some(Train { gears, links, shafts }),
+        train: Some(Train {
+            gears,
+            links,
+            shafts,
+        }),
         ..base.clone()
     });
     out
@@ -2393,11 +3000,26 @@ fn put<T>(v: &mut [T], i: usize, x: T) {
 
 /// Sizes the train drawn as `circles` with nothing asked of each gear ([`size_train`]): the
 /// spec and notes, or why it can't be made (every gear's problem, each naming its gear).
-pub fn train_spec(circles: &[Circle], style: Kind, settings: &crate::gear::simple::Simple, base: &Spec) -> Result<(Spec, Vec<String>), String> {
-    let sized = size_train(&circles.iter().map(|c| TrainCircle::of(*c)).collect::<Vec<_>>(), style, settings, base);
+pub fn train_spec(
+    circles: &[Circle],
+    style: Kind,
+    settings: &crate::gear::simple::Simple,
+    base: &Spec,
+) -> Result<(Spec, Vec<String>), String> {
+    let sized = size_train(
+        &circles
+            .iter()
+            .map(|c| TrainCircle::of(*c))
+            .collect::<Vec<_>>(),
+        style,
+        settings,
+        base,
+    );
     match sized.spec {
         Some(spec) => Ok((spec, sized.notes)),
-        None => Err(sized.error.unwrap_or_else(|| "the circles make no gear train".into())),
+        None => Err(sized
+            .error
+            .unwrap_or_else(|| "the circles make no gear train".into())),
     }
 }
 
@@ -2443,7 +3065,11 @@ pub fn rack_frame(m: &Measured, frame: &Frame, turn: [f64; 3]) -> Option<Frame> 
     let o = [m.origin.x, m.origin.y, 0.0];
     let r = |v: [f64; 3]| rotate(v, turn);
     let origin = frame.world(add3(r(sub3([l.a.x, l.a.y, 0.0], o)), o));
-    Some(Frame { origin, x: frame.dir(r([x.x, x.y, 0.0])), z: frame.dir(r(z)) })
+    Some(Frame {
+        origin,
+        x: frame.dir(r([x.x, x.y, 0.0])),
+        z: frame.dir(r(z)),
+    })
 }
 
 fn sub3([ax, ay, az]: [f64; 3], [bx, by, bz]: [f64; 3]) -> [f64; 3] {
@@ -2469,7 +3095,10 @@ fn sketch_axes(m: &Measured, spec: &Spec) -> (Axis, Option<Axis>) {
     let c1 = m.c1.map_or(V2::ZERO, |c| c.c);
     let sigma = spec.shaft_angle.to_radians();
     let gear1 = axis(at(c1, 0.0), n);
-    let x_line = Line { a: c1, b: c1 + V2::new(1.0, 0.0) };
+    let x_line = Line {
+        a: c1,
+        b: c1 + V2::new(1.0, 0.0),
+    };
     match m.shape {
         Shape::Pair => (gear1, m.c2.map(|c| axis(at(c.c, 0.0), n))),
         Shape::ThroughCentre => {
@@ -2478,7 +3107,16 @@ fn sketch_axes(m: &Measured, spec: &Spec) -> (Axis, Option<Axis>) {
             let l = m.line.unwrap_or(x_line);
             let rp = spec.module * f64::from(spec.teeth) / 2.0;
             let u = along(ray(&l, c1));
-            (gear1, Some(axis(add3(at(c1, rp), mul3(u, spec.module * f64::from(spec.teeth2) / 2.0)), u)))
+            (
+                gear1,
+                Some(axis(
+                    add3(
+                        at(c1, rp),
+                        mul3(u, spec.module * f64::from(spec.teeth2) / 2.0),
+                    ),
+                    u,
+                )),
+            )
         }
         Shape::SideView => {
             // Each shaft from the apex out along its line: the gear sits on that ray.
@@ -2486,19 +3124,39 @@ fn sketch_axes(m: &Measured, spec: &Spec) -> (Axis, Option<Axis>) {
             let (l1, l2) = (m.line2.unwrap_or(x_line), m.line.unwrap_or(x_line));
             let (r1, r2) = (ray(&l1, apex), ray(&l2, apex));
             let reach = l1.len().max(l2.len()).max(1.0);
-            (axis(at(apex + r1 * reach, 0.0), along(r1)), Some(axis(at(apex + r2 * reach, 0.0), along(r2))))
+            (
+                axis(at(apex + r1 * reach, 0.0), along(r1)),
+                Some(axis(at(apex + r2 * reach, 0.0), along(r2))),
+            )
         }
         Shape::Tangent if m.kind == Kind::Worm => {
             let l = m.line.unwrap_or(x_line);
             let foot = l.foot(c1);
-            let out = if foot.dist(c1) > 1e-9 { (foot - c1) * (1.0 / foot.dist(c1)) } else { V2::new(-l.dir().y, l.dir().x) };
+            let out = if foot.dist(c1) > 1e-9 {
+                (foot - c1) * (1.0 / foot.dist(c1))
+            } else {
+                V2::new(-l.dir().y, l.dir().x)
+            };
             let r1 = spec.module * f64::from(spec.teeth) / 2.0;
-            let dw = if spec.worm_diameter > 0.0 { spec.worm_diameter } else { 10.0 * spec.module };
-            (gear1, Some(axis(at(c1 + out * (r1 + dw / 2.0), 0.0), along(l.dir()))))
+            let dw = if spec.worm_diameter > 0.0 {
+                spec.worm_diameter
+            } else {
+                10.0 * spec.module
+            };
+            (
+                gear1,
+                Some(axis(at(c1 + out * (r1 + dw / 2.0), 0.0), along(l.dir()))),
+            )
         }
         Shape::Crossing | Shape::Missing => {
             let l = m.line.unwrap_or(x_line);
-            let shaft = axis(at(l.foot(c1), 0.0), add3(mul3(along(l.dir()), det::sin(sigma)), mul3(n, det::cos(sigma))));
+            let shaft = axis(
+                at(l.foot(c1), 0.0),
+                add3(
+                    mul3(along(l.dir()), det::sin(sigma)),
+                    mul3(n, det::cos(sigma)),
+                ),
+            );
             if m.kind == Kind::Hypoid {
                 // The pinion turns about axis 1, the ring gear (the circle) about axis 2.
                 (shaft, Some(gear1))
@@ -2516,13 +3174,23 @@ mod tests {
     use crate::gear::axes::{self, Drive, Relation};
 
     fn circle(x: f64, y: f64, r: f64) -> Circle {
-        Circle { c: V2::new(x, y), r }
+        Circle {
+            c: V2::new(x, y),
+            r,
+        }
     }
     fn line(ax: f64, ay: f64, bx: f64, by: f64) -> Line {
-        Line { a: V2::new(ax, ay), b: V2::new(bx, by) }
+        Line {
+            a: V2::new(ax, ay),
+            b: V2::new(bx, by),
+        }
     }
     fn drawn(circles: Vec<Circle>, lines: Vec<Line>) -> Drawn {
-        Drawn { points: vec![], circles, lines }
+        Drawn {
+            points: vec![],
+            circles,
+            lines,
+        }
     }
     fn measured(k: Kind, d: &Drawn) -> Result<Measured, String> {
         measure(k, d, &auto_picks(k, d))
@@ -2532,7 +3200,8 @@ mod tests {
         let m = measured(k, d).unwrap();
         let (spec, _) = spec_for(&m, &base).unwrap();
         let (a1, a2) = axes_for(&m, &spec, &Frame::at([0.0; 3]), [0.0; 3]);
-        let s = axes::solve(&a1, a2.as_ref(), Some(k), &spec, &Drive::default()).unwrap_or_else(|e| panic!("{k:?}: {e}"));
+        let s = axes::solve(&a1, a2.as_ref(), Some(k), &spec, &Drive::default())
+            .unwrap_or_else(|e| panic!("{k:?}: {e}"));
         crate::gear::plan(&s.spec).unwrap_or_else(|e| panic!("{k:?}: {e}"));
         (m, s)
     }
@@ -2542,40 +3211,68 @@ mod tests {
         let d = drawn(vec![circle(0.0, 0.0, 20.0)], vec![]);
         assert_eq!(recognize(&d), Some(Kind::Spur));
         let (_, s) = solved(Kind::Spur, &d, Spec::defaults_for(Kind::Spur));
-        assert!((s.spec.module * f64::from(s.spec.teeth) - 40.0).abs() < 0.2, "{} × {}", s.spec.module, s.spec.teeth);
+        assert!(
+            (s.spec.module * f64::from(s.spec.teeth) - 40.0).abs() < 0.2,
+            "{} × {}",
+            s.spec.module,
+            s.spec.teeth
+        );
     }
 
     #[test]
     fn touching_circles_are_a_pair() {
-        let d = drawn(vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)], vec![]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)],
+            vec![],
+        );
         assert_eq!(recognize(&d), Some(Kind::Pair));
         let (m, s) = solved(Kind::Pair, &d, Spec::defaults_for(Kind::Pair));
         assert!((m.center_distance - 50.0).abs() < 1e-9);
         assert_eq!(f64::from(s.spec.teeth2) / f64::from(s.spec.teeth), 1.5);
-        assert!(matches!(s.relation, Some(Relation::Parallel { distance, .. }) if (distance - 50.0).abs() < 1e-9));
+        assert!(
+            matches!(s.relation, Some(Relation::Parallel { distance, .. }) if (distance - 50.0).abs() < 1e-9)
+        );
     }
 
     #[test]
     fn apart_or_overlapping_circles_are_refused_with_why() {
-        let d = drawn(vec![circle(0.0, 0.0, 20.0), circle(60.0, 0.0, 30.0)], vec![]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0), circle(60.0, 0.0, 30.0)],
+            vec![],
+        );
         let e = measured(Kind::Pair, &d).unwrap_err();
-        assert!(e.contains("must touch outside") && e.contains("apart"), "{e}");
-        let d = drawn(vec![circle(0.0, 0.0, 20.0), circle(40.0, 0.0, 30.0)], vec![]);
+        assert!(
+            e.contains("must touch outside") && e.contains("apart"),
+            "{e}"
+        );
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0), circle(40.0, 0.0, 30.0)],
+            vec![],
+        );
         assert!(measured(Kind::Pair, &d).unwrap_err().contains("overlap"));
     }
 
     #[test]
     fn tolerance_takes_a_rough_drawing_but_not_a_wrong_one() {
         // 0.3 % off the touching distance: taken; 3 % off: refused.
-        let d = drawn(vec![circle(0.0, 0.0, 20.0), circle(50.06, 0.0, 30.0)], vec![]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0), circle(50.06, 0.0, 30.0)],
+            vec![],
+        );
         assert!(measured(Kind::Pair, &d).is_ok());
-        let d = drawn(vec![circle(0.0, 0.0, 20.0), circle(50.6, 0.0, 30.0)], vec![]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0), circle(50.6, 0.0, 30.0)],
+            vec![],
+        );
         assert!(measured(Kind::Pair, &d).is_err());
     }
 
     #[test]
     fn circle_inside_a_bigger_one_is_internal() {
-        let d = drawn(vec![circle(0.0, 0.0, 60.0), circle(40.0, 0.0, 20.0)], vec![]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 60.0), circle(40.0, 0.0, 20.0)],
+            vec![],
+        );
         assert_eq!(recognize(&d), Some(Kind::Internal));
         let (m, _) = solved(Kind::Internal, &d, Spec::defaults_for(Kind::Internal));
         assert_eq!((m.d1, m.d2), (120.0, 40.0));
@@ -2583,32 +3280,67 @@ mod tests {
 
     #[test]
     fn sun_planet_ring_are_planetary() {
-        let d = drawn(vec![circle(0.0, 0.0, 18.0), circle(36.0, 0.0, 18.0), circle(0.0, 0.0, 54.0)], vec![]);
+        let d = drawn(
+            vec![
+                circle(0.0, 0.0, 18.0),
+                circle(36.0, 0.0, 18.0),
+                circle(0.0, 0.0, 54.0),
+            ],
+            vec![],
+        );
         assert_eq!(recognize(&d), Some(Kind::Planetary));
         let (_, s) = solved(Kind::Planetary, &d, Spec::defaults_for(Kind::Planetary));
         assert_eq!(s.spec.teeth3, s.spec.teeth + 2 * s.spec.teeth2);
-        let bad = drawn(vec![circle(0.0, 0.0, 18.0), circle(36.0, 0.0, 18.0), circle(0.0, 0.0, 60.0)], vec![]);
-        assert!(measured(Kind::Planetary, &bad).unwrap_err().contains("ring Ø should be"));
+        let bad = drawn(
+            vec![
+                circle(0.0, 0.0, 18.0),
+                circle(36.0, 0.0, 18.0),
+                circle(0.0, 0.0, 60.0),
+            ],
+            vec![],
+        );
+        assert!(measured(Kind::Planetary, &bad)
+            .unwrap_err()
+            .contains("ring Ø should be"));
     }
 
     #[test]
     fn tangent_line_is_a_worm_or_a_rack() {
-        let d = drawn(vec![circle(0.0, 0.0, 30.0)], vec![line(-40.0, 30.0, 40.0, 30.0)]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 30.0)],
+            vec![line(-40.0, 30.0, 40.0, 30.0)],
+        );
         assert_eq!(recognize(&d), Some(Kind::Worm));
         let (_, s) = solved(Kind::Worm, &d, Spec::defaults_for(Kind::Worm));
-        assert!(matches!(s.relation, Some(Relation::Skew { angle, .. }) if (angle - 90.0).abs() < 1e-6));
+        assert!(
+            matches!(s.relation, Some(Relation::Skew { angle, .. }) if (angle - 90.0).abs() < 1e-6)
+        );
         let m = measured(Kind::Rack, &d).unwrap();
         let (spec, _) = spec_for(&m, &Spec::defaults_for(Kind::Rack)).unwrap();
-        assert!((f64::from(spec.rack_teeth) - 80.0 / (PI * spec.module)).abs() <= 0.5, "{}", spec.rack_teeth);
+        assert!(
+            (f64::from(spec.rack_teeth) - 80.0 / (PI * spec.module)).abs() <= 0.5,
+            "{}",
+            spec.rack_teeth
+        );
         // A second parallel line beyond gives the worm's diameter.
-        let d = drawn(vec![circle(0.0, 0.0, 30.0)], vec![line(-40.0, 30.0, 40.0, 30.0), line(-40.0, 50.0, 40.0, 50.0)]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 30.0)],
+            vec![line(-40.0, 30.0, 40.0, 30.0), line(-40.0, 50.0, 40.0, 50.0)],
+        );
         assert_eq!(measured(Kind::Worm, &d).unwrap().worm_diameter, 20.0);
     }
 
     /// A side view: gear 1's shaft down −y from the dot at the origin, gear 2's at `deg` from it.
     fn side_view(deg: f64) -> Drawn {
         let a = deg.to_radians();
-        Drawn { points: vec![V2::ZERO], circles: vec![], lines: vec![line(0.0, 0.0, 0.0, -50.0), line(0.0, 0.0, 50.0 * det::sin(a), -50.0 * det::cos(a))] }
+        Drawn {
+            points: vec![V2::ZERO],
+            circles: vec![],
+            lines: vec![
+                line(0.0, 0.0, 0.0, -50.0),
+                line(0.0, 0.0, 50.0 * det::sin(a), -50.0 * det::cos(a)),
+            ],
+        }
     }
 
     #[test]
@@ -2617,25 +3349,46 @@ mod tests {
         assert_eq!(recognize(&d), Some(Kind::Bevel));
         let (m, s) = solved(Kind::Bevel, &d, Spec::defaults_for(Kind::Bevel));
         assert_eq!(m.shape, Shape::SideView);
-        assert!((s.spec.shaft_angle - 90.0).abs() < 1e-6, "{}", s.spec.shaft_angle);
+        assert!(
+            (s.spec.shaft_angle - 90.0).abs() < 1e-6,
+            "{}",
+            s.spec.shaft_angle
+        );
         // Gear 1 on its shaft below the apex, its axis along the drawn line.
         let f = s.frames[0];
-        assert!(f.origin[1] < 0.0 && f.origin[0].abs() < 1e-6, "{:?}", f.origin);
+        assert!(
+            f.origin[1] < 0.0 && f.origin[0].abs() < 1e-6,
+            "{:?}",
+            f.origin
+        );
         assert!((f.z[1].abs() - 1.0).abs() < 1e-9, "{:?}", f.z);
     }
 
     #[test]
     fn bevel_planetary_side_view_places_sun_and_first_planet() {
         use crate::gear::plan::BevelPlanetMode;
-        for (deg, mode, planets) in [(90.0, BevelPlanetMode::Differential, 4), (60.0, BevelPlanetMode::Single, 3), (45.0, BevelPlanetMode::Ring, 3)] {
+        for (deg, mode, planets) in [
+            (90.0, BevelPlanetMode::Differential, 4),
+            (60.0, BevelPlanetMode::Single, 3),
+            (45.0, BevelPlanetMode::Ring, 3),
+        ] {
             let d = side_view(deg);
-            let base = Spec { bevel_planet_mode: mode, planets, teeth: 20, teeth2: 10, ..Spec::defaults_for(Kind::BevelPlanetary) };
+            let base = Spec {
+                bevel_planet_mode: mode,
+                planets,
+                teeth: 20,
+                teeth2: 10,
+                ..Spec::defaults_for(Kind::BevelPlanetary)
+            };
             let (m, s) = solved(Kind::BevelPlanetary, &d, base);
             assert_eq!(m.shape, Shape::SideView);
             let p = crate::gear::plan(&s.spec).unwrap();
             // The sun on its drawn shaft below the apex (sketch -y), its z pointing back up at it.
             let (sun, planet) = (p.bodies[0].frame, p.bodies[1].frame);
-            assert!(sun.origin[1] < 0.0 && sun.origin[0].abs() < 1e-6 && (sun.z[1] - 1.0).abs() < 1e-9, "{deg}: {sun:?}");
+            assert!(
+                sun.origin[1] < 0.0 && sun.origin[0].abs() < 1e-6 && (sun.z[1] - 1.0).abs() < 1e-9,
+                "{deg}: {sun:?}"
+            );
             assert!(
                 close(sun.origin, s.frames[0].origin) && close(planet.origin, s.frames[1].origin),
                 "{deg}: {:?} against {:?}",
@@ -2643,14 +3396,22 @@ mod tests {
                 s.frames
             );
             // Planet 1 on the drawn line (in the sketch's plane), at the built cone angle.
-            let built = crate::gear::plan::bevel_planet::geometry(&s.spec).unwrap().sigma;
+            let built = crate::gear::plan::bevel_planet::geometry(&s.spec)
+                .unwrap()
+                .sigma;
             let u = [-planet.z[0], -planet.z[1], -planet.z[2]];
             assert!(u[2].abs() < 1e-9 && u[0] > 0.0, "{deg}: {u:?}");
-            assert!((u[1] + det::cos(built)).abs() < 1e-9, "{deg}: {u:?} at {}", s.spec.shaft_angle);
+            assert!(
+                (u[1] + det::cos(built)).abs() < 1e-9,
+                "{deg}: {u:?} at {}",
+                s.spec.shaft_angle
+            );
         }
         let mut off = side_view(90.0);
         off.points[0] = V2::new(5.0, 0.0);
-        assert!(measured(Kind::BevelPlanetary, &off).unwrap_err().contains("the sun's"));
+        assert!(measured(Kind::BevelPlanetary, &off)
+            .unwrap_err()
+            .contains("the sun's"));
     }
 
     fn close(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -2663,7 +3424,11 @@ mod tests {
         let m = measured(Kind::Bevel, &d).unwrap();
         assert!((m.shaft_angle.unwrap() - 80.0).abs() < 1e-9);
         let (_, s) = solved(Kind::Bevel, &d, Spec::defaults_for(Kind::Bevel));
-        assert!((s.spec.shaft_angle - 80.0).abs() < 1e-6, "{}", s.spec.shaft_angle);
+        assert!(
+            (s.spec.shaft_angle - 80.0).abs() < 1e-6,
+            "{}",
+            s.spec.shaft_angle
+        );
         assert!(matches!(s.relation, Some(Relation::Intersecting { .. })));
     }
 
@@ -2671,16 +3436,28 @@ mod tests {
     fn bevel_lines_must_meet_at_the_dot() {
         let mut d = side_view(90.0);
         d.points[0] = V2::new(5.0, 0.0);
-        assert!(measured(Kind::Bevel, &d).unwrap_err().contains("origin dot"));
-        let parallel = Drawn { points: vec![], circles: vec![], lines: vec![line(0.0, 0.0, 0.0, 50.0), line(10.0, 0.0, 10.0, 50.0)] };
-        assert!(measured(Kind::Bevel, &parallel).unwrap_err().contains("parallel"));
+        assert!(measured(Kind::Bevel, &d)
+            .unwrap_err()
+            .contains("origin dot"));
+        let parallel = Drawn {
+            points: vec![],
+            circles: vec![],
+            lines: vec![line(0.0, 0.0, 0.0, 50.0), line(10.0, 0.0, 10.0, 50.0)],
+        };
+        assert!(measured(Kind::Bevel, &parallel)
+            .unwrap_err()
+            .contains("parallel"));
     }
 
     #[test]
     fn turns_about_the_dot_keep_the_set() {
         // A pair turned 90° about the sketch's x through a dot at gear 1's centre: the shafts lie
         // along −y, still 50 mm apart.
-        let d = Drawn { points: vec![V2::ZERO], circles: vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)], lines: vec![] };
+        let d = Drawn {
+            points: vec![V2::ZERO],
+            circles: vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)],
+            lines: vec![],
+        };
         let m = measured(Kind::Pair, &d).unwrap();
         let (spec, _) = spec_for(&m, &Spec::defaults_for(Kind::Pair)).unwrap();
         let (a1, a2) = axes_for(&m, &spec, &Frame::at([0.0; 3]), [90.0, 0.0, 0.0]);
@@ -2688,27 +3465,46 @@ mod tests {
         assert!(a1.origin.iter().all(|v| v.abs() < 1e-9));
         let a2 = a2.unwrap();
         assert!((a2.origin[0] - 50.0).abs() < 1e-9);
-        assert!(matches!(axes::relate(&a1, &a2), Relation::Parallel { distance, .. } if (distance - 50.0).abs() < 1e-9));
+        assert!(
+            matches!(axes::relate(&a1, &a2), Relation::Parallel { distance, .. } if (distance - 50.0).abs() < 1e-9)
+        );
     }
     #[test]
     fn off_centre_line_crossing_is_a_hypoid() {
-        let d = drawn(vec![circle(0.0, 0.0, 100.0)], vec![line(-120.0, -25.0, 120.0, -25.0)]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 100.0)],
+            vec![line(-120.0, -25.0, 120.0, -25.0)],
+        );
         assert_eq!(recognize(&d), Some(Kind::Hypoid));
         let (m, s) = solved(Kind::Hypoid, &d, Spec::defaults_for(Kind::Hypoid));
         assert!((m.offset - 25.0).abs() < 1e-9);
         assert!((s.spec.offset - 25.0).abs() < 1e-6, "{}", s.spec.offset);
         assert!((s.spec.module * f64::from(s.spec.teeth2) - 200.0).abs() < 1e-6);
-        let through = drawn(vec![circle(0.0, 0.0, 100.0)], vec![line(-120.0, 0.0, 120.0, 0.0)]);
-        assert!(measured(Kind::Hypoid, &through).unwrap_err().contains("spiral bevel"));
+        let through = drawn(
+            vec![circle(0.0, 0.0, 100.0)],
+            vec![line(-120.0, 0.0, 120.0, 0.0)],
+        );
+        assert!(measured(Kind::Hypoid, &through)
+            .unwrap_err()
+            .contains("spiral bevel"));
     }
 
     #[test]
     fn line_missing_the_circle_is_crossed_helical() {
-        let d = drawn(vec![circle(0.0, 0.0, 20.0)], vec![line(-60.0, 45.0, 60.0, 45.0)]);
+        let d = drawn(
+            vec![circle(0.0, 0.0, 20.0)],
+            vec![line(-60.0, 45.0, 60.0, 45.0)],
+        );
         assert_eq!(recognize(&d), Some(Kind::CrossedHelical));
-        let (m, s) = solved(Kind::CrossedHelical, &d, Spec::defaults_for(Kind::CrossedHelical));
+        let (m, s) = solved(
+            Kind::CrossedHelical,
+            &d,
+            Spec::defaults_for(Kind::CrossedHelical),
+        );
         assert!((m.d2 - 50.0).abs() < 1e-9);
-        assert!(matches!(s.relation, Some(Relation::Skew { offset, .. }) if (offset - 45.0).abs() < 1e-6));
+        assert!(
+            matches!(s.relation, Some(Relation::Skew { offset, .. }) if (offset - 45.0).abs() < 1e-6)
+        );
     }
 
     #[test]
@@ -2726,7 +3522,8 @@ mod tests {
         let sol = crate::gear::simple::solve(&simple_of(&m, &settings), &Spec::defaults_for(k));
         assert!(sol.error.is_none(), "{k:?}: {:?}", sol.error);
         let (a1, a2) = axes_for(&m, &sol.spec, &Frame::at([0.0; 3]), [0.0; 3]);
-        let s = axes::solve(&a1, a2.as_ref(), Some(k), &sol.spec, &Drive::default()).unwrap_or_else(|e| panic!("{k:?}: {e}"));
+        let s = axes::solve(&a1, a2.as_ref(), Some(k), &sol.spec, &Drive::default())
+            .unwrap_or_else(|e| panic!("{k:?}: {e}"));
         crate::gear::plan(&s.spec).unwrap_or_else(|e| panic!("{k:?}: {e}"));
         s
     }
@@ -2735,21 +3532,64 @@ mod tests {
     fn every_row_sizes_through_the_simple_solver() {
         use crate::gear::simple::Simple;
         let none = Simple::default;
-        let s = through_simple(Kind::Pair, &drawn(vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)], vec![]), none());
-        assert!(matches!(s.relation, Some(Relation::Parallel { distance, .. }) if (distance - 50.0).abs() < 1e-9));
-        through_simple(Kind::Spur, &drawn(vec![circle(0.0, 0.0, 20.0)], vec![]), none());
-        through_simple(Kind::Planetary, &drawn(vec![circle(0.0, 0.0, 18.0), circle(36.0, 0.0, 18.0), circle(0.0, 0.0, 54.0)], vec![]), none());
-        through_simple(Kind::Worm, &drawn(vec![circle(0.0, 0.0, 30.0)], vec![line(-40.0, 30.0, 40.0, 30.0)]), none());
+        let s = through_simple(
+            Kind::Pair,
+            &drawn(
+                vec![circle(0.0, 0.0, 20.0), circle(50.0, 0.0, 30.0)],
+                vec![],
+            ),
+            none(),
+        );
+        assert!(
+            matches!(s.relation, Some(Relation::Parallel { distance, .. }) if (distance - 50.0).abs() < 1e-9)
+        );
+        through_simple(
+            Kind::Spur,
+            &drawn(vec![circle(0.0, 0.0, 20.0)], vec![]),
+            none(),
+        );
+        through_simple(
+            Kind::Planetary,
+            &drawn(
+                vec![
+                    circle(0.0, 0.0, 18.0),
+                    circle(36.0, 0.0, 18.0),
+                    circle(0.0, 0.0, 54.0),
+                ],
+                vec![],
+            ),
+            none(),
+        );
+        through_simple(
+            Kind::Worm,
+            &drawn(
+                vec![circle(0.0, 0.0, 30.0)],
+                vec![line(-40.0, 30.0, 40.0, 30.0)],
+            ),
+            none(),
+        );
         let h = through_simple(
             Kind::Hypoid,
-            &drawn(vec![circle(0.0, 0.0, 100.0)], vec![line(-120.0, -25.0, 120.0, -25.0)]),
-            Simple { shaft_angle: Some(90.0), ..none() },
+            &drawn(
+                vec![circle(0.0, 0.0, 100.0)],
+                vec![line(-120.0, -25.0, 120.0, -25.0)],
+            ),
+            Simple {
+                shaft_angle: Some(90.0),
+                ..none()
+            },
         );
         assert!((h.spec.offset - 25.0).abs() < 1e-6);
         through_simple(
             Kind::CrossedHelical,
-            &drawn(vec![circle(0.0, 0.0, 20.0)], vec![line(-60.0, 45.0, 60.0, 45.0)]),
-            Simple { shaft_angle: Some(90.0), ..none() },
+            &drawn(
+                vec![circle(0.0, 0.0, 20.0)],
+                vec![line(-60.0, 45.0, 60.0, 45.0)],
+            ),
+            Simple {
+                shaft_angle: Some(90.0),
+                ..none()
+            },
         );
     }
 
@@ -2758,10 +3598,23 @@ mod tests {
         let s = through_simple(
             Kind::Bevel,
             &side_view(80.0),
-            crate::gear::simple::Simple { ratio: Some(1.5), pitch_diameter: Some(40.0), ..Default::default() },
+            crate::gear::simple::Simple {
+                ratio: Some(1.5),
+                pitch_diameter: Some(40.0),
+                ..Default::default()
+            },
         );
-        assert!((s.spec.shaft_angle - 80.0).abs() < 1e-6, "{}", s.spec.shaft_angle);
-        assert!((s.spec.module * f64::from(s.spec.teeth) - 40.0).abs() < 0.5, "{} × {}", s.spec.module, s.spec.teeth);
+        assert!(
+            (s.spec.shaft_angle - 80.0).abs() < 1e-6,
+            "{}",
+            s.spec.shaft_angle
+        );
+        assert!(
+            (s.spec.module * f64::from(s.spec.teeth) - 40.0).abs() < 0.5,
+            "{} × {}",
+            s.spec.module,
+            s.spec.teeth
+        );
     }
 
     #[test]
@@ -2778,10 +3631,19 @@ mod tests {
     #[test]
     fn rename_gears_names_numbered_gears_and_leaves_the_rest() {
         let name = |k: usize| format!("circle c{}", k + 1);
-        assert_eq!(rename_gears("(gear 2: too small", &name), "(circle c2: too small");
-        assert_eq!(rename_gears("gears 2 and 3 cross", &name), "circle c2 and circle c3 cross");
+        assert_eq!(
+            rename_gears("(gear 2: too small", &name),
+            "(circle c2: too small"
+        );
+        assert_eq!(
+            rename_gears("gears 2 and 3 cross", &name),
+            "circle c2 and circle c3 cross"
+        );
         // No gear 0, and a count that is not a gear number.
-        assert_eq!(rename_gears("gear 0 has 12 teeth", &name), "gear 0 has 12 teeth");
+        assert_eq!(
+            rename_gears("gear 0 has 12 teeth", &name),
+            "gear 0 has 12 teeth"
+        );
         assert_eq!(rename_gears("gears 2 and", &name), "gears 2 and");
     }
 

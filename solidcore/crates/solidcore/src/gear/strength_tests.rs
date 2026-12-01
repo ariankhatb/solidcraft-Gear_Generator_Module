@@ -28,15 +28,19 @@ fn iso_method_b(g: &Involute, eps_a: f64) -> (f64, f64) {
         th = 2.0 * gg / zn * det::tan(th) - h;
     }
     let s_fn = mn * (zn * det::sin(PI / 3.0 - th) + 3f64.sqrt() * (gg / det::cos(th) - rhofp / mn));
-    let rho_f = mn * (rhofp / mn + 2.0 * gg * gg / (det::cos(th) * (zn * det::powi(det::cos(th), 2) - 2.0 * gg)));
+    let rho_f = mn
+        * (rhofp / mn
+            + 2.0 * gg * gg / (det::cos(th) * (zn * det::powi(det::cos(th), 2) - 2.0 * gg)));
     let dn = mn * zn;
     let dbn = dn * det::cos(an);
     let dan = dn + 2.0 * (g.rack.addendum + x) * mn;
     let ean = eps_a / det::powi(det::cos(bb), 2);
     let den = 2.0
-        * (det::powi(((det::powi(dan / 2.0, 2) - det::powi(dbn / 2.0, 2)).sqrt() - PI * mn * det::cos(an) * (ean - 1.0))
-            , 2)
-            + det::powi(dbn / 2.0, 2))
+        * (det::powi(
+            ((det::powi(dan / 2.0, 2) - det::powi(dbn / 2.0, 2)).sqrt()
+                - PI * mn * det::cos(an) * (ean - 1.0)),
+            2,
+        ) + det::powi(dbn / 2.0, 2))
         .sqrt();
     let aen = det::acos(dbn / den);
     let ge = (0.5 * PI + 2.0 * det::tan(an) * x) / zn + inv(an) - inv(aen);

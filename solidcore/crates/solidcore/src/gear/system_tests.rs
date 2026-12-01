@@ -1,16 +1,19 @@
 //! A whole gear system as one assembly: a train of ten gears with two compound clusters drawn
 //! as circles, driven from any member; its mesh graph's loops; one keep-out for everything.
 
-use crate::math::det;
 use crate::gear::clearance::Clearance;
-use crate::gear::mesh2d::{Verdict, check_mesh};
+use crate::gear::mesh2d::{check_mesh, Verdict};
 use crate::gear::plan::{Assembly, AssemblyLink, AssemblyMember, Kind, Plan, Spec};
 use crate::gear::simple::Simple;
-use crate::gear::sketch_rules::{Circle, Drawn, Reading, read, train_spec};
-use crate::gear::{V2, axes::Axis};
+use crate::gear::sketch_rules::{read, train_spec, Circle, Drawn, Reading};
+use crate::gear::{axes::Axis, V2};
+use crate::math::det;
 
 fn circle(x: f64, y: f64, r: f64) -> Circle {
-    Circle { c: V2::new(x, y), r }
+    Circle {
+        c: V2::new(x, y),
+        r,
+    }
 }
 
 /// Ten gears, module 2 (radius = teeth): 1 drives 2; 2 and 3 share a shaft; 3 → 4 → 5; 5 and 6
@@ -48,11 +51,23 @@ fn by_hand() -> Vec<f64> {
 }
 
 fn system(clearance: bool) -> (Spec, Plan) {
-    let d = Drawn { points: vec![], circles: ten(), lines: vec![] };
-    let Reading::Train { circles: picked } = read(Some(Kind::Spur), &d).unwrap_or_else(|e| panic!("{e}")) else { panic!("not read as a train") };
+    let d = Drawn {
+        points: vec![],
+        circles: ten(),
+        lines: vec![],
+    };
+    let Reading::Train { circles: picked } =
+        read(Some(Kind::Spur), &d).unwrap_or_else(|e| panic!("{e}"))
+    else {
+        panic!("not read as a train")
+    };
     let cs: Vec<Circle> = picked.iter().map(|i| d.circles[*i]).collect();
-    let settings = Simple { module: Some(2.0), ..Simple::default() };
-    let (mut spec, _) = train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur)).unwrap_or_else(|e| panic!("{e}"));
+    let settings = Simple {
+        module: Some(2.0),
+        ..Simple::default()
+    };
+    let (mut spec, _) = train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur))
+        .unwrap_or_else(|e| panic!("{e}"));
     if clearance {
         spec.clearance_body = Some(Clearance::default());
     }
@@ -62,7 +77,13 @@ fn system(clearance: bool) -> (Spec, Plan) {
 
 /// The member that is gear `k` of the drawing (bodies come in the drawing's order, but say so).
 fn gear_teeth(spec: &Spec) -> Vec<u32> {
-    spec.train.as_ref().unwrap().gears.iter().map(|g| g.teeth).collect()
+    spec.train
+        .as_ref()
+        .unwrap()
+        .gears
+        .iter()
+        .map(|g| g.teeth)
+        .collect()
 }
 
 use crate::gear::test_util::close_rel as close;
@@ -70,27 +91,54 @@ use crate::gear::test_util::close_rel as close;
 /// The body (assembly member) gear `k` of the drawing is on: one body per member that turns as
 /// one (a compound cluster's gears and its shaft joined).
 fn body_of(p: &Plan, k: usize) -> usize {
-    p.members[k].body.unwrap_or_else(|| panic!("gear {} has no body", k + 1))
+    p.members[k]
+        .body
+        .unwrap_or_else(|| panic!("gear {} has no body", k + 1))
 }
 
 #[test]
 fn a_ten_gear_train_with_two_compound_clusters_turns_every_gear_by_its_ratio() {
     let (spec, p) = system(false);
-    assert_eq!(gear_teeth(&spec), vec![20, 30, 15, 20, 25, 12, 18, 20, 10, 16], "the drawing's gears, in order");
+    assert_eq!(
+        gear_teeth(&spec),
+        vec![20, 30, 15, 20, 25, 12, 18, 20, 10, 16],
+        "the drawing's gears, in order"
+    );
     let a = &p.assembly;
     // One member per shaft: eight; each cluster's two gears on one body.
     assert_eq!(a.members.len(), 8);
-    assert_eq!((body_of(&p, 1), body_of(&p, 4)), (body_of(&p, 2), body_of(&p, 5)), "compounds share a body");
+    assert_eq!(
+        (body_of(&p, 1), body_of(&p, 4)),
+        (body_of(&p, 2), body_of(&p, 5)),
+        "compounds share a body"
+    );
     assert!(p.assembly_issues.is_empty(), "{:?}", p.assembly_issues);
-    assert!(!a.links.iter().any(|l| matches!(l, AssemblyLink::Rigid { .. })), "no rigid links: a cluster is one body");
-    assert_eq!(a.links.len(), 7, "a gear link per mesh, a tree over eight members");
+    assert!(
+        !a.links
+            .iter()
+            .any(|l| matches!(l, AssemblyLink::Rigid { .. })),
+        "no rigid links: a cluster is one body"
+    );
+    assert_eq!(
+        a.links.len(),
+        7,
+        "a gear link per mesh, a tree over eight members"
+    );
     // Gear 1 turned by 30°: every gear where the teeth say.
     let want = by_hand();
     let theta = 30f64.to_radians();
     let g1 = body_of(&p, 0);
     for (k, w) in want.iter().enumerate() {
-        let got = a.ratio(g1, body_of(&p, k)).unwrap_or_else(|| panic!("gear {} is not linked", k + 1)) * theta;
-        assert!(close(got, w * theta), "gear {}: {got} rad, by hand {}", k + 1, w * theta);
+        let got = a
+            .ratio(g1, body_of(&p, k))
+            .unwrap_or_else(|| panic!("gear {} is not linked", k + 1))
+            * theta;
+        assert!(
+            close(got, w * theta),
+            "gear {}: {got} rad, by hand {}",
+            k + 1,
+            w * theta
+        );
     }
     // Driven from gear 7 instead: the same motion, gear 7's turn as the unit.
     let g7 = body_of(&p, 6);
@@ -98,7 +146,12 @@ fn a_ten_gear_train_with_two_compound_clusters_turns_every_gear_by_its_ratio() {
     assert_eq!(from7.links.len(), 7);
     for (k, wk) in want.iter().enumerate() {
         let got = from7.ratio(g7, body_of(&p, k)).unwrap();
-        assert!(close(got, wk / want[6]), "gear {} from gear 7: {got} vs {}", k + 1, wk / want[6]);
+        assert!(
+            close(got, wk / want[6]),
+            "gear {} from gear 7: {got} vs {}",
+            k + 1,
+            wk / want[6]
+        );
     }
     // Rooted from gear 7, every link points away from it: each member is driven once, and not
     // gear 7's.
@@ -120,32 +173,63 @@ fn the_ten_gear_train_stays_in_mesh_as_the_assembly_turns_it() {
     let g1 = body_of(&p, 0);
     for k in 0..p.preview.len() {
         let r = p.assembly.ratio(g1, body_of(&p, k)).unwrap();
-        assert!(close(r, p.preview[k].speed), "gear {}: assembly {r}, preview {}", k + 1, p.preview[k].speed);
+        assert!(
+            close(r, p.preview[k].speed),
+            "gear {}: assembly {r}, preview {}",
+            k + 1,
+            p.preview[k].speed
+        );
         p.preview[k].speed = r;
     }
     let results = check_mesh(&p);
-    assert_eq!(results.len(), 7, "seven meshes (the two shared shafts aren't meshes)");
+    assert_eq!(
+        results.len(),
+        7,
+        "seven meshes (the two shared shafts aren't meshes)"
+    );
     for m in &results {
         assert_eq!(m.verdict, Verdict::Ok, "{}", m.message);
     }
     // Turned the wrong way, a gear jams: the checker sees it.
     p.preview[3].speed = -p.preview[3].speed;
-    assert!(check_mesh(&p).iter().any(|m| m.verdict != Verdict::Ok), "a gear turned against its mate must interfere");
+    assert!(
+        check_mesh(&p).iter().any(|m| m.verdict != Verdict::Ok),
+        "a gear turned against its mate must interfere"
+    );
 }
 
 fn member(i: usize) -> AssemblyMember {
-    AssemblyMember { body: i, axis: Axis { origin: [40.0 * i as f64, 0.0, 0.0], dir: [0.0, 0.0, 1.0] }, grounded: false, carrier: None }
+    AssemblyMember {
+        body: i,
+        axis: Axis {
+            origin: [40.0 * i as f64, 0.0, 0.0],
+            dir: [0.0, 0.0, 1.0],
+        },
+        grounded: false,
+        carrier: None,
+    }
 }
 
 fn ext(a: usize, b: usize, ra: f64, rb: f64) -> AssemblyLink {
-    AssemblyLink::Gear { a, b, ra, rb, internal: false, reverse: false }
+    AssemblyLink::Gear {
+        a,
+        b,
+        ra,
+        rb,
+        internal: false,
+        reverse: false,
+    }
 }
 
 #[test]
 fn a_loop_whose_ratios_dont_agree_is_reported_per_member() {
     // Three gears meshing in a ring: an odd number of outside meshes locks.
     let members: Vec<AssemblyMember> = (0..3).map(member).collect();
-    let edges = vec![ext(0, 1, 10.0, 20.0), ext(1, 2, 20.0, 15.0), ext(2, 0, 15.0, 10.0)];
+    let edges = vec![
+        ext(0, 1, 10.0, 20.0),
+        ext(1, 2, 20.0, 15.0),
+        ext(2, 0, 15.0, 10.0),
+    ];
     let (a, issues) = Assembly::from_graph(members.clone(), &edges, 0);
     assert_eq!(a.links.len(), 2, "the closing mesh is left out");
     assert_eq!(issues.len(), 1, "{issues:?}");
@@ -154,18 +238,37 @@ fn a_loop_whose_ratios_dont_agree_is_reported_per_member() {
     round.sort_unstable();
     assert_eq!(round, vec![0, 1, 2], "{issue:?}");
     for i in 1..=3 {
-        assert!(issue.message.contains(&format!("member {i}")), "{}", issue.message);
+        assert!(
+            issue.message.contains(&format!("member {i}")),
+            "{}",
+            issue.message
+        );
     }
     assert!(!close(issue.given, issue.asked));
     // The same ring with the third mesh inside a ring gear agrees: no issue.
-    let edges =
-        vec![ext(0, 1, 10.0, 20.0), ext(1, 2, 20.0, 30.0), AssemblyLink::Gear { a: 0, b: 2, ra: 10.0, rb: 30.0, internal: true, reverse: false }];
+    let edges = vec![
+        ext(0, 1, 10.0, 20.0),
+        ext(1, 2, 20.0, 30.0),
+        AssemblyLink::Gear {
+            a: 0,
+            b: 2,
+            ra: 10.0,
+            rb: 30.0,
+            internal: true,
+            reverse: false,
+        },
+    ];
     let (a, issues) = Assembly::from_graph(members.clone(), &edges, 0);
     assert!(issues.is_empty(), "{issues:?}");
     assert!(close(a.ratio(0, 2).unwrap(), 10.0 / 30.0));
     // A chain of four with ratios that don't multiply to 1 round the loop.
     let members: Vec<AssemblyMember> = (0..4).map(member).collect();
-    let edges = vec![ext(0, 1, 10.0, 20.0), ext(1, 2, 20.0, 10.0), ext(2, 3, 10.0, 20.0), ext(3, 0, 25.0, 10.0)];
+    let edges = vec![
+        ext(0, 1, 10.0, 20.0),
+        ext(1, 2, 20.0, 10.0),
+        ext(2, 3, 10.0, 20.0),
+        ext(3, 0, 25.0, 10.0),
+    ];
     let (_, issues) = Assembly::from_graph(members, &edges, 0);
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].members.len(), 4, "{:?}", issues[0]);
@@ -173,9 +276,21 @@ fn a_loop_whose_ratios_dont_agree_is_reported_per_member() {
 
 #[test]
 fn reversed_links_turn_back_by_the_inverse_ratio() {
-    let worm = AssemblyLink::Worm { worm: 1, wheel: 0, starts: 2, wheel_teeth: 30 };
+    let worm = AssemblyLink::Worm {
+        worm: 1,
+        wheel: 0,
+        starts: 2,
+        wheel_teeth: 30,
+    };
     let gear = ext(0, 1, 10.0, 25.0);
-    let ring = AssemblyLink::Gear { a: 0, b: 1, ra: 10.0, rb: 40.0, internal: true, reverse: false };
+    let ring = AssemblyLink::Gear {
+        a: 0,
+        b: 1,
+        ra: 10.0,
+        rb: 40.0,
+        internal: true,
+        reverse: false,
+    };
     for l in [worm, gear, ring, AssemblyLink::Rigid { a: 0, b: 1 }] {
         let back = l.reversed();
         assert_eq!(back.members(), (l.members().1, l.members().0), "{l:?}");
@@ -190,18 +305,39 @@ fn one_keep_out_holds_the_whole_ten_gear_system() {
     let (spec, p) = system(true);
     let keep = p.clearance.as_ref().expect("a keep-out body");
     assert!(keep.name.ends_with(" clearance"), "{}", keep.name);
-    assert_eq!(p.assembly.members.len(), p.bodies.len(), "the keep-out is not a member");
+    assert_eq!(
+        p.assembly.members.len(),
+        p.bodies.len(),
+        "the keep-out is not a member"
+    );
     let tried = crate::gear::clearance_tests::contains_every_member(&spec, &p, 0.01);
     assert!(tried > 10 * 1000, "only {tried} points tried");
 }
 
 /// A plan as a sketch reader leaves it: bodies placed on their shafts, and the members' mesh
 /// graph and clusters ([`Plan::members`], [`Plan::clusters`]).
-fn read_set(frames: &[crate::gear::plan::Frame], teeth: &[u32], rings: &[usize], meshes: &[(usize, usize)], clusters: Vec<Vec<usize>>) -> Plan {
+fn read_set(
+    frames: &[crate::gear::plan::Frame],
+    teeth: &[u32],
+    rings: &[usize],
+    meshes: &[(usize, usize)],
+    clusters: Vec<Vec<usize>>,
+) -> Plan {
     let mut p = Plan::default();
     for (i, f) in frames.iter().enumerate() {
-        p.bodies.push(crate::gear::plan::Body { name: format!("g{}", i + 1), frame: *f, steps: Vec::new() });
-        let mut m = crate::gear::plan::SetMember { source: i, module: 2.0, teeth: teeth[i], ring: rings.contains(&i), body: Some(i), ..Default::default() };
+        p.bodies.push(crate::gear::plan::Body {
+            name: format!("g{}", i + 1),
+            frame: *f,
+            steps: Vec::new(),
+        });
+        let mut m = crate::gear::plan::SetMember {
+            source: i,
+            module: 2.0,
+            teeth: teeth[i],
+            ring: rings.contains(&i),
+            body: Some(i),
+            ..Default::default()
+        };
         m.meshes_with = meshes
             .iter()
             .filter_map(|&(a, b)| {
@@ -222,7 +358,11 @@ fn read_set(frames: &[crate::gear::plan::Frame], teeth: &[u32], rings: &[usize],
 }
 
 fn frame(origin: [f64; 3], z: [f64; 3]) -> crate::gear::plan::Frame {
-    let x = if z[2].abs() > 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let x = if z[2].abs() > 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 0.0, 1.0]
+    };
     crate::gear::plan::Frame { origin, x, z }
 }
 
@@ -241,7 +381,13 @@ fn a_3d_sketch_system_of_bevels_compounds_and_a_ring_turns_by_its_graph() {
         frame([0.0, 40.0, 20.0], [0.0, 1.0, 0.0]),
     ];
     let teeth = [20, 30, 15, 10, 40, 16];
-    let p = read_set(&frames, &teeth, &[4], &[(0, 1), (2, 3), (3, 4), (0, 5)], vec![vec![1, 2]]);
+    let p = read_set(
+        &frames,
+        &teeth,
+        &[4],
+        &[(0, 1), (2, 3), (3, 4), (0, 5)],
+        vec![vec![1, 2]],
+    );
     let (a, issues) = crate::gear::plan::assembly::from_members(&p).expect("a graph");
     assert!(issues.is_empty(), "{issues:?}");
     assert_eq!(a.links.len(), 5);
@@ -255,7 +401,13 @@ fn a_3d_sketch_system_of_bevels_compounds_and_a_ring_turns_by_its_graph() {
     // Every gear of a cluster is rigid on the cluster's first.
     assert!(a.links.contains(&AssemblyLink::Rigid { a: 1, b: 2 }));
     // A loop that can't turn: g4 also meshing g2 (outside), against g3's path.
-    let p = read_set(&frames, &teeth, &[4], &[(0, 1), (2, 3), (3, 4), (0, 5), (1, 3)], vec![vec![1, 2]]);
+    let p = read_set(
+        &frames,
+        &teeth,
+        &[4],
+        &[(0, 1), (2, 3), (3, 4), (0, 5), (1, 3)],
+        vec![vec![1, 2]],
+    );
     let (_, issues) = crate::gear::plan::assembly::from_members(&p).unwrap();
     assert_eq!(issues.len(), 1, "{issues:?}");
     let mut round = issues[0].members.clone();
@@ -281,29 +433,71 @@ fn gearbox(b25_teeth: u32) -> Plan {
     ];
     // Module 1: the diameters are the teeth.
     let teeth = [30, 15, 25, 15, b25_teeth, 15];
-    read_set(&frames, &teeth, &[], &[(0, 1), (0, 3), (2, 5), (4, 5)], vec![vec![1, 2], vec![3, 4]])
+    read_set(
+        &frames,
+        &teeth,
+        &[],
+        &[(0, 1), (0, 3), (2, 5), (4, 5)],
+        vec![vec![1, 2], vec![3, 4]],
+    )
 }
 
 #[test]
 fn a_twin_countershaft_gearbox_splits_power_round_a_loop_that_agrees() {
     let p = gearbox(25);
     let (a, issues) = crate::gear::plan::assembly::from_members(&p).expect("a graph");
-    assert!(issues.is_empty(), "a power split is no over-constraint: {issues:?}");
+    assert!(
+        issues.is_empty(),
+        "a power split is no over-constraint: {issues:?}"
+    );
     // Four shafts: the members no rigid link drives.
-    let rigid_driven: Vec<usize> = a.links.iter().filter(|l| matches!(l, AssemblyLink::Rigid { .. })).map(|l| l.members().1).collect();
+    let rigid_driven: Vec<usize> = a
+        .links
+        .iter()
+        .filter(|l| matches!(l, AssemblyLink::Rigid { .. }))
+        .map(|l| l.members().1)
+        .collect();
     assert_eq!(rigid_driven.len(), 2);
-    assert_eq!(6 - rigid_driven.len(), 4, "input, two countershafts, output");
-    let gear_links = a.links.iter().filter(|l| matches!(l, AssemblyLink::Gear { .. })).count();
-    assert_eq!(gear_links, 3, "three of the four meshes linked, the fourth closes the loop");
+    assert_eq!(
+        6 - rigid_driven.len(),
+        4,
+        "input, two countershafts, output"
+    );
+    let gear_links = a
+        .links
+        .iter()
+        .filter(|l| matches!(l, AssemblyLink::Gear { .. }))
+        .count();
+    assert_eq!(
+        gear_links, 3,
+        "three of the four meshes linked, the fourth closes the loop"
+    );
     // The input by θ: each countershaft −2θ, the output +(2·25/15)θ, by both branches.
     let theta = 0.3;
-    for (i, want) in [(1, -2.0), (2, -2.0), (3, -2.0), (4, -2.0), (5, 2.0 * 25.0 / 15.0)] {
+    for (i, want) in [
+        (1, -2.0),
+        (2, -2.0),
+        (3, -2.0),
+        (4, -2.0),
+        (5, 2.0 * 25.0 / 15.0),
+    ] {
         let got = a.ratio(0, i).unwrap() * theta;
-        assert!(close(got, want * theta), "member {}: {got} vs {}", i + 1, want * theta);
+        assert!(
+            close(got, want * theta),
+            "member {}: {got} vs {}",
+            i + 1,
+            want * theta
+        );
     }
     // The mesh left out holds: across it the output turns what the other branch gives it.
-    let both: Vec<f64> = [(2usize, 25.0), (4usize, 25.0)].iter().map(|(k, zk)| -a.ratio(0, *k).unwrap() * zk / 15.0).collect();
-    assert!(close(both[0], both[1]) && close(both[0], a.ratio(0, 5).unwrap()), "{both:?}");
+    let both: Vec<f64> = [(2usize, 25.0), (4usize, 25.0)]
+        .iter()
+        .map(|(k, zk)| -a.ratio(0, *k).unwrap() * zk / 15.0)
+        .collect();
+    assert!(
+        close(both[0], both[1]) && close(both[0], a.ratio(0, 5).unwrap()),
+        "{both:?}"
+    );
     // Driven from the output instead: the same, the output's turn as the unit.
     let back = a.rooted(5);
     assert!(close(back.ratio(5, 0).unwrap(), 15.0 / (2.0 * 25.0)));
@@ -317,8 +511,17 @@ fn a_gearbox_whose_branches_disagree_is_reported() {
     assert_eq!(issues.len(), 1, "{issues:?}");
     let mut round = issues[0].members.clone();
     round.sort_unstable();
-    assert_eq!(round, vec![0, 1, 2, 3, 4, 5], "the whole loop: input, both countershafts, output: {:?}", issues[0]);
-    assert!(issues[0].message.contains("member 6"), "{}", issues[0].message);
+    assert_eq!(
+        round,
+        vec![0, 1, 2, 3, 4, 5],
+        "the whole loop: input, both countershafts, output: {:?}",
+        issues[0]
+    );
+    assert!(
+        issues[0].message.contains("member 6"),
+        "{}",
+        issues[0].message
+    );
     // What is linked still turns: the input drives everything along the tree.
     for i in 1..6 {
         assert!(a.ratio(0, i).is_some(), "member {}", i + 1);
@@ -336,16 +539,35 @@ pub(crate) fn gaerbox_circles() -> Vec<Circle> {
     let a = 45.98f64.to_radians();
     let (cx, cy) = (22.5 * det::cos(a), 22.5 * det::sin(a));
     let x0 = cx + (400.0 - cy * cy).sqrt();
-    vec![circle(0.0, 0.0, 15.0), circle(cx, cy, 7.5), circle(cx, cy, 12.5), circle(cx, -cy, 7.5), circle(cx, -cy, 12.5), circle(x0, 0.0, 7.5)]
+    vec![
+        circle(0.0, 0.0, 15.0),
+        circle(cx, cy, 7.5),
+        circle(cx, cy, 12.5),
+        circle(cx, -cy, 7.5),
+        circle(cx, -cy, 12.5),
+        circle(x0, 0.0, 7.5),
+    ]
 }
 
 #[test]
 fn the_gaerbox_drawn_as_circles_turns_and_meshes() {
-    let d = Drawn { points: vec![], circles: gaerbox_circles(), lines: vec![] };
-    let Reading::Train { circles: picked } = read(Some(Kind::Spur), &d).unwrap_or_else(|e| panic!("{e}")) else { panic!("not read as a train") };
+    let d = Drawn {
+        points: vec![],
+        circles: gaerbox_circles(),
+        lines: vec![],
+    };
+    let Reading::Train { circles: picked } =
+        read(Some(Kind::Spur), &d).unwrap_or_else(|e| panic!("{e}"))
+    else {
+        panic!("not read as a train")
+    };
     let cs: Vec<Circle> = picked.iter().map(|i| d.circles[*i]).collect();
-    let settings = Simple { module: Some(1.0), ..Simple::default() };
-    let (spec, _) = train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur)).unwrap_or_else(|e| panic!("{e}"));
+    let settings = Simple {
+        module: Some(1.0),
+        ..Simple::default()
+    };
+    let (spec, _) = train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur))
+        .unwrap_or_else(|e| panic!("{e}"));
     let p = crate::gear::plan(&spec).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(gear_teeth(&spec), vec![30, 15, 25, 15, 25, 15]);
     assert!(p.assembly_issues.is_empty(), "{:?}", p.assembly_issues);
@@ -355,7 +577,13 @@ fn the_gaerbox_drawn_as_circles_turns_and_meshes() {
     assert_eq!(a.members.len(), 4, "{:?}", p.members);
     assert_eq!(a.links.len(), 3);
     let input = body_of(&p, 0);
-    for (k, want) in [(1, -2.0), (2, -2.0), (3, -2.0), (4, -2.0), (5, 2.0 * 25.0 / 15.0)] {
+    for (k, want) in [
+        (1, -2.0),
+        (2, -2.0),
+        (3, -2.0),
+        (4, -2.0),
+        (5, 2.0 * 25.0 / 15.0),
+    ] {
         let got = a.ratio(input, body_of(&p, k)).unwrap();
         assert!(close(got, want), "gear {}: {got} vs {want}", k + 1);
     }

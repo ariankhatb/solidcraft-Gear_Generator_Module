@@ -82,10 +82,7 @@ impl FaceGear {
         }
         cutter.dedup_by(|a, b| a.dist(*b) < 1e-12);
         let top = pinion.rack.addendum * pinion.module;
-        let sweep = det::acos(((pinion.r() - top) / f.ra.max(1e-12))
-            .clamp(-1.0, 1.0)
-            )
-            + PI / z1;
+        let sweep = det::acos(((pinion.r() - top) / f.ra.max(1e-12)).clamp(-1.0, 1.0)) + PI / z1;
         FaceGear {
             pinion,
             teeth,
@@ -217,8 +214,8 @@ impl FaceGear {
     /// angle of 8° at least, which is what limits a pinion of many teeth).
     pub fn undercut_radius(&self) -> f64 {
         let g = &self.pinion;
-        let rw =
-            (det::powi(g.rb(), 2) / (g.r() - self.top()).max(1e-9)).max(g.rb() / det::cos(8f64.to_radians()));
+        let rw = (det::powi(g.rb(), 2) / (g.r() - self.top()).max(1e-9))
+            .max(g.rb() / det::cos(8f64.to_radians()));
         rw * self.z2() / self.z1()
     }
     /// The largest radius at which the top keeps a land of 0.2 modules.

@@ -23,7 +23,10 @@ use crate::math::det;
 use std::f64::consts::PI;
 
 use crate::gear::geom::{Outline, Seg, V2};
-use crate::gear::involute::{FILLET_TOLERANCE, Internal, Involute, PROFILE_TOLERANCE, ToothFlank, rack_outline, teeth_outline};
+use crate::gear::involute::{
+    rack_outline, teeth_outline, Internal, Involute, ToothFlank, FILLET_TOLERANCE,
+    PROFILE_TOLERANCE,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Where teeth come from: what the plan records for each toothed member.
@@ -121,7 +124,11 @@ pub struct Var {
 /// A number as the expression language reads it (negative numbers in brackets).
 pub fn number(v: f64) -> String {
     let v = if v == 0.0 { 0.0 } else { v };
-    if v < 0.0 { format!("({v})") } else { format!("{v}") }
+    if v < 0.0 {
+        format!("({v})")
+    } else {
+        format!("{v}")
+    }
 }
 
 /// A value of a quantity as a literal: "2.5 mm", "0.349 rad", "20".
@@ -132,7 +139,11 @@ pub fn literal(v: f64, q: Quantity) -> String {
         Quantity::Angle => " rad",
         Quantity::Number => "",
     };
-    if v < 0.0 { format!("({v}{unit})") } else { format!("{v}{unit}") }
+    if v < 0.0 {
+        format!("({v}{unit})")
+    } else {
+        format!("{v}{unit}")
+    }
 }
 
 /// An input's value as a parameter's expression: angles in degrees.
@@ -169,7 +180,9 @@ pub fn keys(tpl: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = tpl;
     while let Some((_, after)) = rest.split_once('{') {
-        let Some((key, tail)) = after.split_once('}') else { break };
+        let Some((key, tail)) = after.split_once('}') else {
+            break;
+        };
         let k = key.to_string();
         if !out.contains(&k) {
             out.push(k);
@@ -197,16 +210,36 @@ impl Vars {
     }
     pub(crate) fn input(&mut self, key: &str, value: f64, quantity: Quantity, comment: &str) {
         if self.get(key).is_none() {
-            self.list.push(Var { key: key.into(), expr: input_literal(value, quantity), value, quantity, input: true, comment: comment.into() });
+            self.list.push(Var {
+                key: key.into(),
+                expr: input_literal(value, quantity),
+                value,
+                quantity,
+                input: true,
+                comment: comment.into(),
+            });
         }
     }
     /// Adds a derived variable; its value is its formula's.
-    pub(crate) fn derived(&mut self, key: &str, expr: String, quantity: Quantity, comment: &str) -> Result<f64, String> {
+    pub(crate) fn derived(
+        &mut self,
+        key: &str,
+        expr: String,
+        quantity: Quantity,
+        comment: &str,
+    ) -> Result<f64, String> {
         let value = self.eval(&expr, None).map_err(|e| format!("{key}: {e}"))?;
         if !value.is_finite() {
             return Err(format!("{key} is not a number"));
         }
-        self.list.push(Var { key: key.into(), expr, value, quantity, input: false, comment: comment.into() });
+        self.list.push(Var {
+            key: key.into(),
+            expr,
+            value,
+            quantity,
+            input: false,
+            comment: comment.into(),
+        });
         Ok(value)
     }
     /// A template's value, `t` the curve parameter.
@@ -215,7 +248,13 @@ impl Vars {
     }
     /// A template with the variables put in as numbers.
     pub fn numeric(&self, tpl: &str) -> String {
-        render(tpl, &|k| if let Some(v) = self.get(k) { literal(v.value, v.quantity) } else { format!("{{{k}}}") })
+        render(tpl, &|k| {
+            if let Some(v) = self.get(k) {
+                literal(v.value, v.quantity)
+            } else {
+                format!("{{{k}}}")
+            }
+        })
     }
 }
 
@@ -352,7 +391,10 @@ impl Parser<'_> {
     fn ident(&mut self) -> String {
         self.ws();
         let start = self.i;
-        while self.at().is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_') {
+        while self
+            .at()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
             self.i += 1;
         }
         String::from_utf8_lossy(self.text(start)).into_owned()
@@ -465,7 +507,10 @@ impl Parser<'_> {
                         self.i = mark;
                     }
                 }
-                let v: f64 = std::str::from_utf8(self.text(start)).ok().and_then(|t| t.parse().ok()).ok_or("bad number")?;
+                let v: f64 = std::str::from_utf8(self.text(start))
+                    .ok()
+                    .and_then(|t| t.parse().ok())
+                    .ok_or("bad number")?;
                 Ok(v * self.unit())
             }
             Some(_) => {
@@ -519,7 +564,12 @@ impl Parser<'_> {
 
 /// The value of a template or expression; `look` gives `{key}`s and bare names (`t`).
 pub fn eval(text: &str, look: &dyn Fn(&str) -> Option<f64>) -> Result<f64, String> {
-    let mut p = Parser { s: text.as_bytes(), i: 0, look, depth: 0 };
+    let mut p = Parser {
+        s: text.as_bytes(),
+        i: 0,
+        look,
+        depth: 0,
+    };
     let v = p.expr()?;
     if p.peek().is_some() {
         return Err(format!("unexpected text at {} in `{text}`", p.i));
@@ -554,30 +604,87 @@ struct Common {
 fn common(v: &mut Vars, src: &TeethSource, g: &Involute) -> Result<Common, String> {
     let p = format!("g{}_", src.member);
     v.input("module", g.module, Quantity::Length, "normal module");
-    v.input("pressure_angle", g.pressure_angle, Quantity::Angle, "normal pressure angle");
+    v.input(
+        "pressure_angle",
+        g.pressure_angle,
+        Quantity::Angle,
+        "normal pressure angle",
+    );
     let helix = if g.helix == 0.0 {
         None
     } else {
-        v.input("helix", g.helix.abs(), Quantity::Angle, "helix angle at the pitch circle");
+        v.input(
+            "helix",
+            g.helix.abs(),
+            Quantity::Angle,
+            "helix angle at the pitch circle",
+        );
         Some("helix".to_string())
     };
     let (teeth, shift) = member_keys(src.member);
-    v.input(teeth, f64::from(g.teeth), Quantity::Number, &format!("{}: number of teeth", src.who));
-    v.input(shift, g.shift, Quantity::Number, &format!("{}: profile shift coefficient", src.who));
-    v.input("backlash", src.backlash, Quantity::Length, "backlash at the pitch circle");
+    v.input(
+        teeth,
+        f64::from(g.teeth),
+        Quantity::Number,
+        &format!("{}: number of teeth", src.who),
+    );
+    v.input(
+        shift,
+        g.shift,
+        Quantity::Number,
+        &format!("{}: profile shift coefficient", src.who),
+    );
+    v.input(
+        "backlash",
+        src.backlash,
+        Quantity::Length,
+        "backlash at the pitch circle",
+    );
     v.input(&src.face_key, src.face, Quantity::Length, "face width");
     let (mt, at) = if helix.is_some() {
-        v.derived(&format!("{p}mt"), "{module} / cos({helix})".into(), Quantity::Length, "transverse module")?;
-        v.derived(&format!("{p}at"), "atan(tan({pressure_angle}) / cos({helix}))".into(), Quantity::Angle, "transverse pressure angle")?;
+        v.derived(
+            &format!("{p}mt"),
+            "{module} / cos({helix})".into(),
+            Quantity::Length,
+            "transverse module",
+        )?;
+        v.derived(
+            &format!("{p}at"),
+            "atan(tan({pressure_angle}) / cos({helix}))".into(),
+            Quantity::Angle,
+            "transverse pressure angle",
+        )?;
         (format!("{{{p}mt}}"), format!("{{{p}at}}"))
     } else {
         ("{module}".to_string(), "{pressure_angle}".to_string())
     };
     let extra = g.backlash - src.backlash;
-    let bl = if extra.abs() > 1e-12 { format!("({{backlash}} + {})", literal(extra, Quantity::Length)) } else { "{backlash}".to_string() };
-    v.derived(&format!("{p}r"), format!("{mt} * {{{teeth}}} / 2"), Quantity::Length, "pitch radius")?;
-    v.derived(&format!("{p}rb"), format!("{{{p}r}} * cos({at})"), Quantity::Length, "base radius")?;
-    Ok(Common { p, mt, at, teeth, shift, bl, helix })
+    let bl = if extra.abs() > 1e-12 {
+        format!("({{backlash}} + {})", literal(extra, Quantity::Length))
+    } else {
+        "{backlash}".to_string()
+    };
+    v.derived(
+        &format!("{p}r"),
+        format!("{mt} * {{{teeth}}} / 2"),
+        Quantity::Length,
+        "pitch radius",
+    )?;
+    v.derived(
+        &format!("{p}rb"),
+        format!("{{{p}r}} * cos({at})"),
+        Quantity::Length,
+        "base radius",
+    )?;
+    Ok(Common {
+        p,
+        mt,
+        at,
+        teeth,
+        shift,
+        bl,
+        helix,
+    })
 }
 
 /// `phase` and a side's angle: `PH + (A)` or `PH - (A)`.
@@ -591,9 +698,25 @@ fn side_angle(phase: &str, sign: f64, a: &str) -> String {
 }
 
 /// A curve of radius `r(t)` and angle `phase ± a(t)`.
-fn polar_curve(name: &str, r: &str, a: &str, phase: &str, sign: f64, start: String, end: String, tolerance: f64) -> Curve {
+fn polar_curve(
+    name: &str,
+    r: &str,
+    a: &str,
+    phase: &str,
+    sign: f64,
+    start: String,
+    end: String,
+    tolerance: f64,
+) -> Curve {
     let ang = side_angle(phase, sign, a);
-    Curve { name: name.into(), x: format!("{r} * cos({ang})"), y: format!("{r} * sin({ang})"), start, end, tolerance }
+    Curve {
+        name: name.into(),
+        x: format!("{r} * cos({ang})"),
+        y: format!("{r} * sin({ang})"),
+        start,
+        end,
+        tolerance,
+    }
 }
 
 /// A point at radius `r` (template) and angle `phase ± a` (template, an angle).
@@ -617,10 +740,18 @@ fn involute_at(v: &Vars, p: &str, hb_key: &str, u: f64) -> Option<V2> {
 /// The fillet's point (upper side, phase 0) at `t` (modules along the cutter).
 fn fillet_at(v: &Vars, p: &str, t: f64) -> Option<V2> {
     let m = v.value("module")?;
-    let (rho, bc, r, th0) = (v.value(&format!("{p}rho"))?, v.value(&format!("{p}bc"))?, v.value(&format!("{p}r"))?, v.value(&format!("{p}th0"))?);
+    let (rho, bc, r, th0) = (
+        v.value(&format!("{p}rho"))?,
+        v.value(&format!("{p}bc"))?,
+        v.value(&format!("{p}r"))?,
+        v.value(&format!("{p}th0"))?,
+    );
     let k = 1.0 + rho / det::hypot(t * m, bc);
     let (x, y) = (t * m * k, r + bc * k);
-    Some(V2::polar(det::hypot(x, y), th0 + t * m / r - det::atan(x / y)))
+    Some(V2::polar(
+        det::hypot(x, y),
+        th0 + t * m / r - det::atan(x / y),
+    ))
 }
 
 /// Tooth 0's angle in the formulas: one of the source's phase templates whose value is
@@ -630,7 +761,9 @@ fn phase_text(v: &mut Vars, src: &TeethSource, phase: f64, teeth: u32) -> Result
     let period = 2.0 * PI / f64::from(teeth.max(1));
     for (key, tpl) in &src.phases {
         let look = |k: &str| v.value(k).or_else(|| src.extra.value(k));
-        let Ok(value) = eval(tpl, &look) else { continue };
+        let Ok(value) = eval(tpl, &look) else {
+            continue;
+        };
         let d = value - phase;
         let k = (d / period).round();
         if !((d - k * period).abs() <= 1e-9 * phase.abs().max(1.0)) {
@@ -644,11 +777,24 @@ fn phase_text(v: &mut Vars, src: &TeethSource, phase: f64, teeth: u32) -> Result
             }
         }
         let (teeth_key, _) = member_keys(src.member);
-        let tpl = if k == 0.0 { tpl.clone() } else { format!("{tpl} - {} * 2 * pi / {{{teeth_key}}} * 1 rad", number(k)) };
-        v.derived(key, tpl, Quantity::Angle, &format!("{}: tooth 0's angle", src.who))?;
+        let tpl = if k == 0.0 {
+            tpl.clone()
+        } else {
+            format!("{tpl} - {} * 2 * pi / {{{teeth_key}}} * 1 rad", number(k))
+        };
+        v.derived(
+            key,
+            tpl,
+            Quantity::Angle,
+            &format!("{}: tooth 0's angle", src.who),
+        )?;
         return Ok(format!("{{{key}}}"));
     }
-    Ok(if phase.abs() > 0.0 { literal(phase, Quantity::Angle) } else { String::new() })
+    Ok(if phase.abs() > 0.0 {
+        literal(phase, Quantity::Angle)
+    } else {
+        String::new()
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -679,20 +825,65 @@ impl Placing {
 /// `keys2`). The working pressure angle solves inv(a) = 2 tan(an) (x1 + x2) / (z1 + z2) +
 /// inv(at) by five Newton steps from (3 inv)^(1/3), which lies above it (tan a - a > a^3 / 3),
 /// so the steps come down to it without overshooting. Returns its value.
-pub fn mesh_vars(v: &mut Vars, g1: &Involute, g2: &Involute, keys2: (&str, &str)) -> Result<f64, String> {
+pub fn mesh_vars(
+    v: &mut Vars,
+    g1: &Involute,
+    g2: &Involute,
+    keys2: (&str, &str),
+) -> Result<f64, String> {
     v.input("module", g1.module, Quantity::Length, "normal module");
-    v.input("pressure_angle", g1.pressure_angle, Quantity::Angle, "normal pressure angle");
+    v.input(
+        "pressure_angle",
+        g1.pressure_angle,
+        Quantity::Angle,
+        "normal pressure angle",
+    );
     let helix = g1.helix != 0.0;
     if helix {
-        v.input("helix", g1.helix.abs(), Quantity::Angle, "helix angle at the pitch circle");
+        v.input(
+            "helix",
+            g1.helix.abs(),
+            Quantity::Angle,
+            "helix angle at the pitch circle",
+        );
     }
-    v.input("teeth", f64::from(g1.teeth), Quantity::Number, "gear 1: number of teeth");
-    v.input("shift", g1.shift, Quantity::Number, "gear 1: profile shift coefficient");
-    v.input(keys2.0, f64::from(g2.teeth), Quantity::Number, "gear 2: number of teeth");
-    v.input(keys2.1, g2.shift, Quantity::Number, "gear 2: profile shift coefficient");
+    v.input(
+        "teeth",
+        f64::from(g1.teeth),
+        Quantity::Number,
+        "gear 1: number of teeth",
+    );
+    v.input(
+        "shift",
+        g1.shift,
+        Quantity::Number,
+        "gear 1: profile shift coefficient",
+    );
+    v.input(
+        keys2.0,
+        f64::from(g2.teeth),
+        Quantity::Number,
+        "gear 2: number of teeth",
+    );
+    v.input(
+        keys2.1,
+        g2.shift,
+        Quantity::Number,
+        "gear 2: profile shift coefficient",
+    );
     let (mt, at) = if helix {
-        v.derived("mesh_mt", "{module} / cos({helix})".into(), Quantity::Length, "transverse module")?;
-        v.derived("mesh_at", "atan(tan({pressure_angle}) / cos({helix}))".into(), Quantity::Angle, "transverse pressure angle")?;
+        v.derived(
+            "mesh_mt",
+            "{module} / cos({helix})".into(),
+            Quantity::Length,
+            "transverse module",
+        )?;
+        v.derived(
+            "mesh_at",
+            "atan(tan({pressure_angle}) / cos({helix}))".into(),
+            Quantity::Angle,
+            "transverse pressure angle",
+        )?;
         ("{mesh_mt}", "{mesh_at}")
     } else {
         ("{module}", "{pressure_angle}")
@@ -704,7 +895,12 @@ pub fn mesh_vars(v: &mut Vars, g1: &Involute, g2: &Involute, keys2: (&str, &str)
         Quantity::Number,
         "involute of the working pressure angle",
     )?;
-    v.derived("mesh_aw0", "(3 * max({mesh_inv}, 0.0000001)) ^ (1 / 3) * 1 rad".into(), Quantity::Angle, "working pressure angle, first guess")?;
+    v.derived(
+        "mesh_aw0",
+        "(3 * max({mesh_inv}, 0.0000001)) ^ (1 / 3) * 1 rad".into(),
+        Quantity::Angle,
+        "working pressure angle, first guess",
+    )?;
     for i in 1..=5 {
         let w = format!("{{mesh_aw{}}}", i - 1);
         v.derived(
@@ -714,11 +910,21 @@ pub fn mesh_vars(v: &mut Vars, g1: &Involute, g2: &Involute, keys2: (&str, &str)
             "working pressure angle, a Newton step on",
         )?;
     }
-    v.derived("mesh_cd", format!("{mt} * ({{teeth}} + {{{z2}}}) / 2 * cos({at}) / cos({{mesh_aw5}})"), Quantity::Length, "working centre distance")
+    v.derived(
+        "mesh_cd",
+        format!("{mt} * ({{teeth}} + {{{z2}}}) / 2 * cos({at}) / cos({{mesh_aw5}})"),
+        Quantity::Length,
+        "working centre distance",
+    )
 }
 
 /// The cell of an external gear, tooth 0 at `phase`.
-fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Result<ToothCell, String> {
+fn external(
+    src: &TeethSource,
+    g: &Involute,
+    f: &ToothFlank,
+    phase: f64,
+) -> Result<ToothCell, String> {
     if f.pointed || f.fillet.len() < 2 || f.flank.len() < 2 || f.defect().is_some() {
         return Err("the tooth has no fillet, flank or tip land of its own".into());
     }
@@ -728,14 +934,28 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
     let m = g.module;
     let ha = number(g.rack.addendum);
     let hf = number(g.rack.dedendum);
-    let ts = if g.tip_shortening.abs() > 1e-12 { format!(" - {}", literal(g.tip_shortening, Quantity::Length)) } else { String::new() };
+    let ts = if g.tip_shortening.abs() > 1e-12 {
+        format!(" - {}", literal(g.tip_shortening, Quantity::Length))
+    } else {
+        String::new()
+    };
     let mut exact = true;
-    let ra = v.derived(&format!("{p}ra"), format!("{{{p}r}} + ({ha} + {{{shift}}}) * {{module}}{ts}"), Quantity::Length, "tip radius")?;
+    let ra = v.derived(
+        &format!("{p}ra"),
+        format!("{{{p}r}} + ({ha} + {{{shift}}}) * {{module}}{ts}"),
+        Quantity::Length,
+        "tip radius",
+    )?;
     if (ra - f.ra).abs() > 1e-9 * ra.max(1.0) {
         // (A tip lowered to keep a land: no closed formula.)
         return Err("the tip is lowered to keep a land".into());
     }
-    v.derived(&format!("{p}rf"), format!("{{{p}r}} - ({hf} - {{{shift}}}) * {{module}}"), Quantity::Length, "root radius")?;
+    v.derived(
+        &format!("{p}rf"),
+        format!("{{{p}r}} - ({hf} - {{{shift}}}) * {{module}}"),
+        Quantity::Length,
+        "root radius",
+    )?;
     v.derived(
         &format!("{p}hb"),
         format!("(pi * {mt} / 2 + 2 * {{{shift}}} * {{module}} * tan({at}) - {bl}) / (2 * {{{p}r}}) * 1 rad + tan({at}) * 1 rad - {at}"),
@@ -751,14 +971,24 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
         Quantity::Length,
         "the cutter's tip fillet radius",
     )?;
-    v.derived(&format!("{p}vc"), format!("{{{p}rho}} - {hf} * {{module}}"), Quantity::Length, "the cutter's fillet centre below its datum line")?;
+    v.derived(
+        &format!("{p}vc"),
+        format!("{{{p}rho}} - {hf} * {{module}}"),
+        Quantity::Length,
+        "the cutter's fillet centre below its datum line",
+    )?;
     v.derived(
         &format!("{p}uc"),
         format!("pi * {mt} / 4 + {{{p}vc}} * tan({at}) - {{{p}rho}} / cos({at})"),
         Quantity::Length,
         "the cutter's fillet centre from the space's middle",
     )?;
-    v.derived(&format!("{p}bc"), format!("{{{shift}}} * {{module}} + {{{p}vc}}"), Quantity::Length, "the fillet centre below the pitch line")?;
+    v.derived(
+        &format!("{p}bc"),
+        format!("{{{shift}}} * {{module}} + {{{p}vc}}"),
+        Quantity::Length,
+        "the fillet centre below the pitch line",
+    )?;
     v.derived(
         &format!("{p}th0"),
         format!("pi / {{{teeth}}} * 1 rad - ({{{p}uc}} + {bl} / 2) / {{{p}r}} * 1 rad"),
@@ -777,7 +1007,12 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
         Quantity::Number,
         "the involute's roll where it starts",
     )?;
-    let u1 = v.derived(&format!("{p}u1"), format!("sqrt(({{{p}ra}} / {{{p}rb}}) ^ 2 - 1)"), Quantity::Number, "the involute's roll at the tip")?;
+    let u1 = v.derived(
+        &format!("{p}u1"),
+        format!("sqrt(({{{p}ra}} / {{{p}rb}}) ^ 2 - 1)"),
+        Quantity::Number,
+        "the involute's roll at the tip",
+    )?;
     let rb = v.value(&format!("{p}rb")).unwrap_or(0.0);
     // Where the crate's flank starts: the formula's form circle, or (undercut) where the
     // trochoid crosses the involute.
@@ -785,11 +1020,16 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
         return Err("the tooth has no fillet, flank or tip land of its own".into());
     };
     let r_form = rb * (1.0 + u0 * u0).sqrt();
-    let (fillet_range, flank_start) = if u0 >= 0.0 && (r_form - handover).abs() <= 1e-7 * m.max(1.0) {
-        ((String::from("0"), format!("{{{p}tf}}")), format!("{{{p}u0}}"))
+    let (fillet_range, flank_start) = if u0 >= 0.0 && (r_form - handover).abs() <= 1e-7 * m.max(1.0)
+    {
+        (
+            (String::from("0"), format!("{{{p}tf}}")),
+            format!("{{{p}u0}}"),
+        )
     } else {
         exact = false;
-        let (tc, uc) = crossing(&v, p, handover, tf).ok_or("the fillet and the involute don't cross")?;
+        let (tc, uc) =
+            crossing(&v, p, handover, tf).ok_or("the fillet and the involute don't cross")?;
         ((String::from("0"), number(tc)), number(uc))
     };
     let _ = u1;
@@ -804,30 +1044,107 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
     let a_fil = format!("{{{p}th0}} + t * {{module}} / {{{p}r}} * 1 rad - atan({fx} / {fy})");
     let (f0, f1) = fillet_range;
     let curves = vec![
-        polar_curve("lower fillet", &r_fil, &a_fil, &ph, -1.0, f0.clone(), f1.clone(), tol_fillet),
-        polar_curve("lower flank", &r_inv, &a_inv, &ph, -1.0, flank_start.clone(), format!("{{{p}u1}}"), tol_flank),
-        polar_curve("upper flank", &r_inv, &a_inv, &ph, 1.0, flank_start, format!("{{{p}u1}}"), tol_flank),
+        polar_curve(
+            "lower fillet",
+            &r_fil,
+            &a_fil,
+            &ph,
+            -1.0,
+            f0.clone(),
+            f1.clone(),
+            tol_fillet,
+        ),
+        polar_curve(
+            "lower flank",
+            &r_inv,
+            &a_inv,
+            &ph,
+            -1.0,
+            flank_start.clone(),
+            format!("{{{p}u1}}"),
+            tol_flank,
+        ),
+        polar_curve(
+            "upper flank",
+            &r_inv,
+            &a_inv,
+            &ph,
+            1.0,
+            flank_start,
+            format!("{{{p}u1}}"),
+            tol_flank,
+        ),
         polar_curve("upper fillet", &r_fil, &a_fil, &ph, 1.0, f0, f1, tol_fillet),
     ];
     let half_pitch = format!("pi / {{{teeth}}} * 1 rad");
-    let points = vec![polar_point(&format!("{{{p}rf}}"), &half_pitch, &ph, -1.0), polar_point(&format!("{{{p}rf}}"), &half_pitch, &ph, 1.0)];
-    let edges = vec![Edge::Arc(End::Point(0), End::Start(0)), Edge::Arc(End::End(1), End::End(2)), Edge::Arc(End::Start(3), End::Point(1))];
-    let joins = if exact { vec![(End::End(0), End::Start(1)), (End::End(3), End::Start(2))] } else { Vec::new() };
+    let points = vec![
+        polar_point(&format!("{{{p}rf}}"), &half_pitch, &ph, -1.0),
+        polar_point(&format!("{{{p}rf}}"), &half_pitch, &ph, 1.0),
+    ];
+    let edges = vec![
+        Edge::Arc(End::Point(0), End::Start(0)),
+        Edge::Arc(End::End(1), End::End(2)),
+        Edge::Arc(End::Start(3), End::Point(1)),
+    ];
+    let joins = if exact {
+        vec![(End::End(0), End::Start(1)), (End::End(3), End::Start(2))]
+    } else {
+        Vec::new()
+    };
     // Undercut: the same curves over formula ranges, for teeth that follow parameter changes
     // (the fillet's end meets the flank's start by their formulas where the form circle is
     // above the base circle; else the flank from the base circle, crossing the fillet).
     let following = (!exact).then(|| {
         let (start, joins) = if u0 >= 0.0 {
-            (format!("{{{p}u0}}"), vec![(End::End(0), End::Start(1)), (End::End(3), End::Start(2))])
+            (
+                format!("{{{p}u0}}"),
+                vec![(End::End(0), End::Start(1)), (End::End(3), End::Start(2))],
+            )
         } else {
             (String::from("0"), Vec::new())
         };
         let end = format!("{{{p}tf}}");
         let curves = vec![
-            polar_curve("lower fillet", &r_fil, &a_fil, &ph, -1.0, "0".into(), end.clone(), tol_fillet),
-            polar_curve("lower flank", &r_inv, &a_inv, &ph, -1.0, start.clone(), format!("{{{p}u1}}"), tol_flank),
-            polar_curve("upper flank", &r_inv, &a_inv, &ph, 1.0, start, format!("{{{p}u1}}"), tol_flank),
-            polar_curve("upper fillet", &r_fil, &a_fil, &ph, 1.0, "0".into(), end, tol_fillet),
+            polar_curve(
+                "lower fillet",
+                &r_fil,
+                &a_fil,
+                &ph,
+                -1.0,
+                "0".into(),
+                end.clone(),
+                tol_fillet,
+            ),
+            polar_curve(
+                "lower flank",
+                &r_inv,
+                &a_inv,
+                &ph,
+                -1.0,
+                start.clone(),
+                format!("{{{p}u1}}"),
+                tol_flank,
+            ),
+            polar_curve(
+                "upper flank",
+                &r_inv,
+                &a_inv,
+                &ph,
+                1.0,
+                start,
+                format!("{{{p}u1}}"),
+                tol_flank,
+            ),
+            polar_curve(
+                "upper fillet",
+                &r_fil,
+                &a_fil,
+                &ph,
+                1.0,
+                "0".into(),
+                end,
+                tol_fillet,
+            ),
         ];
         (curves, joins)
     });
@@ -838,7 +1155,9 @@ fn external(src: &TeethSource, g: &Involute, f: &ToothFlank, phase: f64) -> Resu
         points,
         edges,
         joins,
-        repeat: Repeat::Circular { count: format!("{{{teeth}}}") },
+        repeat: Repeat::Circular {
+            count: format!("{{{teeth}}}"),
+        },
         closing: Vec::new(),
         exact,
         following,
@@ -905,7 +1224,12 @@ fn crossing(v: &Vars, p: &str, h: f64, tf: f64) -> Option<(f64, f64)> {
 }
 
 /// The cell of a ring gear (its tooth spaces as teeth), space 0 at `phase`.
-fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> Result<ToothCell, String> {
+fn internal(
+    src: &TeethSource,
+    ring: &Internal,
+    f: &ToothFlank,
+    phase: f64,
+) -> Result<ToothCell, String> {
     let g = &ring.gear;
     if f.flank.len() < 2 || f.defect().is_some() || f.tip_half <= 1e-9 {
         return Err("the ring's spaces have no flank of their own".into());
@@ -917,7 +1241,12 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
     let ha = number(g.rack.addendum);
     let hf = number(g.rack.dedendum);
     let mut exact = true;
-    let rr = v.derived(&format!("{p}rr"), format!("{{{p}r}} + ({hf} + {{{shift}}}) * {{module}}"), Quantity::Length, "root radius (outer)")?;
+    let rr = v.derived(
+        &format!("{p}rr"),
+        format!("{{{p}r}} + ({hf} + {{{shift}}}) * {{module}}"),
+        Quantity::Length,
+        "root radius (outer)",
+    )?;
     let rr_key = if (rr - f.ra).abs() > 1e-9 * rr.max(1.0) {
         exact = false;
         literal(f.ra, Quantity::Length)
@@ -925,7 +1254,11 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
         format!("{{{p}rr}}")
     };
     let standard = g.r() - (g.rack.addendum - g.shift) * m;
-    let ts = if g.tip_shortening.abs() > 1e-12 { format!(" + {}", literal(g.tip_shortening, Quantity::Length)) } else { String::new() };
+    let ts = if g.tip_shortening.abs() > 1e-12 {
+        format!(" + {}", literal(g.tip_shortening, Quantity::Length))
+    } else {
+        String::new()
+    };
     let rt_formula = if standard > 0.0 {
         format!(
             "max({{{p}r}} - ({ha} - {{{shift}}}) * {{module}}, hypot({{{p}rb}}, max({{{p}r}} * sin({at}) - ({ha} - {{{shift}}}) * {{module}} / sin({at}), 0 mm))){ts}"
@@ -933,7 +1266,12 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
     } else {
         format!("{{{p}r}} - ({ha} - {{{shift}}}) * {{module}}{ts}")
     };
-    let rt = v.derived(&format!("{p}rt"), rt_formula, Quantity::Length, "tip radius (inner)")?;
+    let rt = v.derived(
+        &format!("{p}rt"),
+        rt_formula,
+        Quantity::Length,
+        "tip radius (inner)",
+    )?;
     let rt_key = if (rt - f.rf).abs() > 1e-9 * rt.max(1.0) {
         exact = false;
         literal(f.rf, Quantity::Length)
@@ -948,18 +1286,34 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
     )?;
     let rb = g.rb();
     let radial = f.rf < rb;
-    let ulo = if radial { "0".to_string() } else { format!("sqrt(({rt_key} / {{{p}rb}}) ^ 2 - 1)") };
+    let ulo = if radial {
+        "0".to_string()
+    } else {
+        format!("sqrt(({rt_key} / {{{p}rb}}) ^ 2 - 1)")
+    };
     let uhi = format!("sqrt(({rr_key} / {{{p}rb}}) ^ 2 - 1)");
     let (tol_flank, _) = tolerances(m);
     let ph = phase_text(&mut v, src, phase, g.teeth)?;
     let r_inv = format!("{{{p}rb}} * sqrt(1 + t ^ 2)");
     let a_inv = format!("{{{p}hs}} - t * 1 rad + atan(t)");
     let curves = vec![
-        polar_curve("lower flank", &r_inv, &a_inv, &ph, -1.0, ulo.clone(), uhi.clone(), tol_flank),
+        polar_curve(
+            "lower flank",
+            &r_inv,
+            &a_inv,
+            &ph,
+            -1.0,
+            ulo.clone(),
+            uhi.clone(),
+            tol_flank,
+        ),
         polar_curve("upper flank", &r_inv, &a_inv, &ph, 1.0, ulo, uhi, tol_flank),
     ];
     let half_pitch = format!("pi / {{{teeth}}} * 1 rad");
-    let mut points = vec![polar_point(&rt_key, &half_pitch, &ph, -1.0), polar_point(&rt_key, &half_pitch, &ph, 1.0)];
+    let mut points = vec![
+        polar_point(&rt_key, &half_pitch, &ph, -1.0),
+        polar_point(&rt_key, &half_pitch, &ph, 1.0),
+    ];
     let mut edges = Vec::new();
     if radial {
         let hs = format!("{{{p}hs}}");
@@ -982,7 +1336,9 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
         points,
         edges,
         joins: Vec::new(),
-        repeat: Repeat::Circular { count: format!("{{{teeth}}}") },
+        repeat: Repeat::Circular {
+            count: format!("{{{teeth}}}"),
+        },
         closing: Vec::new(),
         exact,
         following: None,
@@ -999,34 +1355,97 @@ fn internal(src: &TeethSource, ring: &Internal, f: &ToothFlank, phase: f64) -> R
 fn rack(src: &TeethSource, g: &Involute, count: u32, below: f64) -> Result<ToothCell, String> {
     let mut v = Vars::default();
     v.input("module", g.module, Quantity::Length, "normal module");
-    v.input("pressure_angle", g.pressure_angle, Quantity::Angle, "normal pressure angle");
-    v.input("rack_teeth", f64::from(count), Quantity::Number, "rack: number of teeth");
-    v.input("shift", g.shift, Quantity::Number, "rack: profile shift coefficient");
-    v.input("backlash", src.backlash, Quantity::Length, "backlash at the pitch line");
+    v.input(
+        "pressure_angle",
+        g.pressure_angle,
+        Quantity::Angle,
+        "normal pressure angle",
+    );
+    v.input(
+        "rack_teeth",
+        f64::from(count),
+        Quantity::Number,
+        "rack: number of teeth",
+    );
+    v.input(
+        "shift",
+        g.shift,
+        Quantity::Number,
+        "rack: profile shift coefficient",
+    );
+    v.input(
+        "backlash",
+        src.backlash,
+        Quantity::Length,
+        "backlash at the pitch line",
+    );
     v.input(&src.face_key, src.face, Quantity::Length, "face width");
-    v.input("rack_height", below, Quantity::Length, "rack: height below the pitch line");
+    v.input(
+        "rack_height",
+        below,
+        Quantity::Length,
+        "rack: height below the pitch line",
+    );
     let p = "rack_";
     let (mt, at) = if g.helix == 0.0 {
         ("{module}".to_string(), "{pressure_angle}".to_string())
     } else {
         v.input("helix", g.helix.abs(), Quantity::Angle, "helix angle");
-        v.derived("rack_mt", "{module} / cos({helix})".into(), Quantity::Length, "transverse module")?;
-        v.derived("rack_at", "atan(tan({pressure_angle}) / cos({helix}))".into(), Quantity::Angle, "transverse pressure angle")?;
+        v.derived(
+            "rack_mt",
+            "{module} / cos({helix})".into(),
+            Quantity::Length,
+            "transverse module",
+        )?;
+        v.derived(
+            "rack_at",
+            "atan(tan({pressure_angle}) / cos({helix}))".into(),
+            Quantity::Angle,
+            "transverse pressure angle",
+        )?;
         ("{rack_mt}".to_string(), "{rack_at}".to_string())
     };
     let extra = g.backlash - src.backlash;
-    let bl = if extra.abs() > 1e-12 { format!("({{backlash}} + {})", literal(extra, Quantity::Length)) } else { "{backlash}".to_string() };
-    let ts = if g.tip_shortening.abs() > 1e-12 { format!(" - {}", literal(g.tip_shortening, Quantity::Length)) } else { String::new() };
-    let pitch = v.derived(&format!("{p}p"), format!("pi * {mt}"), Quantity::Length, "pitch")?;
+    let bl = if extra.abs() > 1e-12 {
+        format!("({{backlash}} + {})", literal(extra, Quantity::Length))
+    } else {
+        "{backlash}".to_string()
+    };
+    let ts = if g.tip_shortening.abs() > 1e-12 {
+        format!(" - {}", literal(g.tip_shortening, Quantity::Length))
+    } else {
+        String::new()
+    };
+    let pitch = v.derived(
+        &format!("{p}p"),
+        format!("pi * {mt}"),
+        Quantity::Length,
+        "pitch",
+    )?;
     v.derived(
         &format!("{p}s"),
         format!("{{{p}p}} / 2 + 2 * {{shift}} * {{module}} * tan({at}) - {bl}"),
         Quantity::Length,
         "tooth thickness on the pitch line",
     )?;
-    v.derived(&format!("{p}ha"), format!("({} + {{shift}}) * {{module}}{ts}", number(g.rack.addendum)), Quantity::Length, "addendum")?;
-    v.derived(&format!("{p}hf"), format!("({} - {{shift}}) * {{module}}", number(g.rack.dedendum)), Quantity::Length, "dedendum")?;
-    let ht = v.derived(&format!("{p}ht"), format!("max({{{p}s}} / 2 - {{{p}ha}} * tan({at}), 0 mm)"), Quantity::Length, "half the tip land")?;
+    v.derived(
+        &format!("{p}ha"),
+        format!("({} + {{shift}}) * {{module}}{ts}", number(g.rack.addendum)),
+        Quantity::Length,
+        "addendum",
+    )?;
+    v.derived(
+        &format!("{p}hf"),
+        format!("({} - {{shift}}) * {{module}}", number(g.rack.dedendum)),
+        Quantity::Length,
+        "dedendum",
+    )?;
+    let ht = v.derived(
+        &format!("{p}ht"),
+        format!("max({{{p}s}} / 2 - {{{p}ha}} * tan({at}), 0 mm)"),
+        Quantity::Length,
+        "half the tip land",
+    )?;
     let hr = v.derived(
         &format!("{p}hr"),
         format!("min({{{p}s}} / 2 + {{{p}hf}} * tan({at}), {{{p}p}} / 2)"),
@@ -1077,7 +1496,10 @@ fn rack(src: &TeethSource, g: &Involute, count: u32, below: f64) -> Result<Tooth
         points,
         edges,
         joins: Vec::new(),
-        repeat: Repeat::Linear { count: "{rack_teeth}".into(), spacing: "{rack_p}".into() },
+        repeat: Repeat::Linear {
+            count: "{rack_teeth}".into(),
+            spacing: "{rack_p}".into(),
+        },
         closing,
         exact: true,
         following: None,
@@ -1097,17 +1519,26 @@ impl ToothCell {
     /// Curve `i` at parameter `t`.
     pub fn curve_at(&self, i: usize, t: f64) -> Result<V2, String> {
         let c = self.curves.get(i).ok_or("no such curve")?;
-        Ok(V2::new(self.vars.eval(&c.x, Some(t))?, self.vars.eval(&c.y, Some(t))?))
+        Ok(V2::new(
+            self.vars.eval(&c.x, Some(t))?,
+            self.vars.eval(&c.y, Some(t))?,
+        ))
     }
     /// Curve `i`'s parameter range.
     pub fn range(&self, i: usize) -> Result<(f64, f64), String> {
         let c = self.curves.get(i).ok_or("no such curve")?;
-        Ok((self.vars.eval(&c.start, None)?, self.vars.eval(&c.end, None)?))
+        Ok((
+            self.vars.eval(&c.start, None)?,
+            self.vars.eval(&c.end, None)?,
+        ))
     }
     /// Point `i` of [`ToothCell::points`].
     pub fn point(&self, i: usize) -> Result<V2, String> {
         let p = self.points.get(i).ok_or("no such point")?;
-        Ok(V2::new(self.vars.eval(&p[0], None)?, self.vars.eval(&p[1], None)?))
+        Ok(V2::new(
+            self.vars.eval(&p[0], None)?,
+            self.vars.eval(&p[1], None)?,
+        ))
     }
     /// Where an end is.
     pub fn end(&self, e: &End) -> Result<V2, String> {
@@ -1162,11 +1593,11 @@ fn teeth_phase(f: &ToothFlank, n: u32, o: &Outline) -> Option<f64> {
         return None;
     }
     let tol = 1e-7 * f.ra.abs().max(1.0);
-    let same = reference
-        .segs
-        .iter()
-        .zip(&o.segs)
-        .all(|(a, b)| std::mem::discriminant(a) == std::mem::discriminant(b) && close(a.start(), b.start(), tol) && close(a.end(), b.end(), tol));
+    let same = reference.segs.iter().zip(&o.segs).all(|(a, b)| {
+        std::mem::discriminant(a) == std::mem::discriminant(b)
+            && close(a.start(), b.start(), tol)
+            && close(a.end(), b.end(), tol)
+    });
     same.then_some(phase)
 }
 
@@ -1175,24 +1606,35 @@ fn teeth_phase(f: &ToothFlank, n: u32, o: &Outline) -> Option<f64> {
 fn cell_matches(cell: &ToothCell, o: &Outline, per_tooth: usize) -> bool {
     let tol = 1e-6 * cell.module.max(1e-3);
     // The outline's tooth 0: its pieces' ends in order, the root arc's start last.
-    let ends: Vec<(V2, V2)> = o.segs.iter().take(per_tooth).map(|s| (s.start(), s.end())).collect();
+    let ends: Vec<(V2, V2)> = o
+        .segs
+        .iter()
+        .take(per_tooth)
+        .map(|s| (s.start(), s.end()))
+        .collect();
     let mut want: Vec<(V2, V2)> = Vec::new();
     for e in &cell.edges {
         let (a, b) = match e {
             Edge::Line(a, b) | Edge::Arc(a, b) => (a, b),
         };
-        let (Ok(a), Ok(b)) = (cell.end(a), cell.end(b)) else { return false };
+        let (Ok(a), Ok(b)) = (cell.end(a), cell.end(b)) else {
+            return false;
+        };
         want.push((a, b));
     }
     for i in 0..cell.curves.len() {
-        let (Ok(a), Ok(b)) = (cell.end(&End::Start(i)), cell.end(&End::End(i))) else { return false };
+        let (Ok(a), Ok(b)) = (cell.end(&End::Start(i)), cell.end(&End::End(i))) else {
+            return false;
+        };
         want.push((a, b));
     }
     // Every outline piece but the root arc is one of the cell's pieces (either way round); the
     // root arc runs from the last piece's end to the next tooth.
-    ends.iter()
-        .take(per_tooth.saturating_sub(1))
-        .all(|(a, b)| want.iter().any(|(c, d)| (close(*a, *c, tol) && close(*b, *d, tol)) || (close(*a, *d, tol) && close(*b, *c, tol))))
+    ends.iter().take(per_tooth.saturating_sub(1)).all(|(a, b)| {
+        want.iter().any(|(c, d)| {
+            (close(*a, *c, tol) && close(*b, *d, tol)) || (close(*a, *d, tol) && close(*b, *c, tol))
+        })
+    })
 }
 
 /// The formulas for an outline of a planned set: the cell of whichever source made it (tooth 0
@@ -1202,16 +1644,26 @@ pub fn cell_for(sources: &[TeethSource], o: &Outline) -> Option<ToothCell> {
     for src in sources {
         let found = match &src.form {
             Form::External { g, f } => {
-                let Some(phase) = teeth_phase(f, g.teeth, o) else { continue };
+                let Some(phase) = teeth_phase(f, g.teeth, o) else {
+                    continue;
+                };
                 let pieces = o.segs.len();
                 let per = pieces.checked_div(g.teeth as usize).unwrap_or(pieces);
-                external(src, g, f, phase).ok().filter(|c| cell_matches(c, o, per))
+                external(src, g, f, phase)
+                    .ok()
+                    .filter(|c| cell_matches(c, o, per))
             }
             Form::Internal { ring, f } => {
-                let Some(phase) = teeth_phase(f, ring.gear.teeth, o) else { continue };
+                let Some(phase) = teeth_phase(f, ring.gear.teeth, o) else {
+                    continue;
+                };
                 let pieces = o.segs.len();
-                let per = pieces.checked_div(ring.gear.teeth as usize).unwrap_or(pieces);
-                internal(src, ring, f, phase).ok().filter(|c| cell_matches(c, o, per))
+                let per = pieces
+                    .checked_div(ring.gear.teeth as usize)
+                    .unwrap_or(pieces);
+                internal(src, ring, f, phase)
+                    .ok()
+                    .filter(|c| cell_matches(c, o, per))
             }
             Form::Rack { g, count, below } => {
                 if rack_outline(g, *count, *below) != *o {
@@ -1243,7 +1695,12 @@ pub fn cell_segments(cell: &ToothCell) -> Result<Vec<Seg>, String> {
     for e in cell.edges.iter().chain(&cell.closing) {
         match e {
             Edge::Line(a, b) => out.push(Seg::Line(cell.end(a)?, cell.end(b)?)),
-            Edge::Arc(a, b) => out.push(Seg::Arc { c: V2::ZERO, a: cell.end(a)?, b: cell.end(b)?, ccw: true }),
+            Edge::Arc(a, b) => out.push(Seg::Arc {
+                c: V2::ZERO,
+                a: cell.end(a)?,
+                b: cell.end(b)?,
+                ccw: true,
+            }),
         }
     }
     Ok(out)

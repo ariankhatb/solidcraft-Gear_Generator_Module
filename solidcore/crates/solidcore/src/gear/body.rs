@@ -23,8 +23,10 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::gear::axes::num;
 use crate::gear::geom::{Outline, Region, Seg, V2};
-use crate::gear::hub::{Bore, BoreKind, Hardware, Shaft, ShaftEnd, din6885};
-use crate::gear::involute::{BasicRack, Involute, ToothFlank, external_flank, shape_tips, teeth_outline};
+use crate::gear::hub::{din6885, Bore, BoreKind, Hardware, Shaft, ShaftEnd};
+use crate::gear::involute::{
+    external_flank, shape_tips, teeth_outline, BasicRack, Involute, ToothFlank,
+};
 use crate::gear::plan::{Frame, Kind, Op, Plan, Spec, Step};
 
 /// How far a cut runs past the surface it opens onto (into the air), in mm.
@@ -40,7 +42,10 @@ impl Kind {
     /// the rest). Sprockets, pulleys, splines, face gears and elliptical pairs take none: their
     /// teeth come from their own generators.
     pub fn tuned_teeth(self) -> bool {
-        !matches!(self, Kind::Sprocket | Kind::Pulley | Kind::Spline | Kind::FaceGear | Kind::Elliptical)
+        !matches!(
+            self,
+            Kind::Sprocket | Kind::Pulley | Kind::Spline | Kind::FaceGear | Kind::Elliptical
+        )
     }
 }
 
@@ -60,7 +65,11 @@ impl Spec {
     /// The tip clearance coefficient c* in use (the rack's dedendum less its addendum, unless
     /// overridden).
     pub fn clearance_eff(&self) -> f64 {
-        if self.clearance > 0.0 { self.clearance } else { self.rack.dedendum - self.rack.addendum }
+        if self.clearance > 0.0 {
+            self.clearance
+        } else {
+            self.rack.dedendum - self.rack.addendum
+        }
     }
     /// The extra thinning of a tooth on the pitch circle (mm of arc) that moves both flanks
     /// `xy_compensation` inwards along their normals, for a gear of helix angle `helix_deg`.
@@ -68,7 +77,9 @@ impl Spec {
         if !(self.xy_compensation > 0.0) {
             return 0.0;
         }
-        let at = det::atan(det::tan(self.pressure_angle.to_radians()) / det::cos(helix_deg.to_radians()));
+        let at = det::atan(
+            det::tan(self.pressure_angle.to_radians()) / det::cos(helix_deg.to_radians()),
+        );
         2.0 * self.xy_compensation / det::cos(at)
     }
     /// Gear 2's backlash (its own, or gear 1's when it has none of its own).
@@ -83,7 +94,11 @@ impl Spec {
     }
     /// Gear 2's face width (gear 1's unless it has its own).
     pub fn face_width_of2(&self) -> f64 {
-        if self.face_width2 > 0.0 { self.face_width2 } else { self.face_width }
+        if self.face_width2 > 0.0 {
+            self.face_width2
+        } else {
+            self.face_width
+        }
     }
     /// Gear 1's (`second`: gear 2's) front or back shaft.
     pub fn shaft(&self, second: bool, front: bool) -> &Shaft {
@@ -96,7 +111,11 @@ impl Spec {
     }
     /// Gear 1's (`second`: gear 2's) hub hardware.
     pub fn hardware_of(&self, second: bool) -> &Hardware {
-        if second { &self.hardware2 } else { &self.hardware }
+        if second {
+            &self.hardware2
+        } else {
+            &self.hardware
+        }
     }
     /// Recommended settings for FDM printing with a nozzle of width `nozzle` at layers
     /// `layer_height` thick (mm; 0.4 and 0.2 are the usual): the `print_fdm` rack at a 25°
@@ -107,8 +126,16 @@ impl Spec {
     /// span over teeth against the "span over k teeth" fact).
     pub fn apply_print_defaults(&mut self, nozzle: f64, layer_height: f64) {
         use crate::gear::plan::left_out::{uses, Opt};
-        let nozzle = if nozzle.is_finite() && nozzle > 0.0 { nozzle } else { 0.4 };
-        let layer = if layer_height.is_finite() && layer_height > 0.0 { layer_height } else { 0.2 };
+        let nozzle = if nozzle.is_finite() && nozzle > 0.0 {
+            nozzle
+        } else {
+            0.4
+        };
+        let layer = if layer_height.is_finite() && layer_height > 0.0 {
+            layer_height
+        } else {
+            0.2
+        };
         let m = self.module.max(1e-9);
         // Only what the type uses is set (`plan::left_out`): sprockets, pulleys, splines, face
         // gears and elliptical pairs make their teeth with their own generators and get only the
@@ -152,7 +179,10 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
     ];
     let mut sizes: Vec<(f64, String)> = vec![
         (s.tip_round, "tip rounding".into()),
-        (s.xy_compensation, "horizontal-expansion compensation".into()),
+        (
+            s.xy_compensation,
+            "horizontal-expansion compensation".into(),
+        ),
         (s.elephant_foot, "elephant-foot relief".into()),
         (s.elephant_foot_height, "elephant-foot height".into()),
         (s.nozzle, "nozzle width".into()),
@@ -210,9 +240,14 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
     if !s.face_offset2.is_finite() {
         return Err("gear 2's face offset must be a number".into());
     }
-    for (c, what) in [(&s.tooth_chamfer_front, "front"), (&s.tooth_chamfer_back, "back")] {
+    for (c, what) in [
+        (&s.tooth_chamfer_front, "front"),
+        (&s.tooth_chamfer_back, "back"),
+    ] {
         if c.size > 0.0 && !(5.0..=85.0).contains(&c.angle) {
-            return Err(format!("the {what} tooth chamfer's angle must be between 5° and 85°"));
+            return Err(format!(
+                "the {what} tooth chamfer's angle must be between 5° and 85°"
+            ));
         }
     }
     if s.tip_round > 0.5 {
@@ -229,10 +264,16 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
         ));
     }
     if s.tip_shortening > 0.5 * s.rack.addendum * m {
-        return Err(format!("tip shortening must be half the addendum ({} mm) or less", num(0.5 * s.rack.addendum * m)));
+        return Err(format!(
+            "tip shortening must be half the addendum ({} mm) or less",
+            num(0.5 * s.rack.addendum * m)
+        ));
     }
     if s.tip_relief > 0.1 * m || s.crowning > 0.1 * m {
-        return Err(format!("tip relief and crowning must each be a tenth of the module ({} mm) or less", num(0.1 * m)));
+        return Err(format!(
+            "tip relief and crowning must each be a tenth of the module ({} mm) or less",
+            num(0.1 * m)
+        ));
     }
     // (A spline has its own tooth proportions and ignores the rack: `plan::extras::check`.)
     if s.kind.involute() && s.kind != Kind::Spline {
@@ -248,14 +289,19 @@ pub(crate) fn check(s: &Spec) -> Result<(), String> {
             ));
         }
         let widest = s.backlash.max(s.backlash_of2())
-            + 2.0 * (s.xy_compensation + s.elephant_foot) / det::cos(s.pressure_angle.to_radians()).max(0.1) / det::cos(s.helix.to_radians()).abs().max(0.17);
+            + 2.0 * (s.xy_compensation + s.elephant_foot)
+                / det::cos(s.pressure_angle.to_radians()).max(0.1)
+                / det::cos(s.helix.to_radians()).abs().max(0.17);
         if widest >= PI * m / 4.0 {
             return Err(format!(
                 "backlash, horizontal-expansion compensation and elephant-foot relief together must thin the teeth by less than a quarter of the pitch ({} mm)",
                 num(PI * m / 4.0)
             ));
         }
-        if s.kind == Kind::Rack && s.rack_height > 0.0 && s.rack_height < (dedendum - s.shift + 0.25) * m {
+        if s.kind == Kind::Rack
+            && s.rack_height > 0.0
+            && s.rack_height < (dedendum - s.shift + 0.25) * m
+        {
             return Err(format!(
                 "rack height below the pitch line must be over {} mm (the tooth roots plus a quarter module)",
                 num((dedendum - s.shift + 0.25) * m)
@@ -289,11 +335,19 @@ fn shape(s: &Spec, g: &Involute, f: &mut ToothFlank, p: &mut Plan, who: &str) {
     if !(round > 0.0 || s.tip_relief > 0.0) {
         return;
     }
-    let height = if s.tip_relief_height > 0.0 { s.tip_relief_height } else { 0.4 * s.module };
+    let height = if s.tip_relief_height > 0.0 {
+        s.tip_relief_height
+    } else {
+        0.4 * s.module
+    };
     let used = shape_tips(f, g, s.tip_relief, height, round);
     if round >= 0.01 * s.module && used < 0.999 * round && !f.pointed {
         if used > 0.0 {
-            p.warn(format!("{who}: the tips are too thin for a {} mm rounding; {} mm is used", num(round), num(used)));
+            p.warn(format!(
+                "{who}: the tips are too thin for a {} mm rounding; {} mm is used",
+                num(round),
+                num(used)
+            ));
         } else {
             p.warn(format!("{who}: the tips are too thin to round"));
         }
@@ -302,14 +356,24 @@ fn shape(s: &Spec, g: &Involute, f: &mut ToothFlank, p: &mut Plan, who: &str) {
 
 /// Teeth placed round the centre with the spec's tip relief and rounding (see
 /// [`crate::gear::involute::external_outline`]).
-pub(crate) fn teeth(s: &Spec, g: &Involute, phase: f64, p: &mut Plan, who: &str) -> (Outline, ToothFlank) {
+pub(crate) fn teeth(
+    s: &Spec,
+    g: &Involute,
+    phase: f64,
+    p: &mut Plan,
+    who: &str,
+) -> (Outline, ToothFlank) {
     let f = flank(s, g, p, who);
     (teeth_outline(&f, g.teeth, phase), f)
 }
 
 /// Lowers a gear's tip to the spec's tip diameter, if it gives one for this member.
 pub(crate) fn tip_override(s: &Spec, g: &mut Involute, second: bool, p: &mut Plan, who: &str) {
-    let d = if second { s.tip_diameter2 } else { s.tip_diameter };
+    let d = if second {
+        s.tip_diameter2
+    } else {
+        s.tip_diameter
+    };
     if !(d > 0.0) {
         return;
     }
@@ -327,7 +391,11 @@ pub(crate) fn tip_override(s: &Spec, g: &mut Involute, second: bool, p: &mut Pla
         return;
     }
     if want <= g.r() - 0.25 * g.module {
-        p.warn(format!("{who}: a tip diameter of {} leaves no addendum (pitch Ø{}); it is left as it is", num(d), num(2.0 * g.r())));
+        p.warn(format!(
+            "{who}: a tip diameter of {} leaves no addendum (pitch Ø{}); it is left as it is",
+            num(d),
+            num(2.0 * g.r())
+        ));
         return;
     }
     g.tip_shortening += now - want;
@@ -337,11 +405,18 @@ fn turned(r: &Region, a: f64) -> Region {
     if a == 0.0 {
         return r.clone();
     }
-    Region { outer: r.outer.iter().map(|o| o.rotated(a)).collect(), holes: r.holes.iter().map(|o| o.rotated(a)).collect() }
+    Region {
+        outer: r.outer.iter().map(|o| o.rotated(a)).collect(),
+        holes: r.holes.iter().map(|o| o.rotated(a)).collect(),
+    }
 }
 
 fn same_pieces(a: &Outline, b: &Outline) -> bool {
-    a.segs.len() == b.segs.len() && a.segs.iter().zip(&b.segs).all(|(x, y)| std::mem::discriminant(x) == std::mem::discriminant(y))
+    a.segs.len() == b.segs.len()
+        && a.segs
+            .iter()
+            .zip(&b.segs)
+            .all(|(x, y)| std::mem::discriminant(x) == std::mem::discriminant(y))
 }
 
 /// An external cylindrical gear's teeth from z = 0 to `face`: plain, helical or herringbone,
@@ -356,15 +431,35 @@ fn same_pieces(a: &Outline, b: &Outline) -> bool {
 /// faces thinner by `crowning` on each flank than the one in the middle, so the teeth bear in
 /// the middle of the face when the shafts are a little out of line.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, face: f64, herringbone: bool, p: &mut Plan, who: &str) -> Vec<Step> {
+pub(crate) fn tooth_body(
+    s: &Spec,
+    g: &Involute,
+    f: &ToothFlank,
+    phase: f64,
+    face: f64,
+    herringbone: bool,
+    p: &mut Plan,
+    who: &str,
+) -> Vec<Step> {
     // What the teeth are, for drawing them as formulas (gear 2 and the planets are member 2).
     p.teeth_source(crate::gear::equations::TeethSource {
         who: who.into(),
-        member: if matches!(who, "gear 2" | "planet") { 2 } else { 1 },
-        form: crate::gear::equations::Form::External { g: *g, f: f.clone() },
+        member: if matches!(who, "gear 2" | "planet") {
+            2
+        } else {
+            1
+        },
+        form: crate::gear::equations::Form::External {
+            g: *g,
+            f: f.clone(),
+        },
         backlash: s.backlash,
         face,
-        face_key: if (face - s.face_width).abs() <= 1e-12 { "face_width".into() } else { "face_width2".into() },
+        face_key: if (face - s.face_width).abs() <= 1e-12 {
+            "face_width".into()
+        } else {
+            "face_width2".into()
+        },
         phases: Vec::new(),
         extra: crate::gear::equations::Vars::default(),
     });
@@ -372,25 +467,43 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
     let twist_total = face * det::tan(g.helix) / g.r();
     if s.crowning > 0.0 {
         if twist_total != 0.0 || herringbone {
-            p.warn(format!("{who}: crowning is only built on straight teeth; left out"));
+            p.warn(format!(
+                "{who}: crowning is only built on straight teeth; left out"
+            ));
         } else {
             // No more than leaves most of the tip land (and the root arcs stay root arcs).
-            let most = if f.tip_half > 1e-9 { 0.8 * f.tip_half } else { 0.0 };
+            let most = if f.tip_half > 1e-9 {
+                0.8 * f.tip_half
+            } else {
+                0.0
+            };
             let d = (s.crowning / g.rb()).min(most);
             let end = teeth_outline(&f.thinned(d), g.teeth, phase);
             if d > 0.0 && same_pieces(&end, &outline) {
                 if d < 0.999 * s.crowning / g.rb() {
-                    p.warn(format!("{who}: the tips are too thin for {} mm of crowning; {} mm is used", num(s.crowning), num(d * g.rb())));
+                    p.warn(format!(
+                        "{who}: the tips are too thin for {} mm of crowning; {} mm is used",
+                        num(s.crowning),
+                        num(d * g.rb())
+                    ));
                 }
                 if s.elephant_foot > 0.0 {
-                    p.warn(format!("{who}: elephant-foot relief is left out on crowned teeth"));
+                    p.warn(format!(
+                        "{who}: elephant-foot relief is left out on crowned teeth"
+                    ));
                 }
-                return vec![Step::Loft { sections: vec![(end.clone(), 0.0), (outline, face / 2.0), (end, face)], op: Op::New }];
+                return vec![Step::Loft {
+                    sections: vec![(end.clone(), 0.0), (outline, face / 2.0), (end, face)],
+                    op: Op::New,
+                }];
             }
             p.warn(format!("{who}: the teeth are too thin to crown; left out"));
         }
     }
-    let full = Region { outer: vec![outline], holes: vec![] };
+    let full = Region {
+        outer: vec![outline],
+        holes: vec![],
+    };
     let mut foot: Option<(Region, f64)> = None;
     if s.elephant_foot > 0.0 {
         let e = s.elephant_foot;
@@ -399,18 +512,37 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
         inner.tip_shortening += e;
         inner.rack.dedendum += e / g.module;
         let mut fi = external_flank(&inner);
-        let h = (if s.elephant_foot_height > 0.0 { s.elephant_foot_height } else { 0.2 }).min(0.25 * face);
+        let h = (if s.elephant_foot_height > 0.0 {
+            s.elephant_foot_height
+        } else {
+            0.2
+        })
+        .min(0.25 * face);
         if fi.defect().is_some() || fi.pointed != f.pointed {
-            p.warn(format!("{who}: the teeth are too thin for the elephant-foot relief; left out"));
+            p.warn(format!(
+                "{who}: the teeth are too thin for the elephant-foot relief; left out"
+            ));
         } else {
             let mut quiet = Plan::default();
             shape(s, &inner, &mut fi, &mut quiet, who);
-            foot = Some((Region { outer: vec![teeth_outline(&fi, g.teeth, phase)], holes: vec![] }, h));
+            foot = Some((
+                Region {
+                    outer: vec![teeth_outline(&fi, g.teeth, phase)],
+                    holes: vec![],
+                },
+                h,
+            ));
         }
     }
     // The tooth's angle at height z, and the heights where the stack changes.
     let half = face / 2.0;
-    let angle = |z: f64| -> f64 { if herringbone { twist_total / 2.0 * (1.0 - (z - half).abs() / half) } else { twist_total * z / face } };
+    let angle = |z: f64| -> f64 {
+        if herringbone {
+            twist_total / 2.0 * (1.0 - (z - half).abs() / half)
+        } else {
+            twist_total * z / face
+        }
+    };
     let mut breaks = vec![0.0];
     if let Some((_, h)) = &foot {
         breaks.push(*h);
@@ -441,16 +573,37 @@ pub(crate) fn tooth_body(s: &Spec, g: &Involute, f: &ToothFlank, phase: f64, fac
 // Shapes.
 
 fn disc(r: f64) -> Region {
-    Region { outer: vec![Outline::circle(V2::ZERO, r)], holes: vec![] }
+    Region {
+        outer: vec![Outline::circle(V2::ZERO, r)],
+        holes: vec![],
+    }
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Outline {
-    let [a, b, c, d] = [V2::new(x0, y0), V2::new(x1, y0), V2::new(x1, y1), V2::new(x0, y1)];
-    Outline { segs: vec![Seg::Line(a, b), Seg::Line(b, c), Seg::Line(c, d), Seg::Line(d, a)] }
+    let [a, b, c, d] = [
+        V2::new(x0, y0),
+        V2::new(x1, y0),
+        V2::new(x1, y1),
+        V2::new(x0, y1),
+    ];
+    Outline {
+        segs: vec![
+            Seg::Line(a, b),
+            Seg::Line(b, c),
+            Seg::Line(c, d),
+            Seg::Line(d, a),
+        ],
+    }
 }
 
 fn cut(region: Region, z0: f64, height: f64) -> Step {
-    Step::Prism { region, z0, height, twist: 0.0, op: Op::Cut }
+    Step::Prism {
+        region,
+        z0,
+        height,
+        twist: 0.0,
+        op: Op::Cut,
+    }
 }
 
 /// The triangle (in the radius–z half plane) whose revolution chamfers the edge at radius `r`
@@ -471,7 +624,10 @@ pub(crate) fn corner_cut(r: f64, z: f64, dr: f64, dz: f64, c: f64, d: f64) -> Ve
 }
 
 fn revolve_cut(profile: Vec<V2>) -> Step {
-    Step::Revolve { profile, op: Op::Cut }
+    Step::Revolve {
+        profile,
+        op: Op::Cut,
+    }
 }
 
 /// A step moved `dz` along its body's axis. Walked with an explicit list of the steps left to
@@ -481,7 +637,9 @@ pub(crate) fn shift_z(mut step: Step, dz: f64) -> Step {
         let mut todo: Vec<&mut Step> = vec![&mut step];
         while let Some(st) = todo.pop() {
             match st {
-                Step::Prism { z0, .. } | Step::Taper { z0, .. } | Step::RingTaper { z0, .. } => *z0 += dz,
+                Step::Prism { z0, .. } | Step::Taper { z0, .. } | Step::RingTaper { z0, .. } => {
+                    *z0 += dz
+                }
                 Step::Loft { sections, .. } => {
                     for (_, h) in sections {
                         *h += dz;
@@ -512,7 +670,11 @@ pub(crate) fn tip_radius(steps: &[Step]) -> f64 {
     let mut r: f64 = 0.0;
     for st in steps {
         match st {
-            Step::Prism { region, op: Op::New | Op::Join, .. } => {
+            Step::Prism {
+                region,
+                op: Op::New | Op::Join,
+                ..
+            } => {
                 for o in &region.outer {
                     r = r.max(o.max_radius());
                 }
@@ -563,7 +725,14 @@ pub(crate) struct Built {
 
 /// Whether the shaft is built: there is one and the bore leaves a wall. Warns otherwise, and
 /// when it is hollow or bigger than `limit` (the root circle).
-fn usable(sh: &Shaft, bore: &Bore, limit: f64, p: &mut Plan, who: &str, side: &str) -> Option<Shaft> {
+fn usable(
+    sh: &Shaft,
+    bore: &Bore,
+    limit: f64,
+    p: &mut Plan,
+    who: &str,
+    side: &str,
+) -> Option<Shaft> {
     if !sh.exists() {
         return None;
     }
@@ -577,7 +746,9 @@ fn usable(sh: &Shaft, bore: &Bore, limit: f64, p: &mut Plan, who: &str, side: &s
             ));
             return None;
         }
-        p.warn(format!("{who}: the bore runs through the {side} shaft (a hollow shaft)"));
+        p.warn(format!(
+            "{who}: the bore runs through the {side} shaft (a hollow shaft)"
+        ));
     }
     if sh.max_diameter() / 2.0 > limit {
         p.warn(format!(
@@ -598,7 +769,13 @@ fn shaft_solid(sh: &Shaft, base: f64, dir: f64, steps: &mut Vec<Step>) {
     }
     for (d, l) in lengths {
         let z0 = if dir > 0.0 { at } else { at - l };
-        steps.push(Step::Prism { region: disc(d / 2.0), z0, height: l, twist: 0.0, op: Op::Join });
+        steps.push(Step::Prism {
+            region: disc(d / 2.0),
+            z0,
+            height: l,
+            twist: 0.0,
+            op: Op::Join,
+        });
         at += dir * l;
     }
 }
@@ -607,17 +784,33 @@ fn shaft_solid(sh: &Shaft, base: f64, dir: f64, steps: &mut Vec<Step>) {
 /// gear's face, is inside something else (the hub); `reach`: the bore's reach when the shaft is
 /// hollow.
 #[allow(clippy::too_many_arguments)]
-fn shaft_end(sh: &Shaft, base: f64, dir: f64, buried: f64, reach: f64, steps: &mut Vec<Step>, p: &mut Plan, who: &str, side: &str) {
+fn shaft_end(
+    sh: &Shaft,
+    base: f64,
+    dir: f64,
+    buried: f64,
+    reach: f64,
+    steps: &mut Vec<Step>,
+    p: &mut Plan,
+    who: &str,
+    side: &str,
+) {
     let total = sh.total();
     let tip = base + dir * total;
     let d = sh.end_diameter();
     let r = d / 2.0;
     // The length the end's diameter runs for, clear of the hub.
-    let own = if sh.stepped() { sh.step_length } else { sh.length };
+    let own = if sh.stepped() {
+        sh.step_length
+    } else {
+        sh.length
+    };
     let free = own.min(total - buried);
     if !(free > 0.0) {
         if sh.end != ShaftEnd::Plain || sh.chamfer > 0.0 {
-            p.warn(format!("{who}: the {side} shaft doesn't reach out of the hub; its end is left plain"));
+            p.warn(format!(
+                "{who}: the {side} shaft doesn't reach out of the hub; its end is left plain"
+            ));
         }
         return;
     }
@@ -627,62 +820,160 @@ fn shaft_end(sh: &Shaft, base: f64, dir: f64, buried: f64, reach: f64, steps: &m
             steps.push(revolve_cut(corner_cut(r, tip, -1.0, -dir, c, c)));
         }
     }
-    let span = |len: f64| -> (f64, f64) { if dir > 0.0 { (tip - len, len + OVER) } else { (tip - OVER, len + OVER) } };
-    let len = (if sh.end_length > 0.0 { sh.end_length } else { 1.5 * d }).min(free);
+    let span = |len: f64| -> (f64, f64) {
+        if dir > 0.0 {
+            (tip - len, len + OVER)
+        } else {
+            (tip - OVER, len + OVER)
+        }
+    };
+    let len = (if sh.end_length > 0.0 {
+        sh.end_length
+    } else {
+        1.5 * d
+    })
+    .min(free);
     let big = 1.2 * r + 0.1;
-    let left_out = |p: &mut Plan, why: &str| p.warn(format!("{who}: the {side} shaft's end: {why}; left plain"));
+    let left_out = |p: &mut Plan, why: &str| {
+        p.warn(format!("{who}: the {side} shaft's end: {why}; left plain"))
+    };
     match sh.end {
         ShaftEnd::Plain => {}
         ShaftEnd::DFlat => {
-            let across = if sh.end_size > 0.0 { sh.end_size } else { 0.9 * d };
+            let across = if sh.end_size > 0.0 {
+                sh.end_size
+            } else {
+                0.9 * d
+            };
             if across >= 0.999 * d || across <= 0.5 * d || across - r <= reach {
                 left_out(p, &format!("a flat {} across doesn't fit a Ø{} shaft (over half the diameter, under all of it)", num(across), num(d)));
             } else {
                 let (z0, h) = span(len);
-                steps.push(cut(Region { outer: vec![rect(-big, across - r, big, big)], holes: vec![] }, z0, h));
+                steps.push(cut(
+                    Region {
+                        outer: vec![rect(-big, across - r, big, big)],
+                        holes: vec![],
+                    },
+                    z0,
+                    h,
+                ));
             }
         }
         ShaftEnd::Keyway => {
-            let w = if sh.end_size > 0.0 { sh.end_size } else { din6885(d).map_or(d / 4.0, |k| k.0) };
+            let w = if sh.end_size > 0.0 {
+                sh.end_size
+            } else {
+                din6885(d).map_or(d / 4.0, |k| k.0)
+            };
             let t = (0.6 * w).min(0.3 * d);
             if w >= 0.7 * d || r - t <= reach {
-                left_out(p, &format!("a key slot {} wide doesn't fit a Ø{} shaft", num(w), num(d)));
+                left_out(
+                    p,
+                    &format!("a key slot {} wide doesn't fit a Ø{} shaft", num(w), num(d)),
+                );
             } else {
                 let (z0, h) = span(len);
-                steps.push(cut(Region { outer: vec![rect(-w / 2.0, r - t, w / 2.0, big)], holes: vec![] }, z0, h));
+                steps.push(cut(
+                    Region {
+                        outer: vec![rect(-w / 2.0, r - t, w / 2.0, big)],
+                        holes: vec![],
+                    },
+                    z0,
+                    h,
+                ));
             }
         }
         ShaftEnd::Hex => {
-            let af = if sh.end_size > 0.0 { sh.end_size } else { 0.85 * d };
-            let hex = Bore { kind: BoreKind::Hex, diameter: af, ..Bore::default() };
+            let af = if sh.end_size > 0.0 {
+                sh.end_size
+            } else {
+                0.85 * d
+            };
+            let hex = Bore {
+                kind: BoreKind::Hex,
+                diameter: af,
+                ..Bore::default()
+            };
             match hex.outline() {
                 Some(o) if af < 0.999 * d && af / 2.0 > 1.05 * reach && af > 0.3 * d => {
                     let corner = af / 2.0 / det::cos(PI / 6.0);
                     let (z0, h) = span(len);
-                    steps.push(cut(Region { outer: vec![Outline::circle(V2::ZERO, 1.2 * r.max(corner) + 0.1)], holes: vec![o] }, z0, h));
+                    steps.push(cut(
+                        Region {
+                            outer: vec![Outline::circle(V2::ZERO, 1.2 * r.max(corner) + 0.1)],
+                            holes: vec![o],
+                        },
+                        z0,
+                        h,
+                    ));
                 }
-                _ => left_out(p, &format!("a hexagon {} across flats doesn't fit a Ø{} shaft", num(af), num(d))),
+                _ => left_out(
+                    p,
+                    &format!(
+                        "a hexagon {} across flats doesn't fit a Ø{} shaft",
+                        num(af),
+                        num(d)
+                    ),
+                ),
             }
         }
         ShaftEnd::Cross => {
-            let w = if sh.end_size > 0.0 { sh.end_size } else { d / 3.0 };
+            let w = if sh.end_size > 0.0 {
+                sh.end_size
+            } else {
+                d / 3.0
+            };
             if w >= 0.9 * d || w <= 0.05 * d || reach > 0.0 {
                 left_out(
                     p,
-                    &format!("a cross with arms {} wide doesn't fit a Ø{} shaft{}", num(w), num(d), if reach > 0.0 { " with a bore" } else { "" }),
+                    &format!(
+                        "a cross with arms {} wide doesn't fit a Ø{} shaft{}",
+                        num(w),
+                        num(d),
+                        if reach > 0.0 { " with a bore" } else { "" }
+                    ),
                 );
             } else {
                 let (a, b) = (w / 2.0, big);
-                let corners = vec![rect(a, a, b, b), rect(-b, a, -a, b), rect(-b, -b, -a, -a), rect(a, -b, b, -a)];
+                let corners = vec![
+                    rect(a, a, b, b),
+                    rect(-b, a, -a, b),
+                    rect(-b, -b, -a, -a),
+                    rect(a, -b, b, -a),
+                ];
                 let (z0, h) = span(len);
-                steps.push(cut(Region { outer: corners, holes: vec![] }, z0, h));
+                steps.push(cut(
+                    Region {
+                        outer: corners,
+                        holes: vec![],
+                    },
+                    z0,
+                    h,
+                ));
             }
         }
         ShaftEnd::CentreHole => {
-            let dc = if sh.end_size > 0.0 { sh.end_size } else { 0.3 * d };
-            let depth = (if sh.end_length > 0.0 { sh.end_length } else { 1.5 * dc }).min(total);
+            let dc = if sh.end_size > 0.0 {
+                sh.end_size
+            } else {
+                0.3 * d
+            };
+            let depth = (if sh.end_length > 0.0 {
+                sh.end_length
+            } else {
+                1.5 * dc
+            })
+            .min(total);
             if dc >= 0.8 * d || reach > 0.0 {
-                left_out(p, &format!("a Ø{} centre hole doesn't fit a Ø{} shaft{}", num(dc), num(d), if reach > 0.0 { " with a bore" } else { "" }));
+                left_out(
+                    p,
+                    &format!(
+                        "a Ø{} centre hole doesn't fit a Ø{} shaft{}",
+                        num(dc),
+                        num(d),
+                        if reach > 0.0 { " with a bore" } else { "" }
+                    ),
+                );
             } else {
                 let (z0, h) = span(depth);
                 steps.push(cut(disc(dc / 2.0), z0, h));
@@ -716,7 +1007,12 @@ pub(crate) fn shafts(
     if let Some(sh) = &front {
         shaft_solid(sh, z_front, 1.0, steps);
     }
-    Built { front, back, lo: z_back - back.map_or(0.0, |sh| sh.total()), hi: z_front + front.map_or(0.0, |sh| sh.total()) }
+    Built {
+        front,
+        back,
+        lo: z_back - back.map_or(0.0, |sh| sh.total()),
+        hi: z_front + front.map_or(0.0, |sh| sh.total()),
+    }
 }
 
 /// The ends of the shafts [`shafts`] built (`buried_*`: the hub's length over each).
@@ -732,12 +1028,26 @@ pub(crate) fn shaft_ends(
     p: &mut Plan,
     who: &str,
 ) {
-    let reach = if bore.outline().is_some() { bore.reach() } else { 0.0 };
+    let reach = if bore.outline().is_some() {
+        bore.reach()
+    } else {
+        0.0
+    };
     if let Some(sh) = &b.back {
         shaft_end(sh, z_back, -1.0, buried_back, reach, steps, p, who, "back");
     }
     if let Some(sh) = &b.front {
-        shaft_end(sh, z_front, 1.0, buried_front, reach, steps, p, who, "front");
+        shaft_end(
+            sh,
+            z_front,
+            1.0,
+            buried_front,
+            reach,
+            steps,
+            p,
+            who,
+            "front",
+        );
     }
 }
 
@@ -756,30 +1066,40 @@ pub(crate) fn pocket(s: &Spec, m: &Member) -> Option<(f64, f64)> {
     }
     let r = (h.bearing_od + h.bearing_fit) / 2.0;
     let deep = m.face + hub_of(s).map_or(0.0, |(_, l)| l);
-    (r < m.root - s.module && h.bearing_width < deep - 0.2 * s.module.min(deep)).then_some((r, h.bearing_width))
+    (r < m.root - s.module && h.bearing_width < deep - 0.2 * s.module.min(deep))
+        .then_some((r, h.bearing_width))
 }
 
 /// After the hub: the shafts' cylinders, then the chamfers on the teeth and the hub.
 pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Plan) -> Built {
     let who = m.who;
     let hub = hub_of(s);
-    let reach = if m.bore.outline().is_some() { m.bore.reach() } else { 0.0 };
-    let mut b = shafts(s, m.second, m.bore, 0.0, m.root, m.face, m.root, steps, p, who);
+    let reach = if m.bore.outline().is_some() {
+        m.bore.reach()
+    } else {
+        0.0
+    };
+    let mut b = shafts(
+        s, m.second, m.bore, 0.0, m.root, m.face, m.root, steps, p, who,
+    );
     b.hi = b.hi.max(m.face + hub.map_or(0.0, |(_, l)| l));
     if let (Some(sh), Some((hr, hl))) = (&b.front, hub) {
-        if sh.total() <= hl
-            && sh.max_diameter() / 2.0 <= hr
-        {
+        if sh.total() <= hl && sh.max_diameter() / 2.0 <= hr {
             p.warn(format!("{who}: the front shaft is hidden inside the hub (shafts are measured from the gear's face)"));
         }
     }
     // Tooth chamfers: a ring off the tip circle's edge on each face.
-    let front_inner = reach.max(hub.map_or(0.0, |(r, _)| r)).max(b.front.map_or(0.0, |sh| sh.diameter / 2.0));
-    let back_inner = reach.max(b.back.map_or(0.0, |sh| sh.diameter / 2.0)).max(pocket(s, m).map_or(0.0, |(r, _)| r));
+    let front_inner = reach
+        .max(hub.map_or(0.0, |(r, _)| r))
+        .max(b.front.map_or(0.0, |sh| sh.diameter / 2.0));
+    let back_inner = reach
+        .max(b.back.map_or(0.0, |sh| sh.diameter / 2.0))
+        .max(pocket(s, m).map_or(0.0, |(r, _)| r));
     let mut depth_left = 0.9 * m.face;
-    for (c, z, dz, inner, side) in
-        [(&s.tooth_chamfer_back, 0.0, 1.0, back_inner, "back"), (&s.tooth_chamfer_front, m.face, -1.0, front_inner, "front")]
-    {
+    for (c, z, dz, inner, side) in [
+        (&s.tooth_chamfer_back, 0.0, 1.0, back_inner, "back"),
+        (&s.tooth_chamfer_front, m.face, -1.0, front_inner, "front"),
+    ] {
         if !(c.size > 0.0) {
             continue;
         }
@@ -789,11 +1109,17 @@ pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Pl
         let size = c.size.min(0.8 * (m.tip - inner));
         let depth = (size * det::tan(c.angle.to_radians())).min(0.5 * depth_left);
         if !(size > 1e-6 && depth > 1e-6) {
-            p.warn(format!("{who}: no room for the {side} tooth chamfer; left out"));
+            p.warn(format!(
+                "{who}: no room for the {side} tooth chamfer; left out"
+            ));
             continue;
         }
         if size < c.size || depth < 0.999 * size * det::tan(c.angle.to_radians()) {
-            p.warn(format!("{who}: the {side} tooth chamfer is cut down to {} × {} mm to fit", num(size), num(depth)));
+            p.warn(format!(
+                "{who}: the {side} tooth chamfer is cut down to {} × {} mm to fit",
+                num(size),
+                num(depth)
+            ));
         }
         depth_left -= depth;
         steps.push(revolve_cut(corner_cut(m.tip, z, -1.0, dz, size, depth)));
@@ -801,7 +1127,11 @@ pub(crate) fn add_solids(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Pl
     if s.hub_chamfer > 0.0 {
         if let Some((hr, hl)) = hub {
             let covered = b.front.is_some_and(|sh| sh.total() > hl);
-            let inner = reach.max(if covered { b.front.map_or(0.0, |sh| sh.diameter / 2.0) } else { 0.0 });
+            let inner = reach.max(if covered {
+                b.front.map_or(0.0, |sh| sh.diameter / 2.0)
+            } else {
+                0.0
+            });
             let c = s.hub_chamfer.min(0.8 * hl).min(0.8 * (hr - inner));
             if c > 1e-6 {
                 steps.push(revolve_cut(corner_cut(hr, m.face + hl, -1.0, -1.0, c, c)));
@@ -841,11 +1171,18 @@ pub(crate) fn pockets(s: &Spec, m: &Member, steps: &mut Vec<Step>, p: &mut Plan)
 /// and y along the body's +z.
 fn radial_frame(a: f64, zc: f64) -> Frame {
     let (sn, cs) = det::sin_cos(a);
-    Frame { origin: [0.0, 0.0, zc], x: [-sn, cs, 0.0], z: [cs, sn, 0.0] }
+    Frame {
+        origin: [0.0, 0.0, zc],
+        x: [-sn, cs, 0.0],
+        z: [cs, sn, 0.0],
+    }
 }
 
 fn placed(frame: Frame, step: Step) -> Step {
-    Step::Placed { frame, step: Box::new(step) }
+    Step::Placed {
+        frame,
+        step: Box::new(step),
+    }
 }
 
 /// After the bore: its chamfers, the shafts' ends, and the hub hardware.
@@ -872,15 +1209,32 @@ pub(crate) fn add_details(s: &Spec, m: &Member, b: &Built, steps: &mut Vec<Step>
         };
         for (limit, z, dz) in [(low, b.lo, 1.0), (Some(high), b.hi, -1.0)] {
             let Some(limit) = limit else { continue };
-            let c = s.bore_chamfer.min(0.8 * (limit - reach)).min(0.4 * (b.hi - b.lo));
+            let c = s
+                .bore_chamfer
+                .min(0.8 * (limit - reach))
+                .min(0.4 * (b.hi - b.lo));
             if c > 1e-6 && rb > 0.0 {
                 steps.push(revolve_cut(corner_cut(rb, z, 1.0, dz, c, c)));
             }
         }
     }
-    shaft_ends(b, m.bore, 0.0, 0.0, m.face, hub.map_or(0.0, |(_, l)| l), steps, p, who);
+    shaft_ends(
+        b,
+        m.bore,
+        0.0,
+        0.0,
+        m.face,
+        hub.map_or(0.0, |(_, l)| l),
+        steps,
+        p,
+        who,
+    );
     let h = s.hardware_of(m.second);
-    let wants_hub = h.set_screw > 0.0 || h.nut_width > 0.0 || h.insert_diameter > 0.0 || h.clamp_slit > 0.0 || h.clamp_screw > 0.0;
+    let wants_hub = h.set_screw > 0.0
+        || h.nut_width > 0.0
+        || h.insert_diameter > 0.0
+        || h.clamp_slit > 0.0
+        || h.clamp_screw > 0.0;
     if !wants_hub {
         return;
     }
@@ -890,15 +1244,23 @@ pub(crate) fn add_details(s: &Spec, m: &Member, b: &Built, steps: &mut Vec<Step>
     };
     let wall = hr - reach;
     if !(wall > 0.0) {
-        p.warn(format!("{who}: the hub has no wall for its hardware; left out"));
+        p.warn(format!(
+            "{who}: the hub has no wall for its hardware; left out"
+        ));
         return;
     }
     let zc = m.face + hl / 2.0;
     let count = h.set_screws.clamp(1, 4);
-    let frames: Vec<Frame> = (0..count).map(|k| radial_frame(FRAC_PI_2 + FRAC_PI_2 * f64::from(k), zc)).collect();
+    let frames: Vec<Frame> = (0..count)
+        .map(|k| radial_frame(FRAC_PI_2 + FRAC_PI_2 * f64::from(k), zc))
+        .collect();
     if h.set_screw > 0.0 {
         if h.set_screw >= 0.9 * hl {
-            p.warn(format!("{who}: a Ø{} set screw doesn't fit a hub {} long; left out", num(h.set_screw), num(hl)));
+            p.warn(format!(
+                "{who}: a Ø{} set screw doesn't fit a hub {} long; left out",
+                num(h.set_screw),
+                num(hl)
+            ));
         } else {
             for f in &frames {
                 steps.push(placed(*f, cut(disc(h.set_screw / 2.0), 0.0, hr + OVER)));
@@ -906,46 +1268,101 @@ pub(crate) fn add_details(s: &Spec, m: &Member, b: &Built, steps: &mut Vec<Step>
         }
     }
     if h.insert_diameter > 0.0 {
-        let depth = (if h.insert_depth > 0.0 { h.insert_depth } else { 0.8 * wall }).min(wall);
+        let depth = (if h.insert_depth > 0.0 {
+            h.insert_depth
+        } else {
+            0.8 * wall
+        })
+        .min(wall);
         if h.insert_diameter >= 0.95 * hl {
-            p.warn(format!("{who}: a Ø{} insert pocket doesn't fit a hub {} long; left out", num(h.insert_diameter), num(hl)));
+            p.warn(format!(
+                "{who}: a Ø{} insert pocket doesn't fit a hub {} long; left out",
+                num(h.insert_diameter),
+                num(hl)
+            ));
         } else {
             for f in &frames {
-                steps.push(placed(*f, cut(disc(h.insert_diameter / 2.0), hr - depth, depth + OVER)));
+                steps.push(placed(
+                    *f,
+                    cut(disc(h.insert_diameter / 2.0), hr - depth, depth + OVER),
+                ));
             }
         }
     }
     if h.nut_width > 0.0 {
-        let (w, t) = (h.nut_width, if h.nut_thickness > 0.0 { h.nut_thickness } else { 0.45 * h.nut_width });
+        let (w, t) = (
+            h.nut_width,
+            if h.nut_thickness > 0.0 {
+                h.nut_thickness
+            } else {
+                0.45 * h.nut_width
+            },
+        );
         if t >= 0.7 * wall {
-            p.warn(format!("{who}: a nut {} thick doesn't fit the hub's {} wall; the nut trap is left out", num(t), num(wall)));
+            p.warn(format!(
+                "{who}: a nut {} thick doesn't fit the hub's {} wall; the nut trap is left out",
+                num(t),
+                num(wall)
+            ));
         } else {
             // The slot the nut drops into from the hub's end, across the set screw's hole.
             let mid = reach + wall / 2.0;
             for f in &frames {
                 steps.push(placed(
                     *f,
-                    cut(Region { outer: vec![rect(-w / 2.0, -(w / 2.0).min(0.45 * hl), w / 2.0, hl / 2.0 + OVER)], holes: vec![] }, mid - t / 2.0, t),
+                    cut(
+                        Region {
+                            outer: vec![rect(
+                                -w / 2.0,
+                                -(w / 2.0).min(0.45 * hl),
+                                w / 2.0,
+                                hl / 2.0 + OVER,
+                            )],
+                            holes: vec![],
+                        },
+                        mid - t / 2.0,
+                        t,
+                    ),
                 ));
             }
         }
     }
     if h.clamp_slit > 0.0 {
         if !bored || h.clamp_slit / 2.0 >= 0.9 * m.bore.diameter / 2.0 {
-            p.warn(format!("{who}: a clamp slit needs a bore wider than the slit; left out"));
+            p.warn(format!(
+                "{who}: a clamp slit needs a bore wider than the slit; left out"
+            ));
         } else {
             // Through the wall on the side away from the first set screw, down to the gear's face.
             steps.push(cut(
-                Region { outer: vec![rect(-h.clamp_slit / 2.0, -(hr + OVER), h.clamp_slit / 2.0, 0.0)], holes: vec![] },
+                Region {
+                    outer: vec![rect(
+                        -h.clamp_slit / 2.0,
+                        -(hr + OVER),
+                        h.clamp_slit / 2.0,
+                        0.0,
+                    )],
+                    holes: vec![],
+                },
                 m.face,
                 hl + OVER,
             ));
             if h.clamp_screw > 0.0 {
                 if h.clamp_screw >= 0.8 * hl.min(wall) {
-                    p.warn(format!("{who}: a Ø{} clamp screw doesn't fit the hub's wall; left out", num(h.clamp_screw)));
+                    p.warn(format!(
+                        "{who}: a Ø{} clamp screw doesn't fit the hub's wall; left out",
+                        num(h.clamp_screw)
+                    ));
                 } else {
-                    let frame = Frame { origin: [-(hr + OVER), -(reach + wall / 2.0), zc], x: [0.0, 1.0, 0.0], z: [1.0, 0.0, 0.0] };
-                    steps.push(placed(frame, cut(disc(h.clamp_screw / 2.0), 0.0, 2.0 * (hr + OVER))));
+                    let frame = Frame {
+                        origin: [-(hr + OVER), -(reach + wall / 2.0), zc],
+                        x: [0.0, 1.0, 0.0],
+                        z: [1.0, 0.0, 0.0],
+                    };
+                    steps.push(placed(
+                        frame,
+                        cut(disc(h.clamp_screw / 2.0), 0.0, 2.0 * (hr + OVER)),
+                    ));
                 }
             }
         }
@@ -956,16 +1373,29 @@ pub(crate) fn add_details(s: &Spec, m: &Member, b: &Built, steps: &mut Vec<Step>
 
 /// Tooth chamfers on an internal gear: a ring off the edge of the inner tip circle (radius
 /// `tip`) on each face; `outer` is the rim's outside radius.
-pub(crate) fn ring_chamfers(s: &Spec, tip: f64, outer: f64, face: f64, steps: &mut Vec<Step>, p: &mut Plan, who: &str) {
+pub(crate) fn ring_chamfers(
+    s: &Spec,
+    tip: f64,
+    outer: f64,
+    face: f64,
+    steps: &mut Vec<Step>,
+    p: &mut Plan,
+    who: &str,
+) {
     let mut depth_left = 0.9 * face;
-    for (c, z, dz, side) in [(&s.tooth_chamfer_back, 0.0, 1.0, "back"), (&s.tooth_chamfer_front, face, -1.0, "front")] {
+    for (c, z, dz, side) in [
+        (&s.tooth_chamfer_back, 0.0, 1.0, "back"),
+        (&s.tooth_chamfer_front, face, -1.0, "front"),
+    ] {
         if !(c.size > 0.0) {
             continue;
         }
         let size = c.size.min(0.8 * (outer - tip));
         let depth = (size * det::tan(c.angle.to_radians())).min(0.5 * depth_left);
         if !(size > 1e-6 && depth > 1e-6 && tip > 0.0) {
-            p.warn(format!("{who}: no room for the {side} tooth chamfer; left out"));
+            p.warn(format!(
+                "{who}: no room for the {side} tooth chamfer; left out"
+            ));
             continue;
         }
         depth_left -= depth;

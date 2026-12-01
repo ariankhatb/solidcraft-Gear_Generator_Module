@@ -226,7 +226,8 @@ impl Setup {
             return None;
         }
         let eps = det::atan2(dot(cross(g2, g1), n2), dot(g2, g1));
-        let res = rm1 * det::cos(self.beta1) * self.z2 - self.rm2 * det::cos(self.beta1 - eps) * self.z1;
+        let res =
+            rm1 * det::cos(self.beta1) * self.z2 - self.rm2 * det::cos(self.beta1 - eps) * self.z1;
         Some(Trial {
             phi,
             h,
@@ -261,8 +262,10 @@ impl Setup {
                 let n = 1500;
                 let mut prev: Option<Trial> = None;
                 for i in 0..=n {
-                    let d =
-                        det::powf(10f64, -7.0 + (7.0 + det::log10(PI / 2.0 - 1e-3)) * f64::from(i) / f64::from(n));
+                    let d = det::powf(
+                        10f64,
+                        -7.0 + (7.0 + det::log10(PI / 2.0 - 1e-3)) * f64::from(i) / f64::from(n),
+                    );
                     let phi = PI + dir * d;
                     let cur = self.at(phi, es);
                     if let (Some(a), Some(b)) = (prev, cur) {
@@ -461,7 +464,10 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let mut warnings = Vec::new();
     let sigma = s.shaft_angle.to_radians();
     let u = z2 / z1;
-    let d2 = fix.map_or_else(|| det::atan2(u * det::sin(sigma), 1.0 + u * det::cos(sigma)), |f| f.0);
+    let d2 = fix.map_or_else(
+        || det::atan2(u * det::sin(sigma), 1.0 + u * det::cos(sigma)),
+        |f| f.0,
+    );
     if !(10f64.to_radians()..=85f64.to_radians()).contains(&d2) {
         // The shaft angles that keep the ring gear's pitch cone between 10° and 85°.
         let cone = |sg: f64| det::atan2(u * det::sin(sg), 1.0 + u * det::cos(sg));
@@ -540,7 +546,10 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let ha1 = hmw - ha2;
     let (hf1, hf2) = (ha2 + clearance, ha1 + clearance);
     // The tooth line through P: β2 from the gear's generatrix, β1 from the pinion's.
-    let tooth = add(mul(t.g2, det::cos(beta2)), mul(cross(t.n2, t.g2), -det::sin(beta2)));
+    let tooth = add(
+        mul(t.g2, det::cos(beta2)),
+        mul(cross(t.n2, t.g2), -det::sin(beta2)),
+    );
     let apex1 = add(t.p, mul(t.g1, cone_m1));
     let apex2 = add(t.p, mul(t.g2, cone_m2));
     // Offset angles in each member's plane of rotation: from the plane through its axis parallel
@@ -552,9 +561,10 @@ fn design_with(s: &Spec, fix: Option<(f64, f64)>) -> Result<Design, String> {
     let eta_pinion = det::acos(dot(radial, down).clamp(-1.0, 1.0));
     // ISO 23509's limit pressure angle.
     let (td1, td2) = (det::tan(delta1), det::tan(d2));
-    let alpha_lim = det::atan((-(td1 * td2 / det::cos(t.eps)) * (cone_m1 * det::sin(beta1) - cone_m2 * det::sin(beta2))
-        / (cone_m1 * td1 + cone_m2 * td2))
-        );
+    let alpha_lim = det::atan(
+        (-(td1 * td2 / det::cos(t.eps)) * (cone_m1 * det::sin(beta1) - cone_m2 * det::sin(beta2))
+            / (cone_m1 * td1 + cone_m2 * td2)),
+    );
     // (A ring gear spiral angle under `LEAST_RING_SPIRAL` is refused by `design`.)
     if e > 0.25 * de2 {
         warnings.push("an offset over a quarter of the ring gear's diameter is more than hypoid sets usually use".into());

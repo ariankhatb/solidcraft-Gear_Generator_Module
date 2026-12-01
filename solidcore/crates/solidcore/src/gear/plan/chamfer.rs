@@ -10,12 +10,12 @@
 //! A size that would take the whole tooth tip (the addendum) or half the face is refused, naming
 //! the gear. Off (size 0) it changes nothing.
 
-use crate::math::det;
 use crate::gear::axes::{dot, len, num, sub};
 use crate::gear::geom::V2;
 use crate::gear::items::{face_extent, gear_geoms, who, GearItem, GearRef, ItemKind};
 use crate::gear::plan::system::SystemPlan;
 use crate::gear::plan::{Frame, Op, Step};
+use crate::math::det;
 
 /// Which end faces a tooth chamfer goes on (side A: where the gear's axis points, decision 4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

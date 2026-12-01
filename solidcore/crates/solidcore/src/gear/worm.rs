@@ -174,7 +174,10 @@ impl Hob {
         let q = q2.sqrt();
         // On the plane: towards the wheel's centre and along the worm; the screw carries the
         // thread along as the plane's cut goes round the worm.
-        let (x, y) = (self.centre - q, side * zeta + self.screw * det::asin(w / rho));
+        let (x, y) = (
+            self.centre - q,
+            side * zeta + self.screw * det::asin(w / rho),
+        );
         let (dx, dy) = (
             -rho * d_rho / q,
             side * d_zeta - self.screw * w * d_rho / (rho * q),

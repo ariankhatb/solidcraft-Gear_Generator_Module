@@ -384,8 +384,7 @@ impl Efficiencies {
             return worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle);
         }
         let lead = self.worm_lead_angle.unwrap_or_else(|| {
-            det::atan((f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9))
-                )
+            det::atan((f64::from(starts.max(1)) / self.worm_diameter_quotient.max(1e-9)))
                 .to_degrees()
         });
         worm_efficiency(lead, self.worm_friction, self.worm_pressure_angle)

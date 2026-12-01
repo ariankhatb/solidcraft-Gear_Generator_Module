@@ -13,11 +13,11 @@
 //! (pair, bevel, worm...) the set itself. Bearings are seats of the clearance body placed by
 //! [`bearing_point`] (see [`crate::gear::clearance`]).
 
-use crate::math::det;
 use crate::gear::axes::{self, dot, num, Axis, Drive, Relation, Solved};
 use crate::gear::geom::V2;
 use crate::gear::plan::{Fact, Frame, Kind, Spec, Unit};
 use crate::gear::sketch_rules::{fit_module, is_style, train_spec, Circle};
+use crate::math::det;
 
 /// One selected shaft and the size asked for the gear on it.
 #[derive(Clone, Copy, Debug, PartialEq)]

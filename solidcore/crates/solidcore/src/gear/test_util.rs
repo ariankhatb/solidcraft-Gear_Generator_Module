@@ -5,7 +5,7 @@ use crate::math::det;
 use std::time::Instant;
 
 use crate::gear::items::{GearItem, GearRef, ItemLink, LinkKind};
-use crate::gear::plan::system::{SystemPlan, plan_items};
+use crate::gear::plan::system::{plan_items, SystemPlan};
 use crate::gear::plan::{Kind, Spec};
 
 /// `a` and `b` within `tol`.
@@ -22,21 +22,34 @@ pub(crate) fn g(item: usize, gear: usize) -> GearRef {
     GearRef::new(item, gear)
 }
 pub(crate) fn mesh(a: GearRef, b: GearRef) -> ItemLink {
-    ItemLink { a, b, kind: LinkKind::Mesh }
+    ItemLink {
+        a,
+        b,
+        kind: LinkKind::Mesh,
+    }
 }
 pub(crate) fn shaft(a: GearRef, b: GearRef) -> ItemLink {
-    ItemLink { a, b, kind: LinkKind::Shaft }
+    ItemLink {
+        a,
+        b,
+        kind: LinkKind::Shaft,
+    }
 }
 
 /// The end of a bevel item's second line from (x, 0, 0): 20° up out of the xy plane.
 pub(crate) fn bend(x: f64) -> [f64; 3] {
     let a = 20f64.to_radians();
-    [x + x.signum() * 24.36 * det::cos(a), 0.0, 24.36 * det::sin(a)]
+    [
+        x + x.signum() * 24.36 * det::cos(a),
+        0.0,
+        24.36 * det::sin(a),
+    ]
 }
 
 /// The items planned with the default spec and no drive; it must plan without an error.
 pub(crate) fn planned_system(items: &[GearItem], links: &[ItemLink]) -> SystemPlan {
-    let sp = plan_items(items, links, &[], None, &Spec::default()).unwrap_or_else(|e| panic!("{e}"));
+    let sp =
+        plan_items(items, links, &[], None, &Spec::default()).unwrap_or_else(|e| panic!("{e}"));
     assert!(sp.error.is_none(), "{:?}\nnotes {:?}", sp.error, sp.notes);
     sp
 }
@@ -60,8 +73,16 @@ const REFERENCE_IDLE_MS: f64 = 13.0;
 
 /// The reference job's best time now (ms).
 pub(crate) fn reference_ms() -> f64 {
-    let s = Spec { teeth: 60, teeth2: 97, ..Spec::defaults_for(Kind::Helical) };
-    best_ms(5, || (0..20).filter(|_| crate::gear::plan::plan(&s).is_ok()).count())
+    let s = Spec {
+        teeth: 60,
+        teeth2: 97,
+        ..Spec::defaults_for(Kind::Helical)
+    };
+    best_ms(5, || {
+        (0..20)
+            .filter(|_| crate::gear::plan::plan(&s).is_ok())
+            .count()
+    })
 }
 
 /// Asserts `ms` (a time measured in this test) is under `limit_ms`, the limit on an idle machine,

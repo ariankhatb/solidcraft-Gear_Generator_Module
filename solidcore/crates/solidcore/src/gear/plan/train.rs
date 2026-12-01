@@ -18,12 +18,14 @@ use crate::math::det;
 use std::f64::consts::{PI, TAU};
 
 use super::{
-    Body, Frame, Kind, Plan, PreviewGear, Spec, Unit, hub_steps, mesh_warnings, name, ring_warnings, tooth_warnings, twist_for, wanted, with_bore,
+    hub_steps, mesh_warnings, name, ring_warnings, tooth_warnings, twist_for, wanted, with_bore,
+    Body, Frame, Kind, Plan, PreviewGear, Spec, Unit,
 };
 use crate::gear::axes::num;
-use crate::gear::geom::{Outline, Region, V2, wrap_period};
+use crate::gear::geom::{wrap_period, Outline, Region, V2};
 use crate::gear::involute::{
-    Internal, Involute, ToothFlank, contact_ratio_external, mesh_external, mesh_internal, mesh_phase, mesh_phase_internal, teeth_outline,
+    contact_ratio_external, mesh_external, mesh_internal, mesh_phase, mesh_phase_internal,
+    teeth_outline, Internal, Involute, ToothFlank,
 };
 
 /// The most gears a train takes.
@@ -85,7 +87,11 @@ impl TrainGear {
     /// How far its face reaches each side of its sketch plane: (side A along +z, side B along
     /// −z). With no sides set: all on side A.
     pub fn sides_of(&self, spec: &Spec) -> (f64, f64) {
-        if self.has_sides() { (self.face_a, self.face_b) } else { (self.face_of(spec), 0.0) }
+        if self.has_sides() {
+            (self.face_a, self.face_b)
+        } else {
+            (self.face_of(spec), 0.0)
+        }
     }
 
     /// Where its face runs along the shafts (mm): (back face, front face), `z − face_b` to
@@ -134,7 +140,11 @@ impl SidePreset {
 
     /// The face width it fixes: a custom split's `a + b`; the presets take the gear's width.
     pub fn width(self) -> Option<f64> {
-        if let SidePreset::Custom { a, b } = self { Some(a + b) } else { None }
+        if let SidePreset::Custom { a, b } = self {
+            Some(a + b)
+        } else {
+            None
+        }
     }
 
     /// The same sides seen from the other end of the axis (for a gear whose own axis points
@@ -269,16 +279,31 @@ impl Train {
                 }
             }
         }
-        let closing = on_tree.iter().enumerate().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
-        Motion { speed, driver, group, closing, order }
+        let closing = on_tree
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| !**on)
+            .map(|(k, _)| k)
+            .collect();
+        Motion {
+            speed,
+            driver,
+            group,
+            closing,
+            order,
+        }
     }
 
     /// The turn of the gear at the far end of link `k` per radian of gear `from` (0 when the
     /// link or either gear is missing).
     pub fn ratio_across(&self, k: usize, from: usize) -> f64 {
-        let Some(l) = self.links.get(k) else { return 0.0 };
+        let Some(l) = self.links.get(k) else {
+            return 0.0;
+        };
         let to = if l.a == from { l.b } else { l.a };
-        let (Some(gf), Some(gt)) = (self.gears.get(from), self.gears.get(to)) else { return 0.0 };
+        let (Some(gf), Some(gt)) = (self.gears.get(from), self.gears.get(to)) else {
+            return 0.0;
+        };
         let (zf, zt) = (f64::from(gf.teeth.max(1)), f64::from(gt.teeth.max(1)));
         match l.kind {
             LinkKind::External => -zf / zt,
@@ -300,7 +325,9 @@ pub fn check(t: &Train) -> Result<(), String> {
         return Err("a gear train needs at least one gear".into());
     }
     if n > MAX_GEARS {
-        return Err(format!("a gear train takes {MAX_GEARS} gears at most, not {n}"));
+        return Err(format!(
+            "a gear train takes {MAX_GEARS} gears at most, not {n}"
+        ));
     }
     for (i, g) in t.gears.iter().enumerate() {
         let w = who(i);
@@ -337,9 +364,16 @@ pub fn check(t: &Train) -> Result<(), String> {
         if sh.gears.is_empty() || sh.gears.iter().any(|g| *g >= n) {
             return Err(format!("{w}: must carry gears of the train"));
         }
-        for (g, tg) in sh.gears.iter().filter_map(|&g| t.gears.get(g).map(|tg| (g, tg))) {
+        for (g, tg) in sh
+            .gears
+            .iter()
+            .filter_map(|&g| t.gears.get(g).map(|tg| (g, tg)))
+        {
             if tg.ring {
-                return Err(format!("{w}: gear {} is a ring gear, which has no shaft through it", g + 1));
+                return Err(format!(
+                    "{w}: gear {} is a ring gear, which has no shaft through it",
+                    g + 1
+                ));
             }
             if tg.center.dist(sh.center) > 1e-6 * tg.module.max(1.0) {
                 return Err(format!("{w}: gear {} is not on its axis", g + 1));
@@ -348,7 +382,11 @@ pub fn check(t: &Train) -> Result<(), String> {
     }
     for l in &t.links {
         let (Some(ga), Some(gb), false) = (t.gears.get(l.a), t.gears.get(l.b), l.a == l.b) else {
-            return Err(format!("a link joins gear {} to gear {}: there are {n} gears", l.a + 1, l.b + 1));
+            return Err(format!(
+                "a link joins gear {} to gear {}: there are {n} gears",
+                l.a + 1,
+                l.b + 1
+            ));
         };
         let pair = format!("gears {} and {}", l.a + 1, l.b + 1);
         match l.kind {
@@ -365,7 +403,11 @@ pub fn check(t: &Train) -> Result<(), String> {
                 if (gb.helix - want).abs() > 1e-9 {
                     return Err(format!(
                         "{pair}: {} needs helix angles of {} hands",
-                        if same_hand { "a gear inside a ring" } else { "an external mesh" },
+                        if same_hand {
+                            "a gear inside a ring"
+                        } else {
+                            "an external mesh"
+                        },
                         if same_hand { "the same" } else { "opposite" }
                     ));
                 }
@@ -379,10 +421,17 @@ pub fn check(t: &Train) -> Result<(), String> {
         match l.kind {
             LinkKind::External if ga.ring || gb.ring => {
                 let r = if ga.ring { l.a } else { l.b };
-                return Err(format!("gear {} is a ring gear: gears mesh only inside it, not on its outside", r + 1));
+                return Err(format!(
+                    "gear {} is a ring gear: gears mesh only inside it, not on its outside",
+                    r + 1
+                ));
             }
             LinkKind::Internal if ga.ring || !gb.ring => {
-                return Err(format!("{pair}: gear {} must be the ring and gear {} a gear inside it", l.b + 1, l.a + 1));
+                return Err(format!(
+                    "{pair}: gear {} must be the ring and gear {} a gear inside it",
+                    l.b + 1,
+                    l.a + 1
+                ));
             }
             LinkKind::Internal if gb.teeth < ga.teeth + 3 => {
                 return Err(format!("{pair}: the ring needs at least 3 teeth more than the gear inside it ({} and {})", gb.teeth, ga.teeth));
@@ -395,17 +444,34 @@ pub fn check(t: &Train) -> Result<(), String> {
 
 /// One gear's involute (its own module and helix) and the spec its body is built with.
 fn gear_of(s: &Spec, g: &TrainGear) -> (Spec, Involute) {
-    let sg = Spec { module: g.module, helix: g.helix.abs(), train: None, ..s.clone() };
+    let sg = Spec {
+        module: g.module,
+        helix: g.helix.abs(),
+        train: None,
+        ..s.clone()
+    };
     let inv = sg.involute(g.teeth, g.shift, g.helix);
     (sg, inv)
 }
 
 /// A gear's working centre distance to a gear it meshes with, and the mesh (`None`: a gear of
 /// the link is missing).
-fn mesh_of(l: &TrainLink, gs: &[Involute], rings: &[Option<Internal>], face: f64) -> Option<crate::gear::involute::Mesh> {
+fn mesh_of(
+    l: &TrainLink,
+    gs: &[Involute],
+    rings: &[Option<Internal>],
+    face: f64,
+) -> Option<crate::gear::involute::Mesh> {
     let (a, b) = (gs.get(l.a)?, gs.get(l.b)?);
     Some(if l.kind == LinkKind::Internal {
-        mesh_internal(a, rings.get(l.b).and_then(Option::as_ref).unwrap_or(&Internal { gear: *b }), face)
+        mesh_internal(
+            a,
+            rings
+                .get(l.b)
+                .and_then(Option::as_ref)
+                .unwrap_or(&Internal { gear: *b }),
+            face,
+        )
     } else {
         mesh_external(a, b, face)
     })
@@ -435,8 +501,12 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
         let (a, b) = (spans.get(i)?, spans.get(j)?);
         Some(a.1.min(b.1) - a.0.max(b.0))
     };
-    let span_text =
-        |i: usize| spans.get(i).map_or_else(|| who(i), |(a, b)| format!("gear {} runs {} to {} mm", i + 1, num(*a), num(*b)));
+    let span_text = |i: usize| {
+        spans.get(i).map_or_else(
+            || who(i),
+            |(a, b)| format!("gear {} runs {} to {} mm", i + 1, num(*a), num(*b)),
+        )
+    };
     // Meshing gears must share face along the shafts; gears on one shaft must not.
     for l in &t.links {
         let (a, b) = (l.a, l.b);
@@ -483,7 +553,8 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     let mesh_face = |l: &TrainLink| shared(l.a, l.b).unwrap_or(0.0).max(0.0);
     let motion = t.motion();
     let herring = s.kind == Kind::Herringbone || s.herringbone;
-    if (herring || t.gears.iter().any(|g| g.herringbone)) && t.gears.iter().all(|g| g.helix == 0.0) {
+    if (herring || t.gears.iter().any(|g| g.herringbone)) && t.gears.iter().all(|g| g.helix == 0.0)
+    {
         p.warn("herringbone needs a helix angle: built with straight teeth");
     }
     // V teeth turn back at mid face: meshing V's must have their apexes level.
@@ -526,7 +597,8 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     let mut shorten = vec![0.0f64; n];
     for l in t.links.iter().filter(|l| l.kind == LinkKind::External) {
         let (a, b) = (gs.get(l.a)?, gs.get(l.b)?);
-        let cut = (a.shift + b.shift) * a.module - (mesh_external(a, b, mesh_face(l)).center_distance - a.r() - b.r());
+        let cut = (a.shift + b.shift) * a.module
+            - (mesh_external(a, b, mesh_face(l)).center_distance - a.r() - b.r());
         if cut > 1e-9 {
             for i in [l.a, l.b] {
                 let most = shorten.get_mut(i)?;
@@ -537,11 +609,21 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     for (g, cut) in gs.iter_mut().zip(&shorten) {
         g.tip_shortening += cut;
     }
-    if let Some(cut) = shorten.iter().copied().reduce(f64::max).filter(|c| *c > 1e-9) {
+    if let Some(cut) = shorten
+        .iter()
+        .copied()
+        .reduce(f64::max)
+        .filter(|c| *c > 1e-9)
+    {
         p.fact("tip shortening (most)", cut, Unit::Mm);
     }
     // Ring gears: their tips kept on the involute of every gear inside them.
-    let mut rings: Vec<Option<Internal>> = t.gears.iter().zip(&gs).map(|(tg, g)| tg.ring.then_some(Internal { gear: *g })).collect();
+    let mut rings: Vec<Option<Internal>> = t
+        .gears
+        .iter()
+        .zip(&gs)
+        .map(|(tg, g)| tg.ring.then_some(Internal { gear: *g }))
+        .collect();
     for l in t.links.iter().filter(|l| l.kind == LinkKind::Internal) {
         let pinion = gs.get(l.a)?;
         if let Some(ring) = rings.get_mut(l.b).and_then(Option::as_mut) {
@@ -551,7 +633,9 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     // Phases along the tree: each gear turned to mesh with the one that drives it.
     let mut phase = vec![0.0f64; n];
     for &i in &motion.order {
-        let Some(k) = motion.driver.get(i).copied().flatten() else { continue };
+        let Some(k) = motion.driver.get(i).copied().flatten() else {
+            continue;
+        };
         let l = *t.links.get(k)?;
         let from = if l.a == i { l.b } else { l.a };
         let turned = phase_from(t, &l, from, *phase.get(from)?)?;
@@ -592,7 +676,10 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             continue;
         }
         let pitch = TAU / f64::from(t.gears.get(l.b)?.teeth);
-        let miss = wrap_period(phase_from(t, &l, l.a, *phase.get(l.a)?)? - *phase.get(l.b)?, pitch);
+        let miss = wrap_period(
+            phase_from(t, &l, l.a, *phase.get(l.a)?)? - *phase.get(l.b)?,
+            pitch,
+        );
         if miss.abs() <= 1e-3 * pitch {
             continue;
         }
@@ -615,7 +702,10 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             side.iter().copied().find(|c| {
                 !other.contains(c)
                     && driver(*c).is_some_and(|d| {
-                        t.links.get(d).is_some_and(|dl| dl.kind == LinkKind::Compound) && !freed.get(d).copied().unwrap_or(true)
+                        t.links
+                            .get(d)
+                            .is_some_and(|dl| dl.kind == LinkKind::Compound)
+                            && !freed.get(d).copied().unwrap_or(true)
                     })
             })
         };
@@ -635,7 +725,9 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
                     if i == c {
                         return true;
                     }
-                    let Some(next) = driver(i).and_then(|d| up_one(i, d)) else { return false };
+                    let Some(next) = driver(i).and_then(|d| up_one(i, d)) else {
+                        return false;
+                    };
                     i = next;
                 }
                 false
@@ -681,7 +773,11 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     // group's first gear's is turned by the lead over the difference, so the meshes worked out
     // on one plane hold at every plane (the preview outlines stay on that plane).
     let lead = |i: usize| {
-        if let (Some(g), Some(l), Some(l0)) = (gs.get(i), lo.get(i), motion.group.get(i).and_then(|g| lo.get(*g))) {
+        if let (Some(g), Some(l), Some(l0)) = (
+            gs.get(i),
+            lo.get(i),
+            motion.group.get(i).and_then(|g| lo.get(*g)),
+        ) {
             det::tan(g.helix) / g.r() * (l - l0)
         } else {
             0.0
@@ -698,7 +794,10 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             let sf = ring.space_flank();
             ring_warnings(p, &w, ring, &sf);
             let teeth = teeth_outline(&sf, tg.teeth, phase_i + PI / f64::from(tg.teeth));
-            let region = Region { outer: vec![Outline::circle(V2::ZERO, outer_r)], holes: vec![teeth] };
+            let region = Region {
+                outer: vec![Outline::circle(V2::ZERO, outer_r)],
+                holes: vec![teeth],
+            };
             p.teeth_source(super::ring_source(sg, &w, 1, ring, &sf));
             involute_ring_facts(p, &w, ring, sf.rf, sf.ra, outer_r);
             *rims.get_mut(i)? = (sf.rf, outer_r);
@@ -720,11 +819,20 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
                 } else {
                     Region {
                         outer: region.outer.clone(),
-                        holes: vec![teeth_outline(&sf, tg.teeth, phase_i + lead(i) + PI / f64::from(tg.teeth))],
+                        holes: vec![teeth_outline(
+                            &sf,
+                            tg.teeth,
+                            phase_i + lead(i) + PI / f64::from(tg.teeth),
+                        )],
                     }
                 };
-                let mut steps =
-                    super::tooth_steps(region, face, twist_for(&ring.gear, face), (herring || tg.herringbone) && tg.helix != 0.0, super::Op::New);
+                let mut steps = super::tooth_steps(
+                    region,
+                    face,
+                    twist_for(&ring.gear, face),
+                    (herring || tg.herringbone) && tg.helix != 0.0,
+                    super::Op::New,
+                );
                 crate::gear::body::ring_chamfers(sg, sf.rf, outer_r, face, &mut steps, p, &w);
                 *built.get_mut(i)? = Some(Body {
                     name: name(s, &format!("Ring gear {} z{}", i + 1, tg.teeth)),
@@ -773,11 +881,21 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
                     steps,
                 });
             }
-            outlines.push(with_bore(Region { outer: vec![o], holes: vec![] }, bore));
+            outlines.push(with_bore(
+                Region {
+                    outer: vec![o],
+                    holes: vec![],
+                },
+                bore,
+            ));
         }
     }
     // Gears that don't mesh must stay clear of each other on their layer.
-    let meshing = |i: usize, j: usize| t.links.iter().any(|l| (l.a == i && l.b == j) || (l.a == j && l.b == i));
+    let meshing = |i: usize, j: usize| {
+        t.links
+            .iter()
+            .any(|l| (l.a == i && l.b == j) || (l.a == j && l.b == i))
+    };
     for (i, (gi, ri)) in t.gears.iter().zip(&rims).enumerate() {
         for (j, (gj, rj)) in t.gears.iter().zip(&rims).enumerate().skip(i + 1) {
             if meshing(i, j) || shared(i, j)? <= 1e-9 {
@@ -801,19 +919,38 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
         let (ta, tb) = (t.gears.get(l.a)?.teeth, t.gears.get(l.b)?.teeth);
         let pair = format!("gears {}–{}", l.a + 1, l.b + 1);
         if l.kind == LinkKind::External {
-            if let (Some(fa), Some(fb)) = (flanks.get(l.a).and_then(Option::as_ref), flanks.get(l.b).and_then(Option::as_ref)) {
+            if let (Some(fa), Some(fb)) = (
+                flanks.get(l.a).and_then(Option::as_ref),
+                flanks.get(l.b).and_then(Option::as_ref),
+            ) {
                 m.contact_ratio = contact_ratio_external(ga, fa, gb, fb, m);
                 m.total_contact_ratio = m.contact_ratio + m.overlap_ratio;
             }
         }
-        p.fact(format!("{pair} ratio"), f64::from(tb) / f64::from(ta), Unit::None);
-        p.fact(format!("{pair} centre distance"), m.center_distance, Unit::Mm);
+        p.fact(
+            format!("{pair} ratio"),
+            f64::from(tb) / f64::from(ta),
+            Unit::None,
+        );
+        p.fact(
+            format!("{pair} centre distance"),
+            m.center_distance,
+            Unit::Mm,
+        );
         if (m.center_distance - m.center_distance_ref).abs() > 1e-6 {
-            p.fact(format!("{pair} working pressure angle"), m.working_pressure_angle.to_degrees(), Unit::Deg);
+            p.fact(
+                format!("{pair} working pressure angle"),
+                m.working_pressure_angle.to_degrees(),
+                Unit::Deg,
+            );
         }
         p.fact(format!("{pair} contact ratio"), m.contact_ratio, Unit::None);
         if m.overlap_ratio > 0.0 {
-            p.fact(format!("{pair} total contact ratio"), m.total_contact_ratio, Unit::None);
+            p.fact(
+                format!("{pair} total contact ratio"),
+                m.total_contact_ratio,
+                Unit::None,
+            );
         }
         mesh_warnings(p, &pair, m);
         if l.kind == LinkKind::Internal {
@@ -829,11 +966,21 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     }
     for (i, (group, sp)) in motion.group.iter().zip(&motion.speed).enumerate().skip(1) {
         if *group == 0 {
-            p.fact(format!("train ratio gear 1 → gear {}", i + 1), 1.0 / sp, Unit::None);
+            p.fact(
+                format!("train ratio gear 1 → gear {}", i + 1),
+                1.0 / sp,
+                Unit::None,
+            );
         }
     }
-    let loose: Vec<String> =
-        motion.group.iter().enumerate().skip(1).filter(|(_, g)| **g != 0).map(|(i, _)| (i + 1).to_string()).collect();
+    let loose: Vec<String> = motion
+        .group
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, g)| **g != 0)
+        .map(|(i, _)| (i + 1).to_string())
+        .collect();
     if !loose.is_empty() {
         p.warn(format!(
             "gear{} {} not driven by gear 1: nothing ties {} to it",
@@ -848,7 +995,11 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             if sh.gears.contains(&i) || span.1 <= sh.from || sh.to <= span.0 {
                 continue;
             }
-            let bar = TrainGear { center: sh.center, ring: false, ..g.clone() };
+            let bar = TrainGear {
+                center: sh.center,
+                ring: false,
+                ..g.clone()
+            };
             if let Some(by) = overlap(&bar, (0.0, sh.diameter / 2.0), g, *rim) {
                 p.refuse(format!(
                     "shaft {} (Ø{}) runs into gear {} by {} mm: shorten it, or move the gear",
@@ -868,8 +1019,15 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
     let units = rigid_units(t);
     for unit in &units {
         let shaft = unit.shaft.and_then(|k| t.shafts.get(k));
-        let gears: Vec<usize> = unit.gears.iter().copied().filter(|i| built.get(*i).is_some_and(Option::is_some)).collect();
-        let Some(&first) = gears.first() else { continue };
+        let gears: Vec<usize> = unit
+            .gears
+            .iter()
+            .copied()
+            .filter(|i| built.get(*i).is_some_and(Option::is_some))
+            .collect();
+        let Some(&first) = gears.first() else {
+            continue;
+        };
         if s.only != 0 {
             // Built alone: the gear's own body.
             for &i in &gears {
@@ -880,14 +1038,28 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             }
             continue;
         }
-        let base = shaft.map_or_else(|| gears.iter().filter_map(|i| lo.get(*i).copied()).fold(f64::INFINITY, f64::min), |sh| sh.from);
+        let base = shaft.map_or_else(
+            || {
+                gears
+                    .iter()
+                    .filter_map(|i| lo.get(*i).copied())
+                    .fold(f64::INFINITY, f64::min)
+            },
+            |sh| sh.from,
+        );
         let c = t.gears.get(first)?.center;
         let mut steps = Vec::new();
         for &i in &gears {
-            let Some(b) = built.get_mut(i).and_then(Option::take) else { continue };
+            let Some(b) = built.get_mut(i).and_then(Option::take) else {
+                continue;
+            };
             let dz = lo.get(i)? - base;
             for st in b.steps {
-                let mut st = if dz == 0.0 { st } else { crate::gear::body::shift_z(st, dz) };
+                let mut st = if dz == 0.0 {
+                    st
+                } else {
+                    crate::gear::body::shift_z(st, dz)
+                };
                 if !steps.is_empty() {
                     set_new_to_join(&mut st);
                 }
@@ -895,23 +1067,52 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
             }
         }
         if let Some(sh) = shaft {
-            let region = Region { outer: vec![Outline::circle(V2::ZERO, sh.diameter / 2.0)], holes: vec![] };
-            steps.push(super::Step::Prism { region, z0: 0.0, height: sh.to - sh.from, twist: 0.0, op: super::Op::Join });
+            let region = Region {
+                outer: vec![Outline::circle(V2::ZERO, sh.diameter / 2.0)],
+                holes: vec![],
+            };
+            steps.push(super::Step::Prism {
+                region,
+                z0: 0.0,
+                height: sh.to - sh.from,
+                twist: 0.0,
+                op: super::Op::Join,
+            });
         }
         let teeth_of = |i: usize| t.gears.get(i).map_or(0, |g| g.teeth);
         let label = if gears.len() == 1 {
             format!("Gear {} z{}", first + 1, teeth_of(first))
         } else {
-            format!("Gears {}", gears.iter().map(|i| format!("{} z{}", i + 1, teeth_of(*i))).collect::<Vec<_>>().join(" + "))
+            format!(
+                "Gears {}",
+                gears
+                    .iter()
+                    .map(|i| format!("{} z{}", i + 1, teeth_of(*i)))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            )
         };
-        let label = if let Some(sh) = shaft { format!("{label} on shaft Ø{}", num(sh.diameter)) } else { label };
+        let label = if let Some(sh) = shaft {
+            format!("{label} on shaft Ø{}", num(sh.diameter))
+        } else {
+            label
+        };
         let index = p.bodies.len();
         for &i in &gears {
             *body.get_mut(i)? = Some(index);
         }
-        p.bodies.push(Body { name: name(s, &label), frame: Frame::at(s.origin).shifted([c.x, c.y, base]), steps });
+        p.bodies.push(Body {
+            name: name(s, &label),
+            frame: Frame::at(s.origin).shifted([c.x, c.y, base]),
+            steps,
+        });
         if let (Some(k), Some(sh)) = (unit.shaft, shaft) {
-            p.shafts.push(crate::gear::plan::PlanShaft { body: index, gears: sh.gears.clone(), diameter: sh.diameter, length: sh.to - sh.from });
+            p.shafts.push(crate::gear::plan::PlanShaft {
+                body: index,
+                gears: sh.gears.clone(),
+                diameter: sh.diameter,
+                length: sh.to - sh.from,
+            });
             p.fact(format!("shaft {} diameter", k + 1), sh.diameter, Unit::Mm);
             p.fact(format!("shaft {} length", k + 1), sh.to - sh.from, Unit::Mm);
         }
@@ -927,17 +1128,32 @@ fn build_checked(s: &Spec, t: &Train, p: &mut Plan) -> Option<()> {
         }
         // Outside: r_a from a towards b; inside a ring (a inside b): r_a from a, away from b.
         let u = d * (1.0 / len);
-        let q = if l.kind == LinkKind::Internal { ga.center - u * ra } else { ga.center + u * ra };
+        let q = if l.kind == LinkKind::Internal {
+            ga.center - u * ra
+        } else {
+            ga.center + u * ra
+        };
         let (sa, sb) = (spans.get(l.a)?, spans.get(l.b)?);
         let from = sa.0.max(sb.0);
         let to = sa.1.min(sb.1).max(from);
         let at = |z: f64| Frame::at(s.origin).world([q.x, q.y, z]);
-        p.contacts.push(crate::gear::plan::Contact { a: l.a, b: l.b, from: at(from), to: at(to) });
+        p.contacts.push(crate::gear::plan::Contact {
+            a: l.a,
+            b: l.b,
+            from: at(from),
+            to: at(to),
+        });
     }
     let (members, clusters) = set_members(t, s, &body);
     p.members = members;
     p.clusters = clusters;
-    for (i, (((region, tg), speed), g)) in outlines.into_iter().zip(&t.gears).zip(&motion.speed).zip(&gs).enumerate() {
+    for (i, (((region, tg), speed), g)) in outlines
+        .into_iter()
+        .zip(&t.gears)
+        .zip(&motion.speed)
+        .zip(&gs)
+        .enumerate()
+    {
         p.preview.push(PreviewGear {
             name: who(i),
             region,
@@ -959,8 +1175,12 @@ fn phase_from(t: &Train, l: &TrainLink, from: usize, phase: f64) -> Option<f64> 
     let (gf, gt) = (t.gears.get(from)?, t.gears.get(to)?);
     Some(match l.kind {
         LinkKind::Compound => 0.0,
-        LinkKind::External => mesh_phase(gf.teeth, phase, gt.teeth, (gt.center - gf.center).angle()),
-        LinkKind::Internal if gt.ring => mesh_phase_internal(gf.teeth, phase, gt.teeth, (gf.center - gt.center).angle()),
+        LinkKind::External => {
+            mesh_phase(gf.teeth, phase, gt.teeth, (gt.center - gf.center).angle())
+        }
+        LinkKind::Internal if gt.ring => {
+            mesh_phase_internal(gf.teeth, phase, gt.teeth, (gf.center - gt.center).angle())
+        }
         LinkKind::Internal => {
             // From the ring to the gear inside: mesh_phase_internal turned round.
             let dir = (gt.center - gf.center).angle();
@@ -992,11 +1212,19 @@ fn overlap(a: &TrainGear, ra: (f64, f64), b: &TrainGear, rb: (f64, f64)) -> Opti
 
 /// A ring gear's facts: its pitch, inner tip, root, outside and base diameters and its shift.
 fn involute_ring_facts(p: &mut Plan, who: &str, ring: &Internal, tips: f64, root: f64, outer: f64) {
-    p.fact(format!("{who} pitch diameter"), 2.0 * ring.gear.r(), Unit::Mm);
+    p.fact(
+        format!("{who} pitch diameter"),
+        2.0 * ring.gear.r(),
+        Unit::Mm,
+    );
     p.fact(format!("{who} tip diameter (inner)"), 2.0 * tips, Unit::Mm);
     p.fact(format!("{who} root diameter"), 2.0 * root, Unit::Mm);
     p.fact(format!("{who} outside diameter"), 2.0 * outer, Unit::Mm);
-    p.fact(format!("{who} base diameter"), 2.0 * ring.gear.rb(), Unit::Mm);
+    p.fact(
+        format!("{who} base diameter"),
+        2.0 * ring.gear.rb(),
+        Unit::Mm,
+    );
     if ring.gear.shift.abs() > 1e-9 {
         p.fact(format!("{who} profile shift"), ring.gear.shift, Unit::None);
     }
@@ -1005,7 +1233,11 @@ fn involute_ring_facts(p: &mut Plan, who: &str, ring: &Internal, tips: f64, root
 /// The train's meshes for the 2D checker ([`crate::gear::mesh2d::MeshPair`], preview indices are the
 /// gears'): each mesh driven from the gear nearer gear 1, a ring always `b`. A link to a gear
 /// the train doesn't have is left out.
-pub(crate) fn mesh_pairs(s: &Spec, t: &Train, preview: &[PreviewGear]) -> Vec<crate::gear::mesh2d::MeshPair> {
+pub(crate) fn mesh_pairs(
+    s: &Spec,
+    t: &Train,
+    preview: &[PreviewGear],
+) -> Vec<crate::gear::mesh2d::MeshPair> {
     if preview.len() != t.gears.len() {
         return Vec::new();
     }
@@ -1072,7 +1304,9 @@ fn rigid_units(t: &Train) -> Vec<RigidUnit> {
         let mut k = 0;
         while let Some(&g) = list.get(k) {
             for (l, j) in t.links_of(g).collect::<Vec<_>>() {
-                if t.links.get(l).is_some_and(|x| x.kind == LinkKind::Compound) && !list.contains(&j) {
+                if t.links.get(l).is_some_and(|x| x.kind == LinkKind::Compound)
+                    && !list.contains(&j)
+                {
                     list.push(j);
                 }
             }
@@ -1092,7 +1326,10 @@ fn rigid_units(t: &Train) -> Vec<RigidUnit> {
                 *u = Some(id);
             }
         }
-        let shaft = shaft.or_else(|| list.iter().find_map(|g| t.shafts.iter().position(|sh| sh.gears.contains(g))));
+        let shaft = shaft.or_else(|| {
+            list.iter()
+                .find_map(|g| t.shafts.iter().position(|sh| sh.gears.contains(g)))
+        });
         units.push(RigidUnit { gears: list, shaft });
     }
     units
@@ -1109,14 +1346,21 @@ pub(crate) fn set_new_to_join(st: &mut super::Step) {
 
 /// The train's members for [`Plan::members`] (one per gear: its numbers, meshes and cluster)
 /// and its clusters (gears on one shaft, joined as one part).
-fn set_members(t: &Train, s: &Spec, body: &[Option<usize>]) -> (Vec<crate::gear::plan::SetMember>, Vec<Vec<usize>>) {
+fn set_members(
+    t: &Train,
+    s: &Spec,
+    body: &[Option<usize>],
+) -> (Vec<crate::gear::plan::SetMember>, Vec<Vec<usize>>) {
     let n = t.gears.len();
     let compound = |l: usize| t.links.get(l).is_some_and(|x| x.kind == LinkKind::Compound);
     let mut cluster: Vec<Option<usize>> = vec![None; n];
     let mut clusters: Vec<Vec<usize>> = Vec::new();
     for start in 0..n {
         if cluster.get(start).is_some_and(Option::is_some)
-            || !t.links.iter().any(|l| l.kind == LinkKind::Compound && (l.a == start || l.b == start))
+            || !t
+                .links
+                .iter()
+                .any(|l| l.kind == LinkKind::Compound && (l.a == start || l.b == start))
         {
             continue;
         }
@@ -1127,7 +1371,11 @@ fn set_members(t: &Train, s: &Spec, body: &[Option<usize>]) -> (Vec<crate::gear:
         }
         let mut k = 0;
         while let Some(&g) = list.get(k) {
-            for (_, j) in t.links_of(g).filter(|(l, _)| compound(*l)).collect::<Vec<_>>() {
+            for (_, j) in t
+                .links_of(g)
+                .filter(|(l, _)| compound(*l))
+                .collect::<Vec<_>>()
+            {
                 match cluster.get_mut(j) {
                     Some(c) if c.is_none() => {
                         *c = Some(id);
@@ -1154,7 +1402,11 @@ fn set_members(t: &Train, s: &Spec, body: &[Option<usize>]) -> (Vec<crate::gear:
             face_a: g.sides_of(s).0,
             face_b: g.sides_of(s).1,
             ring: g.ring,
-            meshes_with: t.links_of(i).filter(|(l, _)| !compound(*l)).map(|(_, j)| j).collect(),
+            meshes_with: t
+                .links_of(i)
+                .filter(|(l, _)| !compound(*l))
+                .map(|(_, j)| j)
+                .collect(),
             cluster: cluster.get(i).copied().flatten(),
             body: body.get(i).copied().flatten(),
         })

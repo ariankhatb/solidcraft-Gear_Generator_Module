@@ -10,14 +10,20 @@
 use crate::math::det;
 use std::f64::consts::PI;
 
-use crate::gear::involute::{BasicRack, Involute, mesh_external, shift_sum_for_center};
+use crate::gear::involute::{mesh_external, shift_sum_for_center, BasicRack, Involute};
 use crate::gear::plan::{Kind, Spec};
-use crate::gear::strength::{Load, Member, MeshLoad, SF_MIN, SH_MIN, rate_mesh};
+use crate::gear::strength::{rate_mesh, Load, Member, MeshLoad, SF_MIN, SH_MIN};
 
 /// ISO 54 modules, series I (preferred), in mm.
-pub const ISO54_SERIES_1: [f64; 18] = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.0];
+pub const ISO54_SERIES_1: [f64; 18] = [
+    1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0,
+    50.0,
+];
 /// ISO 54 modules, series II (second choice; 6.5 is to be avoided and left out).
-pub const ISO54_SERIES_2: [f64; 17] = [1.125, 1.375, 1.75, 2.25, 2.75, 3.5, 4.5, 5.5, 7.0, 9.0, 11.0, 14.0, 18.0, 22.0, 28.0, 36.0, 45.0];
+pub const ISO54_SERIES_2: [f64; 17] = [
+    1.125, 1.375, 1.75, 2.25, 2.75, 3.5, 4.5, 5.5, 7.0, 9.0, 11.0, 14.0, 18.0, 22.0, 28.0, 36.0,
+    45.0,
+];
 /// Usual fine modules below ISO 54's range (DIN 780 series I), for small printed and
 /// instrument gears.
 pub const FINE_MODULES: [f64; 10] = [0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9];
@@ -27,7 +33,11 @@ pub fn standard_modules(min: f64, max: f64, second_choice: bool) -> Vec<f64> {
     let mut m: Vec<f64> = FINE_MODULES
         .iter()
         .chain(&ISO54_SERIES_1)
-        .chain(if second_choice { ISO54_SERIES_2.iter() } else { [].iter() })
+        .chain(if second_choice {
+            ISO54_SERIES_2.iter()
+        } else {
+            [].iter()
+        })
         .copied()
         .filter(|v| *v >= min - 1e-9 && *v <= max + 1e-9)
         .collect();
@@ -223,7 +233,11 @@ pub fn check(g: &Goal) -> Result<(), String> {
             return Err(format!("{what} can't be negative"));
         }
     }
-    if !(g.min_module.is_finite() && g.min_module > 0.0 && g.max_module.is_finite() && g.max_module >= g.min_module) {
+    if !(g.min_module.is_finite()
+        && g.min_module > 0.0
+        && g.max_module.is_finite()
+        && g.max_module >= g.min_module)
+    {
         return Err("module range must be positive, smallest first".into());
     }
     if !(5.0..=45.0).contains(&g.pressure_angle) {
@@ -268,7 +282,11 @@ fn candidate(goal: &Goal, m: f64, z1: u32, z2: u32, x1: f64, x2: f64) -> Option<
         virtual_teeth: 0.0,
     };
     let (mut g1, mut g2) = (gear(z1, x1, goal.helix), gear(z2, x2, -goal.helix));
-    let face = if goal.face_width > 0.0 { goal.face_width } else { 10.0 * m };
+    let face = if goal.face_width > 0.0 {
+        goal.face_width
+    } else {
+        10.0 * m
+    };
     let shorten = (x1 + x2) * m - (mesh_external(&g1, &g2, face).center_distance - g1.r() - g2.r());
     if shorten > 1e-9 {
         g1.tip_shortening = shorten;
@@ -277,8 +295,15 @@ fn candidate(goal: &Goal, m: f64, z1: u32, z2: u32, x1: f64, x2: f64) -> Option<
     let mesh = mesh_external(&g1, &g2, face);
     // Teeth that work: no undercut, a tip land, tips clear of the mating roots, and contact
     // handed from tooth to tooth with something to spare.
-    let sound = |g: &Involute| !g.undercut() && g.thickness_at(g.ra()) >= 0.25 * m && g.rf() > 0.0 && g.ra() > g.rb();
-    if !sound(&g1) || !sound(&g2) || mesh.clearance_1 < 0.0 || mesh.clearance_2 < 0.0 || !(mesh.contact_ratio >= 1.1) {
+    let sound = |g: &Involute| {
+        !g.undercut() && g.thickness_at(g.ra()) >= 0.25 * m && g.rf() > 0.0 && g.ra() > g.rb()
+    };
+    if !sound(&g1)
+        || !sound(&g2)
+        || mesh.clearance_1 < 0.0
+        || mesh.clearance_2 < 0.0
+        || !(mesh.contact_ratio >= 1.1)
+    {
         return None;
     }
     Some(Candidate { g1, g2, face, mesh })
@@ -298,21 +323,48 @@ fn shift_against_undercut(goal: &Goal, z: u32) -> f64 {
     };
     let least = probe.min_teeth_no_undercut();
     let x = goal.rack.addendum * (least - f64::from(z)) / least;
-    if x <= 0.0 { 0.0 } else { (x * 100.0).ceil() / 100.0 + 0.01 }
+    if x <= 0.0 {
+        0.0
+    } else {
+        (x * 100.0).ceil() / 100.0 + 0.01
+    }
 }
 
 /// The lower bending and contact safety of the pair under `load` (gear 1 driving), as the
 /// plan rates a pair (on the gears' full tips).
 fn safeties(c: &Candidate, load: &Load) -> (f64, f64) {
     let (t, n) = (load.torque_nm(), load.speed);
-    let full = |g: &Involute| Involute { tip_shortening: 0.0, ..*g };
-    let c = &Candidate { g1: full(&c.g1), g2: full(&c.g2), face: c.face, mesh: mesh_external(&full(&c.g1), &full(&c.g2), c.face) };
-    let cycles = |rpm: f64| if load.life_hours > 0.0 { 60.0 * rpm.abs() * load.life_hours } else { 0.0 };
+    let full = |g: &Involute| Involute {
+        tip_shortening: 0.0,
+        ..*g
+    };
+    let c = &Candidate {
+        g1: full(&c.g1),
+        g2: full(&c.g2),
+        face: c.face,
+        mesh: mesh_external(&full(&c.g1), &full(&c.g2), c.face),
+    };
+    let cycles = |rpm: f64| {
+        if load.life_hours > 0.0 {
+            60.0 * rpm.abs() * load.life_hours
+        } else {
+            0.0
+        }
+    };
     let n2 = n * c.g1.z() / c.g2.z();
-    let member =
-        |name: &str, gear: Involute, material, cycles: f64| Member { name: name.into(), gear, internal: false, material, cycles, idler: false };
+    let member = |name: &str, gear: Involute, material, cycles: f64| Member {
+        name: name.into(),
+        gear,
+        internal: false,
+        material,
+        cycles,
+        idler: false,
+    };
     let ml = MeshLoad {
-        members: [member("gear 1", c.g1, load.material, cycles(n)), member("gear 2", c.g2, load.material2, cycles(n2))],
+        members: [
+            member("gear 1", c.g1, load.material, cycles(n)),
+            member("gear 2", c.g2, load.material2, cycles(n2)),
+        ],
         mesh: c.mesh,
         face: c.face,
         overlap: c.mesh.overlap_ratio,
@@ -323,7 +375,10 @@ fn safeties(c: &Candidate, load: &Load) -> (f64, f64) {
         k_beta: 1.0,
     };
     let r = rate_mesh(&ml);
-    (r.members[0].s_f.min(r.members[1].s_f), r.members[0].s_h.min(r.members[1].s_h))
+    (
+        r.members[0].s_f.min(r.members[1].s_f),
+        r.members[0].s_h.min(r.members[1].s_h),
+    )
 }
 
 /// Most candidates rated in full in one call (each takes a few milliseconds).
@@ -335,7 +390,9 @@ const BEAM: usize = 300;
 /// single-pair factors, and a root stress with a typical form factor (YF·YS = 4.4) in place of
 /// the measured one. Within a third or so of the rating: enough to put candidates in order.
 fn estimate(c: &Candidate, load: &Load) -> (f64, f64) {
-    use crate::gear::strength::{contact_ratio_factor, elasticity_factor, helix_factor_contact, zone_factor};
+    use crate::gear::strength::{
+        contact_ratio_factor, elasticity_factor, helix_factor_contact, zone_factor,
+    };
     let ft = 2000.0 * load.torque_nm() / (2.0 * c.g1.r()) * load.application_factor;
     let u = c.g2.z() / c.g1.z();
     let small = c.g1.r().min(c.g2.r());
@@ -345,9 +402,15 @@ fn estimate(c: &Candidate, load: &Load) -> (f64, f64) {
         * contact_ratio_factor(c.mesh.contact_ratio, c.mesh.overlap_ratio)
         * helix_factor_contact(c.g1.helix);
     // On the smaller gear, whichever drives: the same force on its smaller radius of curvature.
-    let sigma_h = z * (ft * c.g1.r() / small / (2.0 * small * c.face) * (u.max(1.0 / u) + 1.0) / u.max(1.0 / u)).sqrt();
+    let sigma_h = z
+        * (ft * c.g1.r() / small / (2.0 * small * c.face) * (u.max(1.0 / u) + 1.0)
+            / u.max(1.0 / u))
+        .sqrt();
     let sigma_f = ft / (c.face * c.g1.module) * 4.4;
-    (a.sigma_fe.min(b.sigma_fe) / sigma_f, a.sigma_h_lim.min(b.sigma_h_lim) / sigma_h)
+    (
+        a.sigma_fe.min(b.sigma_fe) / sigma_f,
+        a.sigma_h_lim.min(b.sigma_h_lim) / sigma_h,
+    )
 }
 
 /// Gear pairs that meet the goal, best first by its preference: tooth counts, a standard
@@ -367,12 +430,26 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
         }
         let mt = m / det::cos(beta);
         // The fewest teeth: without undercut, unless a shift may clear it.
-        let no_undercut =
-            Involute { module: m, pressure_angle: goal.pressure_angle.to_radians(), helix: beta, rack: goal.rack, ..Involute::default() }
-                .min_teeth_no_undercut()
-                .ceil()
-                .max(3.0) as u32;
-        let fewest = if goal.allow_shift { if goal.min_teeth > 0 { goal.min_teeth } else { 8 } } else { goal.min_teeth.max(no_undercut) }.max(3);
+        let no_undercut = Involute {
+            module: m,
+            pressure_angle: goal.pressure_angle.to_radians(),
+            helix: beta,
+            rack: goal.rack,
+            ..Involute::default()
+        }
+        .min_teeth_no_undercut()
+        .ceil()
+        .max(3.0) as u32;
+        let fewest = if goal.allow_shift {
+            if goal.min_teeth > 0 {
+                goal.min_teeth
+            } else {
+                8
+            }
+        } else {
+            goal.min_teeth.max(no_undercut)
+        }
+        .max(3);
         // The most: the limit, and what the size allows.
         let mut most = goal.max_teeth;
         if goal.max_outer_diameter > 0.0 {
@@ -382,8 +459,14 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
             most = most.min((2.0 * goal.center_distance / mt).ceil() as u32 + 3);
         }
         for z1 in fewest..=most {
-            let (lo, hi) = (goal.ratio * (1.0 - tol) * f64::from(z1), goal.ratio * (1.0 + tol) * f64::from(z1));
-            let (lo, hi) = ((lo - 1e-9).ceil().max(f64::from(fewest)) as u32, (hi + 1e-9).floor().min(f64::from(most)) as u32);
+            let (lo, hi) = (
+                goal.ratio * (1.0 - tol) * f64::from(z1),
+                goal.ratio * (1.0 + tol) * f64::from(z1),
+            );
+            let (lo, hi) = (
+                (lo - 1e-9).ceil().max(f64::from(fewest)) as u32,
+                (hi + 1e-9).floor().min(f64::from(most)) as u32,
+            );
             for z2 in lo..=hi {
                 let (x1, x2);
                 if goal.center_distance > 0.0 {
@@ -400,7 +483,13 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
                         rack: goal.rack,
                         ..Involute::default()
                     };
-                    let Some(sum) = shift_sum_for_center(&probe(z1, beta), &probe(z2, -beta), goal.center_distance) else { continue };
+                    let Some(sum) = shift_sum_for_center(
+                        &probe(z1, beta),
+                        &probe(z2, -beta),
+                        goal.center_distance,
+                    ) else {
+                        continue;
+                    };
                     let exact = sum.abs() < 1e-7;
                     if !exact && (!goal.allow_shift || !(-0.5..=1.3).contains(&sum)) {
                         continue;
@@ -412,21 +501,35 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
                         // larger; never less on a gear than clears its undercut.
                         let (small, large) = (z1.min(z2), z1.max(z2));
                         let share = f64::from(large) / f64::from(small + large);
-                        let mut xs = if sum > 0.0 { sum * share } else { sum * (1.0 - share) };
+                        let mut xs = if sum > 0.0 {
+                            sum * share
+                        } else {
+                            sum * (1.0 - share)
+                        };
                         xs = xs.max(shift_against_undercut(goal, small).min(sum.max(0.0) + 0.5));
                         let xl = sum - xs;
                         (x1, x2) = if z1 <= z2 { (xs, xl) } else { (xl, xs) };
                     }
                 } else if goal.allow_shift {
-                    (x1, x2) = (shift_against_undercut(goal, z1), shift_against_undercut(goal, z2));
+                    (x1, x2) = (
+                        shift_against_undercut(goal, z1),
+                        shift_against_undercut(goal, z2),
+                    );
                 } else {
                     (x1, x2) = (0.0, 0.0);
                 }
-                let Some(c) = candidate(goal, m, z1, z2, x1, x2) else { continue };
-                if goal.center_distance > 0.0 && (c.mesh.center_distance - goal.center_distance).abs() > 1e-6 * goal.center_distance.max(1.0) {
+                let Some(c) = candidate(goal, m, z1, z2, x1, x2) else {
+                    continue;
+                };
+                if goal.center_distance > 0.0
+                    && (c.mesh.center_distance - goal.center_distance).abs()
+                        > 1e-6 * goal.center_distance.max(1.0)
+                {
                     continue;
                 }
-                if goal.max_outer_diameter > 0.0 && 2.0 * c.g1.ra().max(c.g2.ra()) > goal.max_outer_diameter + 1e-9 {
+                if goal.max_outer_diameter > 0.0
+                    && 2.0 * c.g1.ra().max(c.g2.ra()) > goal.max_outer_diameter + 1e-9
+                {
                     continue;
                 }
                 found.push(c);
@@ -437,10 +540,24 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     // With no load given, "strongest" is judged under a nominal one.
     let given = goal.load.rated();
     let rate = given || goal.prefer == Prefer::Strongest;
-    let load = if given { goal.load.clone() } else { Load { torque: 1.0, ..goal.load.clone() } };
+    let load = if given {
+        goal.load.clone()
+    } else {
+        Load {
+            torque: 1.0,
+            ..goal.load.clone()
+        }
+    };
     // A ratio off the mark and tooth counts with a common factor count a little against a
     // candidate.
-    let handicap = |c: &Candidate| (1.0 + 5.0 * (c.mesh.ratio / goal.ratio - 1.0).abs()) * if gcd(c.g1.teeth, c.g2.teeth) == 1 { 1.0 } else { 1.01 };
+    let handicap = |c: &Candidate| {
+        (1.0 + 5.0 * (c.mesh.ratio / goal.ratio - 1.0).abs())
+            * if gcd(c.g1.teeth, c.g2.teeth) == 1 {
+                1.0
+            } else {
+                1.01
+            }
+    };
     let margin = |(sf, sh): (f64, f64)| (sf / SF_MIN).min(sh / SH_MIN);
     // Lower is better; `rated` is the pair's safeties where the preference needs them.
     let merit = |c: &Candidate, rated: Option<(f64, f64)>| match goal.prefer {
@@ -451,10 +568,18 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
     // Rating a pair properly takes milliseconds (its root form is measured on the generated
     // tooth), so the candidates are put in order by a quick estimate and only the front of the
     // queue is rated: those the estimate does not write off as far too weak.
-    let mut order: Vec<(f64, usize)> = found.iter().enumerate().map(|(i, c)| (merit(c, rate.then(|| estimate(c, &load))), i)).collect();
+    let mut order: Vec<(f64, usize)> = found
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (merit(c, rate.then(|| estimate(c, &load))), i))
+        .collect();
     order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     #[allow(clippy::manual_clamp)] // max and min, not clamp: they never panic
-    let budget = if rate { (4 * goal.limit).max(16).min(MOST_RATED) } else { usize::MAX };
+    let budget = if rate {
+        (4 * goal.limit).max(16).min(MOST_RATED)
+    } else {
+        usize::MAX
+    };
     let mut picked: Vec<(f64, usize, Option<(f64, f64)>)> = Vec::new();
     let (mut spent, mut strong) = (0, 0);
     for (quick, i) in order {
@@ -474,7 +599,11 @@ pub fn suggest(goal: &Goal) -> Vec<Suggestion> {
         let enough = margin(exact) >= 1.0;
         strong += usize::from(enough);
         // A pair too weak for the load goes behind all that are not.
-        let behind = if given && !enough && goal.prefer != Prefer::Strongest { 1e9 } else { 0.0 };
+        let behind = if given && !enough && goal.prefer != Prefer::Strongest {
+            1e9
+        } else {
+            0.0
+        };
         picked.push((merit(c, Some(exact)) + behind, i, Some(exact)));
     }
     let mut out: Vec<Suggestion> = picked
@@ -532,7 +661,12 @@ pub struct StageLimits {
 
 impl Default for StageLimits {
     fn default() -> Self {
-        Self { min_teeth: 17, max_teeth: 120, max_stage_ratio: 6.0, tolerance: 0.005 }
+        Self {
+            min_teeth: 17,
+            max_teeth: 120,
+            max_stage_ratio: 6.0,
+            tolerance: 0.005,
+        }
     }
 }
 
@@ -566,7 +700,12 @@ pub struct Split {
 /// hunting-toothed, then the most accurate. Empty when the limits can't reach the total.
 pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> {
     let l = limits;
-    if !(total.is_finite() && total > 0.0) || stages == 0 || stages > 8 || l.min_teeth < 3 || l.max_teeth < l.min_teeth || !(l.max_stage_ratio >= 1.0)
+    if !(total.is_finite() && total > 0.0)
+        || stages == 0
+        || stages > 8
+        || l.min_teeth < 3
+        || l.max_teeth < l.min_teeth
+        || !(l.max_stage_ratio >= 1.0)
     {
         return Vec::new();
     }
@@ -576,7 +715,12 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
         let mut out = split_ratio(1.0 / total, stages, limits);
         for s in &mut out {
             for st in &mut s.stages {
-                *st = Stage { teeth: st.teeth2, teeth2: st.teeth, ratio: 1.0 / st.ratio, hunting: st.hunting };
+                *st = Stage {
+                    teeth: st.teeth2,
+                    teeth2: st.teeth,
+                    ratio: 1.0 / st.ratio,
+                    hunting: st.hunting,
+                };
             }
             s.stages.reverse();
             s.ratio = 1.0 / s.ratio;
@@ -586,7 +730,9 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     }
     let n = stages as usize;
     let even = det::powf(total, 1.0 / f64::from(stages));
-    let cap = l.max_stage_ratio.min(f64::from(l.max_teeth) / f64::from(l.min_teeth));
+    let cap = l
+        .max_stage_ratio
+        .min(f64::from(l.max_teeth) / f64::from(l.min_teeth));
     if even > cap * (1.0 + l.tolerance.max(0.0)) + 1e-9 {
         return Vec::new();
     }
@@ -594,7 +740,9 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     // and for size.
     let cost = |z1: u32, z2: u32| -> f64 {
         let r = f64::from(z2) / f64::from(z1);
-        det::ln(r / even).abs() + if gcd(z1, z2) == 1 { 0.0 } else { 0.05 } + 2e-5 * f64::from(z1 + z2)
+        det::ln(r / even).abs()
+            + if gcd(z1, z2) == 1 { 0.0 } else { 0.05 }
+            + 2e-5 * f64::from(z1 + z2)
     };
     // Stage choices near the even ratio (within about a quarter either way), smaller pinions
     // first: plenty for all but the last stage, which then closes the total.
@@ -603,7 +751,9 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
     for z1 in pinions.clone() {
         let (lo, hi) = (
             (even / 1.25 * f64::from(z1)).ceil().max(f64::from(z1)) as u32,
-            (even.min(cap) * 1.25 * f64::from(z1)).floor().min(f64::from(l.max_teeth)) as u32,
+            (even.min(cap) * 1.25 * f64::from(z1))
+                .floor()
+                .min(f64::from(l.max_teeth)) as u32,
         );
         for z2 in lo..=hi {
             if f64::from(z2) / f64::from(z1) <= cap + 1e-9 {
@@ -640,21 +790,41 @@ pub fn split_ratio(total: f64, stages: u32, limits: &StageLimits) -> Vec<Split> 
         for z1 in l.min_teeth..=l.max_teeth {
             let ideal = need * f64::from(z1);
             for z2 in [ideal.floor() as u32, ideal.ceil() as u32] {
-                if !(z1.max(l.min_teeth)..=l.max_teeth).contains(&z2) || f64::from(z2) / f64::from(z1) > cap + 1e-9 {
+                if !(z1.max(l.min_teeth)..=l.max_teeth).contains(&z2)
+                    || f64::from(z2) / f64::from(z1) > cap + 1e-9
+                {
                     continue;
                 }
                 let mut all = st.clone();
                 all.push((z1, z2));
                 let ratio = prod * f64::from(z2) / f64::from(z1);
                 let error = ratio / total - 1.0;
-                let mut stages: Vec<Stage> =
-                    all.iter().map(|&(a, b)| Stage { teeth: a, teeth2: b, ratio: f64::from(b) / f64::from(a), hunting: gcd(a, b) == 1 }).collect();
+                let mut stages: Vec<Stage> = all
+                    .iter()
+                    .map(|&(a, b)| Stage {
+                        teeth: a,
+                        teeth2: b,
+                        ratio: f64::from(b) / f64::from(a),
+                        hunting: gcd(a, b) == 1,
+                    })
+                    .collect();
                 stages.sort_by(|a, b| a.ratio.total_cmp(&b.ratio).then(a.teeth.cmp(&b.teeth)));
                 // Within the tolerance first; there, evenness and hunting teeth decide, with the
                 // error only to break ties. Outside it, the error decides.
                 let within = error.abs() <= l.tolerance + 1e-12;
-                let rank = if within { c + cost(z1, z2) + error.abs() } else { 1e3 + error.abs() * 1e3 + c + cost(z1, z2) };
-                out.push((Split { stages, ratio, error }, rank));
+                let rank = if within {
+                    c + cost(z1, z2) + error.abs()
+                } else {
+                    1e3 + error.abs() * 1e3 + c + cost(z1, z2)
+                };
+                out.push((
+                    Split {
+                        stages,
+                        ratio,
+                        error,
+                    },
+                    rank,
+                ));
             }
         }
     }

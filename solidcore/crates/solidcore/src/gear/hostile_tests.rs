@@ -2,8 +2,8 @@
 //! person (or a file) could give it, returns a plan or an error, never panics, and answers quickly
 //! (the whole sweep is a few thousand plans).
 
-use crate::gear::{Kind, Spec, plan};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use crate::gear::{plan, Kind, Spec};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 type SetF = (&'static str, fn(&mut Spec, f64));
 type SetU = (&'static str, fn(&mut Spec, u32));
@@ -29,7 +29,15 @@ const COUNTS: &[SetU] = fields!(u32;
     teeth, teeth2, teeth3, planets, starts, rack_teeth, pins, holes, strands, coupon_teeth,
 );
 
-const BAD_REALS: &[f64] = &[f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -1.0, 1e-12, 1e9];
+const BAD_REALS: &[f64] = &[
+    f64::NAN,
+    f64::INFINITY,
+    f64::NEG_INFINITY,
+    0.0,
+    -1.0,
+    1e-12,
+    1e9,
+];
 /// Large enough to be absurd, small enough that a refusal is the only quick answer.
 const BAD_COUNTS: &[u32] = &[0, 1, 2, 100_000, u32::MAX];
 
@@ -37,7 +45,12 @@ fn panics(s: &Spec) -> Option<String> {
     let r = catch_unwind(AssertUnwindSafe(|| {
         let _ = plan(s);
     }));
-    r.err().map(|e| e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|m| (*m).to_string())).unwrap_or_default())
+    r.err().map(|e| {
+        e.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|m| (*m).to_string()))
+            .unwrap_or_default()
+    })
 }
 
 /// One hostile value: the field it goes in and the value, as words, and how to set it.
@@ -45,10 +58,20 @@ type Case = (String, Box<dyn Fn(&mut Spec) + Sync>);
 
 fn cases() -> Vec<Case> {
     let reals = REALS.iter().flat_map(|&(name, set)| {
-        BAD_REALS.iter().map(move |&v| (format!("{name} = {v}"), Box::new(move |s: &mut Spec| set(s, v)) as Box<dyn Fn(&mut Spec) + Sync>))
+        BAD_REALS.iter().map(move |&v| {
+            (
+                format!("{name} = {v}"),
+                Box::new(move |s: &mut Spec| set(s, v)) as Box<dyn Fn(&mut Spec) + Sync>,
+            )
+        })
     });
     let counts = COUNTS.iter().flat_map(|&(name, set)| {
-        BAD_COUNTS.iter().map(move |&v| (format!("{name} = {v}"), Box::new(move |s: &mut Spec| set(s, v)) as Box<dyn Fn(&mut Spec) + Sync>))
+        BAD_COUNTS.iter().map(move |&v| {
+            (
+                format!("{name} = {v}"),
+                Box::new(move |s: &mut Spec| set(s, v)) as Box<dyn Fn(&mut Spec) + Sync>,
+            )
+        })
     });
     reals.chain(counts).collect()
 }

@@ -3,20 +3,24 @@
 use crate::math::det;
 use std::f64::consts::TAU;
 
-use crate::gear::V2;
 use crate::gear::analysis::{
-    common_factor, drive_table, member_of_gear, mesh_checks, overall_ratio, plan_mesh_checks, plan_ratio_between, ratio_between, ratio_between_with,
-    stage_ratios, worm_efficiency, Direction, Efficiencies, MeshKind, StepKind,
+    common_factor, drive_table, member_of_gear, mesh_checks, overall_ratio, plan_mesh_checks,
+    plan_ratio_between, ratio_between, ratio_between_with, stage_ratios, worm_efficiency,
+    Direction, Efficiencies, MeshKind, StepKind,
 };
 use crate::gear::axes::Axis;
-use crate::gear::plan::{Assembly, AssemblyLink, AssemblyMember, Frame, Kind, Plan, Spec, plan};
+use crate::gear::plan::{plan, Assembly, AssemblyLink, AssemblyMember, Frame, Kind, Plan, Spec};
 use crate::gear::simple::Simple;
-use crate::gear::sketch_rules::{Circle, Drawn, Reading, read, train_spec};
+use crate::gear::sketch_rules::{read, train_spec, Circle, Drawn, Reading};
+use crate::gear::V2;
 
 use crate::gear::test_util::close_rel as close;
 
 fn circle(x: f64, y: f64, r: f64) -> Circle {
-    Circle { c: V2::new(x, y), r }
+    Circle {
+        c: V2::new(x, y),
+        r,
+    }
 }
 
 /// `system_tests`' ten gears (module 2, radius = teeth): 1→2; 2=3 on a shaft; 3→4→5; 5=6; 6→7→8→9→10.
@@ -33,11 +37,21 @@ fn ten() -> (Spec, Plan) {
         circle(118.0, 110.0, 10.0),
         circle(118.0, 136.0, 16.0),
     ];
-    let d = Drawn { points: vec![], circles, lines: vec![] };
-    let Reading::Train { circles: picked } = read(Some(Kind::Spur), &d).unwrap() else { panic!("not a train") };
+    let d = Drawn {
+        points: vec![],
+        circles,
+        lines: vec![],
+    };
+    let Reading::Train { circles: picked } = read(Some(Kind::Spur), &d).unwrap() else {
+        panic!("not a train")
+    };
     let cs: Vec<Circle> = picked.iter().map(|i| d.circles[*i]).collect();
-    let settings = Simple { module: Some(2.0), ..Simple::default() };
-    let (spec, _) = train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur)).unwrap();
+    let settings = Simple {
+        module: Some(2.0),
+        ..Simple::default()
+    };
+    let (spec, _) =
+        train_spec(&cs, Kind::Spur, &settings, &Spec::defaults_for(Kind::Spur)).unwrap();
     let p = plan(&spec).unwrap();
     (spec, p)
 }
@@ -66,16 +80,30 @@ fn a_compound_train_gives_every_ratio_its_path_and_stages() {
     for (k, &wk) in want.iter().enumerate().skip(1) {
         let r = plan_ratio_between(&spec, &p, g(0), g(k)).unwrap();
         assert!(close(r.ratio, wk), "gear {}: {} vs {wk}", k + 1, r.ratio);
-        assert_eq!(r.direction, if wk > 0.0 { Direction::Same } else { Direction::Opposite });
+        assert_eq!(
+            r.direction,
+            if wk > 0.0 {
+                Direction::Same
+            } else {
+                Direction::Opposite
+            }
+        );
         assert!(close(r.reduction, 1.0 / wk.abs()));
         assert!(r.mm_per_rev.is_none() && r.rev_per_mm.is_none());
     }
     // Gear 1 to gear 10: seven meshes (the clusters are one member each), all spur.
     let r = ratio_between(&p.assembly, g(0), g(9)).unwrap();
     assert_eq!(r.path.len(), 7, "{:?}", r.path);
-    assert!(r.path.iter().all(|s| s.kind == StepKind::Mesh(MeshKind::Spur)));
+    assert!(r
+        .path
+        .iter()
+        .all(|s| s.kind == StepKind::Mesh(MeshKind::Spur)));
     assert_eq!(r.path[0].teeth, Some((20, 30)));
-    assert_eq!(r.path[1].teeth, Some((15, 20)), "across the compound: gear 3 drives gear 4");
+    assert_eq!(
+        r.path[1].teeth,
+        Some((15, 20)),
+        "across the compound: gear 3 drives gear 4"
+    );
     assert!(close(r.path.iter().map(|s| s.ratio).product(), r.ratio));
     assert!(close(r.efficiency, det::powi(0.99f64, 7)));
     // Backwards: the inverse.
@@ -100,7 +128,13 @@ fn the_drive_table_gives_speed_torque_and_power_at_every_member() {
     let (spec, p) = ten();
     let g = |k: usize| member_of_gear(&p, k).unwrap();
     let want = by_hand();
-    let table = drive_table(&p.assembly, g(0), 100.0, 2.0, &Efficiencies::for_spec(&spec));
+    let table = drive_table(
+        &p.assembly,
+        g(0),
+        100.0,
+        2.0,
+        &Efficiencies::for_spec(&spec),
+    );
     assert_eq!(table.len(), p.assembly.members.len());
     let p_in = 2.0 * 100.0 * TAU / 60.0;
     for (k, &wk) in want.iter().enumerate() {
@@ -111,10 +145,18 @@ fn the_drive_table_gives_speed_torque_and_power_at_every_member() {
         assert!(close(st.efficiency, eff));
         assert!(close(st.power, p_in * eff));
         // Torque grows with the reduction and is signed as the turn.
-        assert!(close(st.torque, 2.0 * eff / wk), "gear {}: {}", k + 1, st.torque);
+        assert!(
+            close(st.torque, 2.0 * eff / wk),
+            "gear {}: {}",
+            k + 1,
+            st.torque
+        );
     }
     // Overridden: every mesh 0.9.
-    let e = Efficiencies { per_link: (0..p.assembly.links.len()).map(|k| (k, 0.9)).collect(), ..Efficiencies::default() };
+    let e = Efficiencies {
+        per_link: (0..p.assembly.links.len()).map(|k| (k, 0.9)).collect(),
+        ..Efficiencies::default()
+    };
     let table = drive_table(&p.assembly, g(0), 100.0, 2.0, &e);
     assert!(close(table[g(9)].efficiency, det::powi(0.9f64, 7)));
 }
@@ -132,26 +174,58 @@ fn plan_mesh_checks_give_contact_ratio_and_hunting_tooth() {
     // 20 and 30 teeth share 10; 18 and 20 share 2; 12 and 18 share 6.
     let one = checks.iter().find(|c| c.gears == Some((0, 1))).unwrap();
     assert_eq!((one.common_factor, one.hunting), (Some(10), Some(false)));
-    assert!(one.notes.iter().any(|n| n.contains("factor of 10")), "{:?}", one.notes);
-    let pair = Spec { teeth: 17, teeth2: 40, ..Spec::defaults_for(Kind::Pair) };
+    assert!(
+        one.notes.iter().any(|n| n.contains("factor of 10")),
+        "{:?}",
+        one.notes
+    );
+    let pair = Spec {
+        teeth: 17,
+        teeth2: 40,
+        ..Spec::defaults_for(Kind::Pair)
+    };
     let pp = plan(&pair).unwrap();
     let c = plan_mesh_checks(&pair, &pp);
     assert_eq!(c.len(), 1);
-    assert_eq!((c[0].teeth, c[0].common_factor, c[0].hunting), (Some((17, 40)), Some(1), Some(true)));
+    assert_eq!(
+        (c[0].teeth, c[0].common_factor, c[0].hunting),
+        (Some((17, 40)), Some(1), Some(true))
+    );
     assert!(c[0].contact_ratio.unwrap() > 1.2, "{c:?}");
     assert_eq!(common_factor(48, 36), 12);
 }
 
 fn frame(origin: [f64; 3], z: [f64; 3]) -> Frame {
-    let x = if z[2].abs() > 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let x = if z[2].abs() > 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 0.0, 1.0]
+    };
     Frame { origin, x, z }
 }
 
-fn read_set(frames: &[Frame], teeth: &[u32], rings: &[usize], meshes: &[(usize, usize)], clusters: Vec<Vec<usize>>) -> Plan {
+fn read_set(
+    frames: &[Frame],
+    teeth: &[u32],
+    rings: &[usize],
+    meshes: &[(usize, usize)],
+    clusters: Vec<Vec<usize>>,
+) -> Plan {
     let mut p = Plan::default();
     for (i, f) in frames.iter().enumerate() {
-        p.bodies.push(crate::gear::plan::Body { name: format!("g{}", i + 1), frame: *f, steps: Vec::new() });
-        let mut m = crate::gear::plan::SetMember { source: i, module: 2.0, teeth: teeth[i], ring: rings.contains(&i), body: Some(i), ..Default::default() };
+        p.bodies.push(crate::gear::plan::Body {
+            name: format!("g{}", i + 1),
+            frame: *f,
+            steps: Vec::new(),
+        });
+        let mut m = crate::gear::plan::SetMember {
+            source: i,
+            module: 2.0,
+            teeth: teeth[i],
+            ring: rings.contains(&i),
+            body: Some(i),
+            ..Default::default()
+        };
         m.meshes_with = meshes
             .iter()
             .filter_map(|&(a, b)| {
@@ -182,12 +256,26 @@ fn a_bevel_compound_and_ring_graph_names_each_step() {
         frame([0.0, 40.0, 20.0], [0.0, 1.0, 0.0]),
     ];
     let teeth = [20, 30, 15, 10, 40, 16];
-    let p = read_set(&frames, &teeth, &[4], &[(0, 1), (2, 3), (3, 4), (0, 5)], vec![vec![1, 2]]);
+    let p = read_set(
+        &frames,
+        &teeth,
+        &[4],
+        &[(0, 1), (2, 3), (3, 4), (0, 5)],
+        vec![vec![1, 2]],
+    );
     let (a, issues) = crate::gear::plan::assembly::from_members(&p).unwrap();
     assert!(issues.is_empty());
     let r = ratio_between(&a, 0, 4).unwrap();
     let kinds: Vec<StepKind> = r.path.iter().map(|s| s.kind).collect();
-    assert_eq!(kinds, vec![StepKind::Mesh(MeshKind::Bevel), StepKind::Shaft, StepKind::Mesh(MeshKind::Spur), StepKind::Mesh(MeshKind::Internal)]);
+    assert_eq!(
+        kinds,
+        vec![
+            StepKind::Mesh(MeshKind::Bevel),
+            StepKind::Shaft,
+            StepKind::Mesh(MeshKind::Spur),
+            StepKind::Mesh(MeshKind::Internal)
+        ]
+    );
     let want = (-20.0 / 30.0) * (-15.0 / 10.0) * (10.0 / 40.0);
     assert!(close(r.ratio, want), "{}", r.ratio);
     assert!(close(r.efficiency, 0.97 * 0.99 * 0.99));
@@ -195,15 +283,28 @@ fn a_bevel_compound_and_ring_graph_names_each_step() {
     let ring = ratio_between(&a, 3, 4).unwrap();
     assert_eq!(ring.direction, Direction::Same);
     // A spiral bevel style names the bevel step so, at its efficiency.
-    let e = Efficiencies { meeting: MeshKind::SpiralBevel, spiral_bevel: 0.98, ..Efficiencies::default() };
+    let e = Efficiencies {
+        meeting: MeshKind::SpiralBevel,
+        spiral_bevel: 0.98,
+        ..Efficiencies::default()
+    };
     let r = ratio_between_with(&a, 0, 1, &e).unwrap();
     assert_eq!(r.path[0].kind, StepKind::Mesh(MeshKind::SpiralBevel));
     assert!(close(r.efficiency, 0.98));
     // The face-gear case: g6's axis points away from the apex, both turn the same way; still a bevel.
     let r = ratio_between(&a, 0, 5).unwrap();
-    assert_eq!((r.direction, r.path[0].kind), (Direction::Same, StepKind::Mesh(MeshKind::Bevel)));
+    assert_eq!(
+        (r.direction, r.path[0].kind),
+        (Direction::Same, StepKind::Mesh(MeshKind::Bevel))
+    );
     // A loop that can't turn (g4 also meshing g2): the plan reports it, the analysis refuses.
-    let mut bad = read_set(&frames, &teeth, &[4], &[(0, 1), (2, 3), (3, 4), (0, 5), (1, 3)], vec![vec![1, 2]]);
+    let mut bad = read_set(
+        &frames,
+        &teeth,
+        &[4],
+        &[(0, 1), (2, 3), (3, 4), (0, 5), (1, 3)],
+        vec![vec![1, 2]],
+    );
     let (a, issues) = crate::gear::plan::assembly::from_members(&bad).unwrap();
     assert_eq!(issues.len(), 1);
     bad.assembly = a;
@@ -213,35 +314,78 @@ fn a_bevel_compound_and_ring_graph_names_each_step() {
 }
 
 fn member(i: usize, origin: [f64; 3], dir: [f64; 3]) -> AssemblyMember {
-    AssemblyMember { body: i, axis: Axis { origin, dir }, grounded: false, carrier: None }
+    AssemblyMember {
+        body: i,
+        axis: Axis { origin, dir },
+        grounded: false,
+        carrier: None,
+    }
 }
 
 #[test]
 fn disconnected_members_and_disagreeing_loops_are_errors() {
     let z = [0.0, 0.0, 1.0];
-    let members: Vec<AssemblyMember> = (0..4).map(|i| member(i, [40.0 * i as f64, 0.0, 0.0], z)).collect();
-    let ext = |a, b, ra, rb| AssemblyLink::Gear { a, b, ra, rb, internal: false, reverse: false };
-    let asm = Assembly { members: members.clone(), links: vec![ext(0, 1, 10.0, 20.0), ext(2, 3, 10.0, 20.0)] };
+    let members: Vec<AssemblyMember> = (0..4)
+        .map(|i| member(i, [40.0 * i as f64, 0.0, 0.0], z))
+        .collect();
+    let ext = |a, b, ra, rb| AssemblyLink::Gear {
+        a,
+        b,
+        ra,
+        rb,
+        internal: false,
+        reverse: false,
+    };
+    let asm = Assembly {
+        members: members.clone(),
+        links: vec![ext(0, 1, 10.0, 20.0), ext(2, 3, 10.0, 20.0)],
+    };
     let err = ratio_between(&asm, 0, 3).unwrap_err();
     assert!(err.contains("aren't connected"), "{err}");
-    assert!(ratio_between(&asm, 0, 9).unwrap_err().contains("no member 10"));
+    assert!(ratio_between(&asm, 0, 9)
+        .unwrap_err()
+        .contains("no member 10"));
     let t = drive_table(&asm, 0, 60.0, 1.0, &Efficiencies::default());
     assert!(t[1].reached && !t[2].reached && !t[3].reached);
     assert!(t[3].note.as_deref().unwrap().contains("not connected"));
     // Three outside meshes in a ring lock.
-    let asm = Assembly { members: members[..3].to_vec(), links: vec![ext(0, 1, 10.0, 20.0), ext(1, 2, 20.0, 15.0), ext(2, 0, 15.0, 10.0)] };
-    assert!(ratio_between(&asm, 0, 2).unwrap_err().contains("can't turn"));
-    assert!(drive_table(&asm, 0, 60.0, 1.0, &Efficiencies::default()).iter().all(|s| s.locked));
+    let asm = Assembly {
+        members: members[..3].to_vec(),
+        links: vec![
+            ext(0, 1, 10.0, 20.0),
+            ext(1, 2, 20.0, 15.0),
+            ext(2, 0, 15.0, 10.0),
+        ],
+    };
+    assert!(ratio_between(&asm, 0, 2)
+        .unwrap_err()
+        .contains("can't turn"));
+    assert!(drive_table(&asm, 0, 60.0, 1.0, &Efficiencies::default())
+        .iter()
+        .all(|s| s.locked));
     // A held member stops what it joins.
-    let mut held = Assembly { members: members[..2].to_vec(), links: vec![ext(0, 1, 10.0, 20.0)] };
+    let mut held = Assembly {
+        members: members[..2].to_vec(),
+        links: vec![ext(0, 1, 10.0, 20.0)],
+    };
     held.members[1].grounded = true;
     assert!(ratio_between(&held, 0, 1).unwrap_err().contains("held"));
 }
 
 #[test]
 fn a_rack_travels_its_pitch_circumference_per_turn() {
-    let members = vec![member(0, [0.0; 3], [0.0, 0.0, 1.0]), member(1, [0.0, -10.0, 0.0], [1.0, 0.0, 0.0])];
-    let asm = Assembly { members, links: vec![AssemblyLink::RackPinion { pinion: 0, rack: 1, pitch_radius: 10.0 }] };
+    let members = vec![
+        member(0, [0.0; 3], [0.0, 0.0, 1.0]),
+        member(1, [0.0, -10.0, 0.0], [1.0, 0.0, 0.0]),
+    ];
+    let asm = Assembly {
+        members,
+        links: vec![AssemblyLink::RackPinion {
+            pinion: 0,
+            rack: 1,
+            pitch_radius: 10.0,
+        }],
+    };
     let r = ratio_between(&asm, 0, 1).unwrap();
     assert!(close(r.mm_per_rev.unwrap(), TAU * 10.0));
     assert_eq!(r.path[0].kind, StepKind::Mesh(MeshKind::Rack));
@@ -273,19 +417,32 @@ fn worm_efficiency_and_self_locking() {
     let p = plan(&s).unwrap();
     let e = Efficiencies::for_spec(&s);
     let r = ratio_between_with(&p.assembly, 1, 0, &e).unwrap();
-    assert!(close(r.ratio, -f64::from(s.starts.max(1)) / f64::from(s.teeth)));
+    assert!(close(
+        r.ratio,
+        -f64::from(s.starts.max(1)) / f64::from(s.teeth)
+    ));
     assert_eq!(r.path[0].kind, StepKind::Mesh(MeshKind::Worm));
     assert_eq!(r.path[0].teeth, Some((s.starts.max(1), s.teeth)));
     // A 2° lead: from the worm it drives; from the wheel it locks.
-    let locking = Efficiencies { worm_lead_angle: Some(2.0), ..e.clone() };
+    let locking = Efficiencies {
+        worm_lead_angle: Some(2.0),
+        ..e.clone()
+    };
     let t = drive_table(&p.assembly, 1, 1000.0, 1.0, &locking);
     assert!(!t[0].locked && t[0].torque.abs() > 0.0);
-    assert!(close(t[0].rpm.abs(), 1000.0 * f64::from(s.starts.max(1)) / f64::from(s.teeth)));
+    assert!(close(
+        t[0].rpm.abs(),
+        1000.0 * f64::from(s.starts.max(1)) / f64::from(s.teeth)
+    ));
     let t = drive_table(&p.assembly, 0, 10.0, 50.0, &locking);
     assert!(t[1].locked && t[1].rpm == 0.0, "{:?}", t[1]);
     assert!(t[1].note.as_deref().unwrap().contains("self-locking"));
     let r = ratio_between_with(&p.assembly, 0, 1, &locking).unwrap();
-    assert!(r.path[0].self_locking && r.efficiency == 0.0 && r.notes.iter().any(|n| n.contains("self-locking")));
+    assert!(
+        r.path[0].self_locking
+            && r.efficiency == 0.0
+            && r.notes.iter().any(|n| n.contains("self-locking"))
+    );
     // Rooted at the wheel, the link becomes a gear link (wheel → worm): a worm style still finds
     // the worm (the side with fewer teeth) and locks.
     let rooted = p.assembly.rooted(0);
@@ -295,7 +452,10 @@ fn worm_efficiency_and_self_locking() {
     assert!(!drive_table(&rooted, 1, 10.0, 1.0, &locking)[0].locked);
     let checks = mesh_checks(&p.assembly, &e);
     assert_eq!(checks[0].kind, MeshKind::Worm);
-    assert_eq!(checks[0].hunting, Some(common_factor(s.starts.max(1), s.teeth) == 1));
+    assert_eq!(
+        checks[0].hunting,
+        Some(common_factor(s.starts.max(1), s.teeth) == 1)
+    );
 }
 
 #[test]
@@ -303,23 +463,46 @@ fn a_planetary_set_turns_its_ring_with_the_carrier_held() {
     let s = Spec::defaults_for(Kind::Planetary);
     let p = plan(&s).unwrap();
     let ring = p.assembly.members.len() - 1;
-    let zr = if s.teeth3 > 0 { s.teeth3 } else { s.teeth + 2 * s.teeth2 };
+    let zr = if s.teeth3 > 0 {
+        s.teeth3
+    } else {
+        s.teeth + 2 * s.teeth2
+    };
     let r = plan_ratio_between(&s, &p, 0, ring).unwrap();
-    assert!(close(r.ratio, -f64::from(s.teeth) / f64::from(zr)), "{}", r.ratio);
-    assert_eq!(r.path.last().unwrap().kind, StepKind::Mesh(MeshKind::Internal));
+    assert!(
+        close(r.ratio, -f64::from(s.teeth) / f64::from(zr)),
+        "{}",
+        r.ratio
+    );
+    assert_eq!(
+        r.path.last().unwrap().kind,
+        StepKind::Mesh(MeshKind::Internal)
+    );
     let checks = plan_mesh_checks(&s, &p);
-    assert!(checks.iter().all(|c| c.contact_ratio.is_some()), "{checks:?}");
+    assert!(
+        checks.iter().all(|c| c.contact_ratio.is_some()),
+        "{checks:?}"
+    );
     assert!(checks.iter().any(|c| c.kind == MeshKind::Internal));
 }
 
 #[test]
 fn styles_follow_the_spec() {
-    assert_eq!(Efficiencies::for_spec(&Spec::defaults_for(Kind::Helical)).parallel, MeshKind::Helical);
-    assert_eq!(Efficiencies::for_spec(&Spec::defaults_for(Kind::Herringbone)).parallel, MeshKind::Herringbone);
+    assert_eq!(
+        Efficiencies::for_spec(&Spec::defaults_for(Kind::Helical)).parallel,
+        MeshKind::Helical
+    );
+    assert_eq!(
+        Efficiencies::for_spec(&Spec::defaults_for(Kind::Herringbone)).parallel,
+        MeshKind::Herringbone
+    );
     let h = Efficiencies::for_spec(&Spec::defaults_for(Kind::Hypoid));
     assert_eq!(h.skew, MeshKind::Hypoid);
     assert!(close(h.of(MeshKind::Hypoid, 1), 0.95));
-    assert_eq!(Efficiencies::for_spec(&Spec::defaults_for(Kind::Sprocket)).parallel_same, MeshKind::Wrap);
+    assert_eq!(
+        Efficiencies::for_spec(&Spec::defaults_for(Kind::Sprocket)).parallel_same,
+        MeshKind::Wrap
+    );
     // A crossed-helical pair as planned: skew shafts.
     let s = Spec::defaults_for(Kind::CrossedHelical);
     let p = plan(&s).unwrap();

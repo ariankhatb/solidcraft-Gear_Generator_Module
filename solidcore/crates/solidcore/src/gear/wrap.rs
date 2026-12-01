@@ -41,9 +41,19 @@ pub fn belt_path(r1: f64, r2: f64, a: f64, off: f64) -> Option<Outline> {
     let p1d = down * q1;
     Some(Outline {
         segs: vec![
-            Seg::Arc { c: c2, a: p2d, b: p2u, ccw: true },
+            Seg::Arc {
+                c: c2,
+                a: p2d,
+                b: p2u,
+                ccw: true,
+            },
             Seg::Line(p2u, p1u),
-            Seg::Arc { c: V2::ZERO, a: p1u, b: p1d, ccw: true },
+            Seg::Arc {
+                c: V2::ZERO,
+                a: p1u,
+                b: p1d,
+                ccw: true,
+            },
             Seg::Line(p1d, p2d),
         ],
     })

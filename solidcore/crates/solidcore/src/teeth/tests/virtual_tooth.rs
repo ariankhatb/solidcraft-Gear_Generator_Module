@@ -6,9 +6,9 @@
 //! turned back in proportion to the radius, a tip round touches the flank and the tip circle, and
 //! the largest round leaves the land asked for.
 
-use crate::math::det;
 use super::common::dist;
 use crate::error::teeth::{TeethFailure, Why};
+use crate::math::det;
 use crate::teeth::involute::{inv, External, Tips};
 use crate::teeth::outline::curve_tolerance;
 use crate::teeth::{Piece, Point, Role};
@@ -232,7 +232,8 @@ fn the_largest_tool_tip_radius_is_where_the_rounds_meet() {
         // The closed form: rho (1 - sin a) / cos a = pi / 4 + thinning / 2m - dedendum tan a.
         let a = 20f64.to_radians();
         let m = shaft.module;
-        let want = (std::f64::consts::FRAC_PI_4 + thinning / (2.0 * m) - 1.25 * det::tan(a)) * det::cos(a)
+        let want = (std::f64::consts::FRAC_PI_4 + thinning / (2.0 * m) - 1.25 * det::tan(a))
+            * det::cos(a)
             / (1.0 - det::sin(a));
         assert!((largest - want).abs() < 1e-12, "{largest} against {want}");
         let with = |rho: f64| External {
@@ -372,7 +373,10 @@ fn the_largest_tip_round_leaves_the_land_asked_for() {
     };
     let got = at(largest).tip_half_angle;
     // (The search and the side work the angle out by different routes: a few ulps apart.)
-    assert!(got >= land * (1.0 - 1e-12), "land {land}, largest {largest}: tip half angle {got}");
+    assert!(
+        got >= land * (1.0 - 1e-12),
+        "land {land}, largest {largest}: tip half angle {got}"
+    );
     assert!(at(1.001 * largest).tip_half_angle < land);
     // Asked for less than the largest, the asked radius.
     assert_eq!(

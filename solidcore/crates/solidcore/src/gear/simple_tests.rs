@@ -966,7 +966,7 @@ fn variants() -> Vec<Spec> {
         ..Spec::defaults_for(Kind::Pulley)
     });
     v.push(Spec {
-        center_distance: 55.0,
+        center_distance: 53.0,
         ..Spec::defaults_for(Kind::Pair)
     });
     v.push(Spec {
@@ -1101,7 +1101,7 @@ fn schematic_diameters_match_the_plan() {
         ),
         (
             Spec {
-                center_distance: 55.0,
+                center_distance: 53.0,
                 ..Spec::defaults_for(Kind::Pair)
             },
             vec![

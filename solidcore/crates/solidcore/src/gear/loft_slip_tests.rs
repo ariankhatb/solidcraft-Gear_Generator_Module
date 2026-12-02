@@ -153,12 +153,20 @@ fn no_kernel_loft_slips_in_any_kind() {
     }
     // Harder variants of the lofted kinds: steep spirals, other shaft angles, multi-start worms.
     let mut variants = Vec::new();
-    for (angle, spiral) in [(90.0, 45.0), (60.0, 35.0), (120.0, 35.0), (90.0, 20.0)] {
+    // (At 120° the default 17:34 would make the gear a crown, which isn't built: 17:25 keeps both
+    // cones under 85°.)
+    for (angle, spiral, teeth2) in [
+        (90.0, 45.0, 34),
+        (60.0, 35.0, 34),
+        (120.0, 35.0, 25),
+        (90.0, 20.0, 34),
+    ] {
         variants.push((
-            format!("spiral bevel {angle}°/{spiral}°"),
+            format!("spiral bevel {angle}°/{spiral}° 17:{teeth2}"),
             Spec {
                 shaft_angle: angle,
                 spiral_angle: spiral,
+                teeth2,
                 ..Spec::defaults_for(Kind::SpiralBevel)
             },
         ));

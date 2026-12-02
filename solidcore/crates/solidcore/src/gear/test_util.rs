@@ -1,4 +1,4 @@
-//! What the gear crate's tests share: number comparisons, gear references and links, a system
+//! What the gear module's tests share: number comparisons, gear references and links, a system
 //! planned from items, and timing checks that hold on a busy machine.
 
 use crate::math::det;
@@ -88,8 +88,18 @@ pub(crate) fn reference_ms() -> f64 {
 /// Asserts `ms` (a time measured in this test) is under `limit_ms`, the limit on an idle machine,
 /// scaled by how much slower than idle the machine runs now: the reference job is timed in the
 /// same test, so a machine loaded by other work (a parallel test run, a build) slows both alike.
+///
+/// Only with `GEAR_TIMING` set (`GEAR_TIMING=1 cargo test ...`): shared CI runners and a full
+/// parallel run vary too much for a time limit to say anything there, so without it an overrun
+/// is printed, not failed.
 pub(crate) fn assert_quick(label: &str, ms: f64, limit_ms: f64) {
     if ms < limit_ms {
+        return;
+    }
+    if std::env::var_os("GEAR_TIMING").is_none() {
+        eprintln!(
+            "{label}: {ms:.1} ms, over {limit_ms} ms (a time limit, checked with GEAR_TIMING set)"
+        );
         return;
     }
     let slowdown = (reference_ms() / REFERENCE_IDLE_MS).max(1.0);

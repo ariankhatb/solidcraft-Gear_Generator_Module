@@ -128,7 +128,7 @@ pub use pair::{Gaps, Motion, Pair, Part};
 
 /// `value` if it is finite, above `above` and at most `up_to`; otherwise
 /// [`TeethFailure::OutOfRange`] naming `what`.
-pub(crate) fn in_range(
+pub fn in_range(
     what: &'static str,
     value: f64,
     above: f64,
@@ -148,7 +148,7 @@ pub(crate) fn in_range(
 
 /// `value` if it is finite, at least zero and at most `up_to`; otherwise
 /// [`TeethFailure::OutOfRange`] naming `what` (above 0).
-pub(crate) fn zero_up_to(what: &'static str, value: f64, up_to: f64) -> Result<f64, TeethFailure> {
+pub fn zero_up_to(what: &'static str, value: f64, up_to: f64) -> Result<f64, TeethFailure> {
     if value.is_finite() && value >= 0.0 && value <= up_to {
         Ok(value)
     } else {

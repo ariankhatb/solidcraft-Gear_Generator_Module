@@ -1123,7 +1123,7 @@ impl crate::SolidError {
     /// `failure`.
     #[must_use]
     #[track_caller]
-    pub(crate) fn teeth(operation: &'static str, failure: TeethFailure) -> Self {
+    pub fn teeth(operation: &'static str, failure: TeethFailure) -> Self {
         Failure::new(operation, failure).into_error()
     }
 

@@ -1,0 +1,14 @@
+[package]
+name = "solidcraft-gear"
+description = "Gear geometry and planning: involute (spur, helical, internal, rack), cycloidal, bevel, hypoid, worm, crossed and skew gears, their mesh, checks and the planning of a whole set; teeth from solidcore's teeth module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# solidcore's tooth forms (`teeth::involute`, until the crate split moves them to the SolidCraft side)
+# and its platform-independent maths (`det`), through the kernel's services.
+solidcraft-kernel = { workspace = true }

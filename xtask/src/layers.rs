@@ -69,6 +69,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("render", Class::Layer(1)),
     // multibody dynamics (rigid bodies, joints, forces, time integration; geom only)
     ("dynamics", Class::Layer(1)),
+    // gear geometry: tooth profiles, meshing, strength and the planning of a gear set (the kernel's teeth)
+    ("gear", Class::Layer(1)),
     ("doc", Class::Layer(2)),
     ("io", Class::Layer(3)),
     // the stable snapshot analysis tools read designs through (reads designs with io)
@@ -134,7 +136,7 @@ pub const TABLE: &[(&str, Class)] = &[
 /// Explicit orderings *within* a layer (earlier may be used by later).
 /// The viewport draws display plans the GPU crate evaluates and draws with its pipelines; the MCP
 /// server's tests draw screenshots with them. The kernel reads and writes STEP through `step`.
-/// Sketch and sheet development reach solidcore's services through the kernel, its adapter. The
+/// Sketch, sheet development and the gear planner reach solidcore's services through the kernel, its adapter. The
 /// exchange snapshot reads designs and meshes bodies through io.
 pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["kernel-services", "geom"],
@@ -144,6 +146,7 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["step", "kernel"],
     &["kernel", "sketch"],
     &["kernel", "develop"],
+    &["kernel", "gear"],
     &["io", "exchange"],
 ];
 

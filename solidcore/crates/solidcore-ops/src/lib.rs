@@ -97,6 +97,14 @@ pub mod frame_member;
 pub mod frame_trim;
 pub mod fuel;
 pub mod gap_wedge;
+/// The tooth forms (`solidcore::teeth`) and the error their refusals come in, for the gear planner
+/// (`solidcraft-gear`) until the crate split (#25068) moves the teeth module to the SolidCraft side.
+pub mod teeth {
+    pub use solidcore::teeth::*;
+    pub use solidcore::{Result, SolidError};
+}
+/// Platform-independent maths: the same results, bit for bit, on every platform.
+pub use solidcore::math::det;
 pub mod heal;
 pub mod history;
 pub mod hlr;

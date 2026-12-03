@@ -119,6 +119,7 @@ fn the_keep_out_hollows_a_housing_in_the_same_feature() {
             length: "140".into(),
             width: "80".into(),
             height: "40".into(),
+            turn: None,
             operation: Operation::NewBody,
             centred: false,
         },

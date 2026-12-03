@@ -386,7 +386,7 @@ pub(super) fn sync(
             o.grounded = *g;
         }
         s.joints_settled = None;
-        let _ = s.refresh_with_joint_report();
+        let _ = s.refresh_with_joint_report(false);
     }
     let keep_out_component = match (keep_out_kept, &new_keep_out) {
         (Some(c), _) => Some(c),

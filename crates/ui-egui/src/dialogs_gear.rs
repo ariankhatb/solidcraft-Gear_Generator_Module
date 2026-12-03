@@ -1567,6 +1567,7 @@ pub(crate) fn len_of(app: &SolveApp) -> impl Fn(f64) -> String + use<> {
 
 /// A gear clicked for the ratio calculator: the second of the two when one is picked, else a
 /// new first one (clicking a picked one again takes it out).
+#[cfg(test)]
 pub(crate) fn pick_for_ratio(k: &mut Gear, gear: (usize, usize)) {
     k.ratio_pick = match k.ratio_pick {
         [Some(a), None] if a == gear => [None, None],
@@ -1895,6 +1896,7 @@ fn take_reply(k: &mut Gear, key: String, r: Result<Value, String>, len: &dyn Fn(
 
 /// The dialog worked out again where what it is worked out from changed ([`Seen`]) or a
 /// `gear.calculate` came back: the request, its reply, the messages and the preview.
+#[cfg(test)]
 pub(crate) fn refresh(app: &mut SolveApp, k: &mut Gear, inputs: &[SelInput]) {
     refresh_in(app, k, inputs, None);
 }
